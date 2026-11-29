@@ -203,12 +203,16 @@ fun HomeTabContent(
                             .springPress(pieInteraction, 0.90f)
                             .shadow(8.dp, RoundedCornerShape(15.dp), ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(RoundedCornerShape(15.dp))
-                            .background(Brush.linearGradient(listOf(p.pillFillTop, p.pillFillBottom)))
                             .border(1.dp, p.pillBorder, RoundedCornerShape(15.dp))
                             .clickable(interactionSource = pieInteraction, indication = null) {
                                 vm.openOverlay(OverlayScreen.StorageAnalytics)
                             }
                     ) {
+                        FrostedGlassBackdrop(
+                            tintTop = p.pillFillTop,
+                            tintBottom = p.pillFillBottom,
+                            modifier = Modifier.matchParentSize()
+                        )
                         Icon(
                             imageVector = Icons.Rounded.PieChart,
                             contentDescription = "Storage analytics",
@@ -646,10 +650,14 @@ fun FloatingLiquidNavPill(
             .height(58.dp)
             .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(p.pillFillTop, p.pillFillBottom)))
             .border(1.dp, p.pillBorder, CircleShape)
-            .padding(6.dp)
     ) {
+        FrostedGlassBackdrop(
+            tintTop = p.pillFillTop,
+            tintBottom = p.pillFillBottom,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
         if (isSelecting) {
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -707,6 +715,7 @@ fun FloatingLiquidNavPill(
                     )
                 }
             }
+        }
         }
     }
 }

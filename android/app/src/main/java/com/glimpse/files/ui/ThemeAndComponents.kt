@@ -63,16 +63,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +90,7 @@ import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.ThemeMode
+import com.glimpse.files.data.WallpaperStyle
 import kotlin.math.abs
 
 data class GlimpsePalette(
@@ -93,21 +102,46 @@ data class GlimpsePalette(
     val bg1: Color,
     val bg2: Color,
     val bg3: Color,
+    val orb1: Color,
     val cardFill: Color,
+    val cardFillBottom: Color,
     val cardBorder: Color,
     val pillFillTop: Color,
     val pillFillBottom: Color,
     val pillBorder: Color,
     val overlayBg: Color,
-    val shadowColor: Color
+    val shadowColor: Color,
+    val blurRadius: Float,
+    val wallpaper: WallpaperStyle
 )
 
 val LocalGlimpsePalette = staticCompositionLocalOf {
-    buildGlimpsePalette(isDark = true, hue = 200f)
+    buildGlimpsePalette(isDark = true, hue = 200f, wallpaper = WallpaperStyle.Aurora, blurRadius = 22f)
 }
 
-fun buildGlimpsePalette(isDark: Boolean, hue: Float): GlimpsePalette {
+fun wallpaperPreviewColors(style: WallpaperStyle, isDark: Boolean): List<Color> = when (style) {
+    WallpaperStyle.Aurora -> if (isDark) listOf(Color(0xFF0E1F4A), Color(0xFF3A1450), Color(0xFF07404A)) else listOf(Color(0xFFCFE9FF), Color(0xFFFFC9E4), Color(0xFFC9FFE3))
+    WallpaperStyle.Ocean -> if (isDark) listOf(Color(0xFF061A3A), Color(0xFF0A3D62), Color(0xFF0C5E70)) else listOf(Color(0xFFBCE6FF), Color(0xFF8CD3FF), Color(0xFFA8F5EC))
+    WallpaperStyle.Sunset -> if (isDark) listOf(Color(0xFF2D112B), Color(0xFF5C1E33), Color(0xFF4A2511)) else listOf(Color(0xFFFFD6C9), Color(0xFFFFB5C5), Color(0xFFFFE5B4))
+    WallpaperStyle.Nebula -> if (isDark) listOf(Color(0xFF190E36), Color(0xFF3D1766), Color(0xFF1F2B6C)) else listOf(Color(0xFFE3D2FF), Color(0xFFF6C6FF), Color(0xFFC7DCFF))
+    WallpaperStyle.Forest -> if (isDark) listOf(Color(0xFF0A241D), Color(0xFF154734), Color(0xFF1D4E3E)) else listOf(Color(0xFFC8F7DC), Color(0xFFB4EBC8), Color(0xFFDFF7C8))
+    WallpaperStyle.Minimal -> if (isDark) listOf(Color(0xFF11151E), Color(0xFF1D2432), Color(0xFF161C26)) else listOf(Color(0xFFE9EEF5), Color(0xFFDCE4F0), Color(0xFFF2F5FA))
+}
+
+fun buildGlimpsePalette(
+    isDark: Boolean,
+    hue: Float,
+    wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
+    blurRadius: Float = 22f
+): GlimpsePalette {
     val h = ((hue % 360f) + 360f) % 360f
+    val (bg1, bg2, bg3) = wallpaperPreviewColors(wallpaper, isDark)
+    val orb1 = if (wallpaper == WallpaperStyle.Minimal) {
+        if (isDark) Color(0xFF2D3748) else Color(0xFFCBD5E1)
+    } else {
+        Color.hsl(h, if (isDark) 0.88f else 0.92f, if (isDark) 0.56f else 0.64f)
+    }
+
     return if (isDark) {
         val acc = Color.hsl(h, 0.90f, 0.62f)
         GlimpsePalette(
@@ -115,17 +149,21 @@ fun buildGlimpsePalette(isDark: Boolean, hue: Float): GlimpsePalette {
             ink = Color(0xFFEEF4FF),
             muted = Color(0xA6EEF4FF),
             accent = acc,
-            accentSoft = acc.copy(alpha = 0.24f),
-            bg1 = Color(0xFF0E1F4A),
-            bg2 = Color(0xFF3A1450),
-            bg3 = Color(0xFF07404A),
-            cardFill = Color(0x18FFFFFF),
-            cardBorder = Color(0x28FFFFFF),
-            pillFillTop = Color(0x2EFFFFFF),
-            pillFillBottom = Color(0x12FFFFFF),
-            pillBorder = Color(0x99FFFFFF),
-            overlayBg = Color(0xF0111938),
-            shadowColor = Color(0x66000000)
+            accentSoft = acc.copy(alpha = 0.26f),
+            bg1 = bg1,
+            bg2 = bg2,
+            bg3 = bg3,
+            orb1 = orb1,
+            cardFill = Color(0x33FFFFFF),
+            cardFillBottom = Color(0x16FFFFFF),
+            cardBorder = Color(0x42FFFFFF),
+            pillFillTop = Color(0x40FFFFFF),
+            pillFillBottom = Color(0x1CFFFFFF),
+            pillBorder = Color(0xA6FFFFFF),
+            overlayBg = bg1.copy(alpha = 0.92f),
+            shadowColor = Color(0x66000000),
+            blurRadius = blurRadius,
+            wallpaper = wallpaper
         )
     } else {
         val acc = Color.hsl(h, 0.88f, 0.43f)
@@ -134,17 +172,21 @@ fun buildGlimpsePalette(isDark: Boolean, hue: Float): GlimpsePalette {
             ink = Color(0xFF14202E),
             muted = Color(0x9914202E),
             accent = acc,
-            accentSoft = acc.copy(alpha = 0.18f),
-            bg1 = Color(0xFFCFE9FF),
-            bg2 = Color(0xFFFFC9E4),
-            bg3 = Color(0xFFC9FFE3),
-            cardFill = Color(0xBDFFFFFF),
-            cardBorder = Color(0xF0FFFFFF),
-            pillFillTop = Color(0xA6FFFFFF),
-            pillFillBottom = Color(0x5CFFFFFF),
-            pillBorder = Color(0xF5FFFFFF),
-            overlayBg = Color(0xF2E8F2FF),
-            shadowColor = Color(0x1F1C305C)
+            accentSoft = acc.copy(alpha = 0.20f),
+            bg1 = bg1,
+            bg2 = bg2,
+            bg3 = bg3,
+            orb1 = orb1,
+            cardFill = Color(0x9EFFFFFF),
+            cardFillBottom = Color(0x6BFFFFFF),
+            cardBorder = Color(0xE8FFFFFF),
+            pillFillTop = Color(0xB8FFFFFF),
+            pillFillBottom = Color(0x75FFFFFF),
+            pillBorder = Color(0xFAFFFFFF),
+            overlayBg = bg1.copy(alpha = 0.92f),
+            shadowColor = Color(0x1F1C305C),
+            blurRadius = blurRadius,
+            wallpaper = wallpaper
         )
     }
 }
@@ -153,6 +195,8 @@ fun buildGlimpsePalette(isDark: Boolean, hue: Float): GlimpsePalette {
 fun GlimpseTheme(
     themeMode: ThemeMode,
     accentHue: Float,
+    wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
+    blurRadius: Float = 22f,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -161,7 +205,9 @@ fun GlimpseTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val palette = remember(isDark, accentHue) { buildGlimpsePalette(isDark, accentHue) }
+    val palette = remember(isDark, accentHue, wallpaper, blurRadius) {
+        buildGlimpsePalette(isDark, accentHue, wallpaper, blurRadius)
+    }
     val colorScheme = if (isDark) {
         darkColorScheme(
             primary = palette.accent,
@@ -184,46 +230,96 @@ fun GlimpseTheme(
     }
 }
 
+fun DrawScope.drawLiquidWallpaper(p: GlimpsePalette, canvasSize: Size = size) {
+    val w = canvasSize.width.coerceAtLeast(1f)
+    val h = canvasSize.height.coerceAtLeast(1f)
+    val maxDim = maxOf(w, h)
+    val orb1Alpha = if (p.isDark) 0.48f else 0.42f
+
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(p.bg1, p.bg2.copy(alpha = 0.62f), p.bg1),
+            start = Offset.Zero,
+            end = Offset(w, h)
+        ),
+        size = Size(w, h)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(p.orb1.copy(alpha = orb1Alpha), Color.Transparent),
+            center = Offset(w * 0.12f, h * 0.08f),
+            radius = maxDim * 0.56f
+        ),
+        radius = maxDim * 0.56f,
+        center = Offset(w * 0.12f, h * 0.08f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(p.bg2.copy(alpha = 0.82f), Color.Transparent),
+            center = Offset(w * 0.94f, h * 0.18f),
+            radius = maxDim * 0.52f
+        ),
+        radius = maxDim * 0.52f,
+        center = Offset(w * 0.94f, h * 0.18f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(p.bg3.copy(alpha = 0.78f), Color.Transparent),
+            center = Offset(w * 0.78f, h * 0.92f),
+            radius = maxDim * 0.60f
+        ),
+        radius = maxDim * 0.60f,
+        center = Offset(w * 0.78f, h * 0.92f)
+    )
+}
+
 @Composable
 fun LiquidWallpaper(modifier: Modifier = Modifier) {
     val p = LocalGlimpsePalette.current
-    val accentGlow = remember(p.accent, p.isDark) {
-        p.accent.copy(alpha = if (p.isDark) 0.42f else 0.34f)
-    }
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(p.bg1, p.bg2.copy(alpha = 0.55f), p.bg1),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accentGlow, Color.Transparent),
-                center = Offset(size.width * 0.12f, size.height * 0.08f),
-                radius = size.maxDimension * 0.55f
-            ),
-            radius = size.maxDimension * 0.55f,
-            center = Offset(size.width * 0.12f, size.height * 0.08f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(p.bg2.copy(alpha = 0.75f), Color.Transparent),
-                center = Offset(size.width * 0.94f, size.height * 0.18f),
-                radius = size.maxDimension * 0.5f
-            ),
-            radius = size.maxDimension * 0.5f,
-            center = Offset(size.width * 0.94f, size.height * 0.18f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(p.bg3.copy(alpha = 0.72f), Color.Transparent),
-                center = Offset(size.width * 0.78f, size.height * 0.92f),
-                radius = size.maxDimension * 0.58f
-            ),
-            radius = size.maxDimension * 0.58f,
-            center = Offset(size.width * 0.78f, size.height * 0.92f)
+        drawLiquidWallpaper(p)
+    }
+}
+
+@Composable
+fun FrostedGlassBackdrop(
+    tintTop: Color,
+    tintBottom: Color,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val screenSizePx = remember(config.screenWidthDp, config.screenHeightDp, density) {
+        with(density) {
+            Size(config.screenWidthDp.dp.toPx(), config.screenHeightDp.dp.toPx())
+        }
+    }
+    var offsetInRoot by remember { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            offsetInRoot = coords.positionInRoot()
+        }
+    ) {
+        // Real-time GPU blurred wallpaper layer aligned to this card's exact screen coordinates
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (p.blurRadius > 0.5f) Modifier.blur(p.blurRadius.dp) else Modifier)
+        ) {
+            withTransform({
+                translate(left = -offsetInRoot.x, top = -offsetInRoot.y)
+            }) {
+                drawLiquidWallpaper(p, screenSizePx)
+            }
+        }
+
+        // Translucent frosted glass tint + subtle specular highlight
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(listOf(tintTop, tintBottom)))
         )
     }
 }
@@ -256,18 +352,26 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalGlimpsePalette.current
-    val fill = if (selected) p.accentSoft else p.cardFill
+    val tintTop = if (selected) p.accentSoft else p.cardFill
+    val tintBottom = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else p.cardFillBottom
     val borderColor = if (selected) p.accent else p.cardBorder
     val borderWidth = if (selected) 1.5.dp else 1.dp
     Box(
         modifier = modifier
             .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = shape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(shape)
-            .background(fill)
             .border(borderWidth, borderColor, shape)
-            .padding(contentPadding),
-        content = content
-    )
+    ) {
+        FrostedGlassBackdrop(
+            tintTop = tintTop,
+            tintBottom = tintBottom,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -288,10 +392,14 @@ fun GlassCircleButton(
             .springPress(interaction, 0.92f)
             .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(p.pillFillTop, p.pillFillBottom)))
             .border(1.dp, p.pillBorder, CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
+        FrostedGlassBackdrop(
+            tintTop = p.pillFillTop,
+            tintBottom = p.pillFillBottom,
+            modifier = Modifier.matchParentSize()
+        )
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
@@ -422,24 +530,30 @@ fun FilterAndViewBar(
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.weight(1f)
         ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
             ) {
-                items(SortMode.entries) { mode ->
+                SortMode.entries.forEach { mode ->
                     val active = mode == currentSort
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .weight(1f)
                             .clip(RoundedCornerShape(13.dp))
                             .background(if (active) p.accent.copy(alpha = 0.28f) else Color.Transparent)
                             .clickable { onSelectSort(mode) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 6.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = mode.label,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (active) p.accent else p.ink
+                            color = if (active) p.accent else p.ink,
+                            maxLines = 1
                         )
                     }
                 }
@@ -496,7 +610,9 @@ fun FileListItemRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             FileThumbnailBadge(
                 item = item,
@@ -573,7 +689,9 @@ fun FileGridItemCard(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 13.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 13.dp)
         ) {
             Box(modifier = Modifier.fillMaxWidth().height(152.dp)) {
                 FileThumbnailBadge(

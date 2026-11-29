@@ -64,7 +64,8 @@ class FileRepository(private val ctx: Context) {
 
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
-        val sortKey = prefs.getString("sort", SortMode.DateAdded.key) ?: SortMode.DateAdded.key
+        val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
+        val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
         val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
         val pinsJson = prefs.getString("pinned_folders", null)
         val pins = if (pinsJson != null) {
@@ -83,8 +84,10 @@ class FileRepository(private val ctx: Context) {
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
+            wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
+            blurRadius = prefs.getFloat("blur", 22f),
             showHidden = prefs.getBoolean("hidden", false),
-            sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.DateAdded,
+            sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
             binRetentionDays = prefs.getInt("bin", 14),
             ftpPort = prefs.getInt("port", 2121),
@@ -105,6 +108,8 @@ class FileRepository(private val ctx: Context) {
         prefs.edit()
             .putString("theme", s.theme.key)
             .putFloat("hue", s.accentHue)
+            .putString("wallpaper", s.wallpaper.key)
+            .putFloat("blur", s.blurRadius)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)

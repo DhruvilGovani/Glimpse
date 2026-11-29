@@ -77,9 +77,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Slider
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.ThemeMode
+import com.glimpse.files.data.WallpaperStyle
+import kotlin.math.roundToInt
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -757,7 +760,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
         ) {
             // Appearance
             GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
                     Text("Appearance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -786,6 +789,63 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
                             }
                         }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Wallpaper", color = p.ink)
+                        WallpaperStyle.entries.chunked(3).forEach { rowStyles ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                rowStyles.forEach { style ->
+                                    val active = s.wallpaper == style
+                                    val swatchColors = wallpaperPreviewColors(style, p.isDark)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(if (active) p.accentSoft else Color(0x22808080))
+                                            .border(
+                                                width = if (active) 1.5.dp else 1.dp,
+                                                color = if (active) p.accent else Color.Transparent,
+                                                shape = RoundedCornerShape(13.dp)
+                                            )
+                                            .clickable { vm.updateSettings(s.copy(wallpaper = style)) }
+                                            .padding(horizontal = 9.dp, vertical = 8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(androidx.compose.ui.graphics.Brush.linearGradient(swatchColors))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                        )
+                                        Text(
+                                            text = style.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) p.accent else p.ink,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Glass blur", color = p.ink, modifier = Modifier.weight(1f))
+                            Text("${s.blurRadius.roundToInt()} dp", fontSize = 12.sp, color = p.muted)
+                        }
+                        Slider(
+                            value = s.blurRadius,
+                            onValueChange = { vm.updateSettings(s.copy(blurRadius = it)) },
+                            valueRange = 0f..36f
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {

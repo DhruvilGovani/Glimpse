@@ -1,7 +1,5 @@
 package com.glimpse.files.data
 
-import java.io.File
-
 enum class FileCategory(val key: String, val label: String) {
     Images("img", "Images"),
     Videos("vid", "Videos"),
@@ -16,17 +14,25 @@ enum class FileCategory(val key: String, val label: String) {
 }
 
 enum class SortMode(val key: String, val label: String) {
-    DateAdded("date", "Date added"),
-    MostSize("size", "Most size"),
+    Newest("date", "Newest"),
+    Oldest("old", "Oldest"),
     NameAZ("az", "A-Z"),
-    NameZA("za", "Z-A"),
-    Oldest("old", "Oldest")
+    NameZA("za", "Z-A")
 }
 
 enum class ThemeMode(val key: String, val label: String) {
     Auto("auto", "Auto"),
     Light("light", "Light"),
     Dark("dark", "Dark")
+}
+
+enum class WallpaperStyle(val key: String, val label: String) {
+    Aurora("aurora", "Aurora"),
+    Ocean("ocean", "Ocean"),
+    Sunset("sunset", "Sunset"),
+    Nebula("nebula", "Nebula"),
+    Forest("forest", "Forest"),
+    Minimal("minimal", "Minimal")
 }
 
 data class FileItem(
@@ -84,8 +90,10 @@ data class ClipboardState(
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.Auto,
     val accentHue: Float = 200f,
+    val wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
+    val blurRadius: Float = 22f,
     val showHidden: Boolean = false,
-    val sortMode: SortMode = SortMode.DateAdded,
+    val sortMode: SortMode = SortMode.Newest,
     val isGridView: Boolean = false,
     val binRetentionDays: Int = 14,
     val ftpPort: Int = 2121,

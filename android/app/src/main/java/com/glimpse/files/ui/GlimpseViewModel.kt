@@ -50,7 +50,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     // Overlay stack
     val overlays = mutableStateListOf<OverlayScreen>()
     var overlayItems by mutableStateOf<List<FileItem>>(emptyList())
-    var overlaySort by mutableStateOf(SortMode.DateAdded)
+    var overlaySort by mutableStateOf(SortMode.Newest)
         private set
     var isOverlayLoading by mutableStateOf(false)
 
@@ -142,11 +142,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val dirs = list.filter { it.isDir }
         val files = list.filter { !it.isDir }
         val cmp: Comparator<FileItem> = when (mode) {
-            SortMode.DateAdded -> compareByDescending { it.modifiedMs }
-            SortMode.MostSize -> compareByDescending { it.computedDirSize ?: it.size }
+            SortMode.Newest -> compareByDescending { it.modifiedMs }
+            SortMode.Oldest -> compareBy { it.modifiedMs }
             SortMode.NameAZ -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             SortMode.NameZA -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name }
-            SortMode.Oldest -> compareBy { it.modifiedMs }
         }
         return dirs.sortedWith(cmp) + files.sortedWith(cmp)
     }
@@ -174,7 +173,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         overlays.add(screen)
         when (screen) {
             is OverlayScreen.CategoryList -> {
-                overlaySort = if (screen.category == FileCategory.LargeFiles) SortMode.MostSize else SortMode.DateAdded
+                overlaySort = SortMode.Newest
                 overlayItems = emptyList()
                 isOverlayLoading = true
                 viewModelScope.launch {
