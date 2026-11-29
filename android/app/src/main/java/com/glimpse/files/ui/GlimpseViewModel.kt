@@ -39,7 +39,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var hasAccess by mutableStateOf(repo.hasAllFilesAccess())
     var settings by mutableStateOf(repo.loadSettings())
     var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
-    var activeTab by mutableStateOf(0) // 0 = Home, 1 = Browse
+    var activeTab by mutableStateOf(settings.defaultTab) // 0 = Home, 1 = Browse
 
     var storageInfo by mutableStateOf<StorageInfo?>(null)
     var recentFiles by mutableStateOf<List<FileItem>>(emptyList())
@@ -83,6 +83,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var showPinPickerDialog by mutableStateOf(false)
     var pinPickerPath by mutableStateOf<List<String>>(emptyList())
     var pinPickerFolders by mutableStateOf<List<FileItem>>(emptyList())
+    var pendingDeleteItems by mutableStateOf<List<FileItem>?>(null)
+    var thumbCacheBytes by mutableStateOf(repo.getThumbCacheBytes())
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
@@ -132,12 +134,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             val raw = repo.listDirectory(path, settings.showHidden)
             browseItems = sortFiles(raw, settings.sortMode)
             isBrowseLoading = false
-            val sizes = repo.calculateFolderSizes(path)
-            if (currentPath == path && sizes.isNotEmpty()) {
-                browseItems = browseItems.map { item ->
-                    if (item.isDir && sizes.containsKey(item.name)) {
-                        item.copy(computedDirSize = sizes[item.name])
-                    } else item
+            if (settings.computeFolderSizes) {
+                val sizes = repo.calculateFolderSizes(path)
+                if (currentPath == path && sizes.isNotEmpty()) {
+                    browseItems = browseItems.map { item ->
+                        if (item.isDir && sizes.containsKey(item.name)) {
+                            item.copy(computedDirSize = sizes[item.name])
+                        } else item
+                    }
                 }
             }
         }
@@ -156,12 +160,27 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(newSettings: AppSettings) {
-        val reloadNeeded = newSettings.showHidden != settings.showHidden || newSettings.sortMode != settings.sortMode
+        val reloadNeeded = newSettings.showHidden != settings.showHidden ||
+            newSettings.sortMode != settings.sortMode ||
+            newSettings.computeFolderSizes != settings.computeFolderSizes
         settings = newSettings
         repo.saveSettings(newSettings)
         if (reloadNeeded) {
             loadBrowse(currentPath)
         }
+    }
+
+    fun clearThumbnailCache() {
+        repo.clearThumbCache()
+        thumbCacheBytes = 0L
+        showToast("Thumbnail cache cleared")
+    }
+
+    fun resetAllSettings() {
+        customWallpaperBitmap = null
+        val defaults = AppSettings()
+        updateSettings(defaults)
+        showToast("All settings reset to defaults")
     }
 
     fun setCustomWallpaperFromUri(uri: Uri) {
@@ -391,7 +410,17 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun requestDeleteItems(items: List<FileItem>) {
+        if (items.isEmpty()) return
+        if (settings.confirmBeforeDelete) {
+            pendingDeleteItems = items
+        } else {
+            deleteItems(items)
+        }
+    }
+
     fun deleteItems(items: List<FileItem>) {
+        pendingDeleteItems = null
         clearSelection()
         val grouped = items.groupBy { it.pathSegments }
         viewModelScope.launch {
@@ -514,5 +543,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun getThumbnail(item: FileItem): Bitmap? = repo.loadThumbnail(item)
+    suspend fun getThumbnail(item: FileItem): Bitmap? {
+        val bmp = repo.loadThumbnail(item)
+        if (bmp != null) thumbCacheBytes = repo.getThumbCacheBytes()
+        return bmp
+    }
 }

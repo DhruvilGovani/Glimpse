@@ -116,12 +116,18 @@ data class GlimpsePalette(
     val overlayBg: Color,
     val shadowColor: Color,
     val blurRadius: Float,
+    val glassOpacity: Float,
+    val wallpaperDim: Float,
+    val cardRadiusDp: Float,
+    val compactRows: Boolean,
+    val showFileExtensions: Boolean,
+    val hapticsEnabled: Boolean,
     val wallpaper: WallpaperStyle,
     val customWallpaper: ImageBitmap? = null
 )
 
 val LocalGlimpsePalette = staticCompositionLocalOf {
-    buildGlimpsePalette(isDark = true, hue = 200f, wallpaper = WallpaperStyle.Aurora, blurRadius = 22f)
+    buildGlimpsePalette(isDark = true, hue = 200f)
 }
 
 fun wallpaperPreviewColors(style: WallpaperStyle, isDark: Boolean): List<Color> = when (style) {
@@ -138,6 +144,12 @@ fun buildGlimpsePalette(
     hue: Float,
     wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
     blurRadius: Float = 22f,
+    glassOpacity: Float = 0.62f,
+    wallpaperDim: Float = 0.22f,
+    cardRadiusDp: Float = 22f,
+    compactRows: Boolean = false,
+    showFileExtensions: Boolean = true,
+    hapticsEnabled: Boolean = true,
     customWallpaper: ImageBitmap? = null
 ): GlimpsePalette {
     val h = ((hue % 360f) + 360f) % 360f
@@ -147,6 +159,7 @@ fun buildGlimpsePalette(
     } else {
         Color.hsl(h, if (isDark) 0.88f else 0.92f, if (isDark) 0.56f else 0.64f)
     }
+    val op = glassOpacity.coerceIn(0.15f, 0.95f)
 
     return if (isDark) {
         val acc = Color.hsl(h, 0.90f, 0.62f)
@@ -160,15 +173,21 @@ fun buildGlimpsePalette(
             bg2 = bg2,
             bg3 = bg3,
             orb1 = orb1,
-            cardFill = Color(0x33FFFFFF),
-            cardFillBottom = Color(0x16FFFFFF),
-            cardBorder = Color(0x42FFFFFF),
-            pillFillTop = Color(0x40FFFFFF),
-            pillFillBottom = Color(0x1CFFFFFF),
+            cardFill = Color.White.copy(alpha = (0.34f * op).coerceIn(0.06f, 0.42f)),
+            cardFillBottom = Color.White.copy(alpha = (0.15f * op).coerceIn(0.03f, 0.24f)),
+            cardBorder = Color.White.copy(alpha = (0.42f * op + 0.12f).coerceIn(0.15f, 0.65f)),
+            pillFillTop = Color.White.copy(alpha = (0.44f * op + 0.08f).coerceIn(0.14f, 0.55f)),
+            pillFillBottom = Color.White.copy(alpha = (0.20f * op + 0.04f).coerceIn(0.06f, 0.32f)),
             pillBorder = Color(0xA6FFFFFF),
-            overlayBg = bg1.copy(alpha = 0.92f),
+            overlayBg = bg1.copy(alpha = 0.93f),
             shadowColor = Color(0x66000000),
             blurRadius = blurRadius,
+            glassOpacity = op,
+            wallpaperDim = wallpaperDim,
+            cardRadiusDp = cardRadiusDp,
+            compactRows = compactRows,
+            showFileExtensions = showFileExtensions,
+            hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
             customWallpaper = customWallpaper
         )
@@ -184,15 +203,21 @@ fun buildGlimpsePalette(
             bg2 = bg2,
             bg3 = bg3,
             orb1 = orb1,
-            cardFill = Color(0x9EFFFFFF),
-            cardFillBottom = Color(0x6BFFFFFF),
-            cardBorder = Color(0xE8FFFFFF),
-            pillFillTop = Color(0xB8FFFFFF),
-            pillFillBottom = Color(0x75FFFFFF),
+            cardFill = Color.White.copy(alpha = (0.96f * op + 0.16f).coerceIn(0.22f, 0.94f)),
+            cardFillBottom = Color.White.copy(alpha = (0.72f * op + 0.10f).coerceIn(0.14f, 0.82f)),
+            cardBorder = Color.White.copy(alpha = (0.95f * op + 0.25f).coerceIn(0.35f, 0.98f)),
+            pillFillTop = Color.White.copy(alpha = (0.95f * op + 0.22f).coerceIn(0.30f, 0.95f)),
+            pillFillBottom = Color.White.copy(alpha = (0.68f * op + 0.12f).coerceIn(0.18f, 0.82f)),
             pillBorder = Color(0xFAFFFFFF),
-            overlayBg = bg1.copy(alpha = 0.92f),
+            overlayBg = bg1.copy(alpha = 0.93f),
             shadowColor = Color(0x1F1C305C),
             blurRadius = blurRadius,
+            glassOpacity = op,
+            wallpaperDim = wallpaperDim,
+            cardRadiusDp = cardRadiusDp,
+            compactRows = compactRows,
+            showFileExtensions = showFileExtensions,
+            hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
             customWallpaper = customWallpaper
         )
@@ -201,15 +226,12 @@ fun buildGlimpsePalette(
 
 @Composable
 fun GlimpseTheme(
-    themeMode: ThemeMode,
-    accentHue: Float,
-    wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
-    blurRadius: Float = 22f,
+    settings: com.glimpse.files.data.AppSettings,
     customWallpaper: Bitmap? = null,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (themeMode) {
+    val isDark = when (settings.theme) {
         ThemeMode.Auto -> systemDark
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
@@ -217,8 +239,32 @@ fun GlimpseTheme(
     val customImgBmp = remember(customWallpaper) {
         customWallpaper?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val palette = remember(isDark, accentHue, wallpaper, blurRadius, customImgBmp) {
-        buildGlimpsePalette(isDark, accentHue, wallpaper, blurRadius, customImgBmp)
+    val palette = remember(
+        isDark,
+        settings.accentHue,
+        settings.wallpaper,
+        settings.blurRadius,
+        settings.glassOpacity,
+        settings.wallpaperDim,
+        settings.cornerStyle,
+        settings.compactRows,
+        settings.showFileExtensions,
+        settings.hapticsEnabled,
+        customImgBmp
+    ) {
+        buildGlimpsePalette(
+            isDark = isDark,
+            hue = settings.accentHue,
+            wallpaper = settings.wallpaper,
+            blurRadius = settings.blurRadius,
+            glassOpacity = settings.glassOpacity,
+            wallpaperDim = settings.wallpaperDim,
+            cardRadiusDp = settings.cornerStyle.radiusDp,
+            compactRows = settings.compactRows,
+            showFileExtensions = settings.showFileExtensions,
+            hapticsEnabled = settings.hapticsEnabled,
+            customWallpaper = customImgBmp
+        )
     }
     val colorScheme = if (isDark) {
         darkColorScheme(
@@ -257,10 +303,13 @@ fun DrawScope.drawLiquidWallpaper(p: GlimpsePalette, canvasSize: Size = size) {
             dstOffset = IntOffset(dx, dy),
             dstSize = IntSize(dw, dh)
         )
-        drawRect(
-            color = if (p.isDark) Color(0x38081024) else Color(0x22FFFFFF),
-            size = Size(w, h)
-        )
+        val dimAlpha = p.wallpaperDim.coerceIn(0f, 0.75f)
+        if (dimAlpha > 0.01f) {
+            drawRect(
+                color = if (p.isDark) Color.Black.copy(alpha = dimAlpha) else Color.White.copy(alpha = dimAlpha * 0.75f),
+                size = Size(w, h)
+            )
+        }
         return
     }
     val maxDim = maxOf(w, h)
@@ -373,24 +422,31 @@ fun Modifier.springPress(
     }
 }
 
+fun FileItem.displayName(showExtensions: Boolean): String {
+    if (isDir || showExtensions) return name
+    val dotIdx = name.lastIndexOf('.')
+    return if (dotIdx > 0) name.substring(0, dotIdx) else name
+}
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape? = null,
     selected: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val resolvedShape = shape ?: RoundedCornerShape(p.cardRadiusDp.dp)
     val tintTop = if (selected) p.accentSoft else p.cardFill
     val tintBottom = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else p.cardFillBottom
     val borderColor = if (selected) p.accent else p.cardBorder
     val borderWidth = if (selected) 1.5.dp else 1.dp
     Box(
         modifier = modifier
-            .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = shape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
-            .clip(shape)
-            .border(borderWidth, borderColor, shape)
+            .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = resolvedShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .clip(resolvedShape)
+            .border(borderWidth, borderColor, resolvedShape)
     ) {
         FrostedGlassBackdrop(
             tintTop = tintTop,
@@ -624,8 +680,9 @@ fun FileListItemRow(
 ) {
     val p = LocalGlimpsePalette.current
     val interaction = remember { MutableInteractionSource() }
+    val vPad = if (p.compactRows) 6.dp else 10.dp
+    val badgeSize = if (p.compactRows) 38.dp else 44.dp
     GlassCard(
-        shape = RoundedCornerShape(20.dp),
         selected = isSelected,
         modifier = modifier
             .fillMaxWidth()
@@ -642,18 +699,18 @@ fun FileListItemRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = vPad)
         ) {
             FileThumbnailBadge(
                 item = item,
                 vm = vm,
-                modifier = Modifier.size(44.dp),
-                cornerRadius = 14.dp,
-                iconSize = 23.dp
+                modifier = Modifier.size(badgeSize),
+                cornerRadius = if (p.compactRows) 11.dp else 14.dp,
+                iconSize = if (p.compactRows) 20.dp else 23.dp
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.name,
+                    text = item.displayName(p.showFileExtensions),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = p.ink,
@@ -759,7 +816,7 @@ fun FileGridItemCard(
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = item.name,
+                    text = item.displayName(p.showFileExtensions),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = p.ink,

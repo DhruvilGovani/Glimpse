@@ -56,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glimpse.files.ui.BrowseTabContent
 import com.glimpse.files.ui.CategoryOverlayScreen
 import com.glimpse.files.ui.CompressZipDialog
+import com.glimpse.files.ui.ConfirmDeleteDialog
 import com.glimpse.files.ui.CreateNewItemDialog
 import com.glimpse.files.ui.FileActionBottomSheet
 import com.glimpse.files.ui.FloatingLiquidNavPill
@@ -136,10 +137,7 @@ class MainActivity : ComponentActivity() {
             vmRef = vm
 
             GlimpseTheme(
-                themeMode = vm.settings.theme,
-                accentHue = vm.settings.accentHue,
-                wallpaper = vm.settings.wallpaper,
-                blurRadius = vm.settings.blurRadius,
+                settings = vm.settings,
                 customWallpaper = vm.customWallpaperBitmap
             ) {
                 GlimpseAppRoot(
@@ -327,7 +325,7 @@ fun GlimpseAppRoot(
                     }
                 },
                 onShare = { vm.shareItems(vm.selectedKeys.values.toList()) },
-                onDelete = { vm.deleteItems(vm.selectedKeys.values.toList()) }
+                onDelete = { vm.requestDeleteItems(vm.selectedKeys.values.toList()) }
             )
         }
 
@@ -384,6 +382,14 @@ fun GlimpseAppRoot(
                 item = target,
                 onDismiss = { vm.renameTarget = null },
                 onRename = { newName -> vm.renameItem(target, newName) }
+            )
+        }
+
+        vm.pendingDeleteItems?.let { itemsToDel ->
+            ConfirmDeleteDialog(
+                items = itemsToDel,
+                onDismiss = { vm.pendingDeleteItems = null },
+                onConfirm = { vm.deleteItems(itemsToDel) }
             )
         }
 

@@ -271,6 +271,7 @@ fun HomeTabContent(
             }
 
             // 3. Recent Header + Edge-to-Edge 2-Card Carousel
+            if (vm.settings.showRecentCarousel) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +341,7 @@ fun HomeTabContent(
                                         )
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Text(
-                                                text = item.name,
+                                                text = item.displayName(p.showFileExtensions),
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = p.ink,
@@ -364,7 +365,10 @@ fun HomeTabContent(
                 }
             }
 
+            }
+
             // 4. Pinned Folders Pill Bar + "+ Pin" button
+            if (vm.settings.showPinnedBar) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -438,6 +442,7 @@ fun HomeTabContent(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -580,7 +585,7 @@ fun BrowseTabContent(
             }
         } else if (vm.settings.isGridView) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(vm.settings.gridColumns),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 96.dp),

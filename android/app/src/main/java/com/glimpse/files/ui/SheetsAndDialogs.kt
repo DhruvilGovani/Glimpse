@@ -104,7 +104,7 @@ fun FileActionBottomSheet(
         }
         add(SheetActionSpec(Icons.Rounded.Delete, "Delete", Color(0xFFE5484D)) {
             onDismiss()
-            vm.deleteItems(listOf(item))
+            vm.requestDeleteItems(listOf(item))
         })
         if (isArchive) {
             add(SheetActionSpec(Icons.Rounded.Archive, "Inspect") {
@@ -459,6 +459,41 @@ fun PinFolderPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Done", fontWeight = FontWeight.Bold, color = p.accent)
+            }
+        }
+    )
+}
+
+
+@Composable
+fun ConfirmDeleteDialog(
+    items: List<FileItem>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val label = if (items.size == 1) "\"${items.first().name}\"" else "${items.size} items"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.overlayBg,
+        titleContentColor = p.ink,
+        textContentColor = p.ink,
+        title = { Text("Move to Recycle Bin?", fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                text = "Move $label to the Recycle Bin? You can restore them later.",
+                fontSize = 13.sp,
+                color = p.muted
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete", fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = p.muted)
             }
         }
     )

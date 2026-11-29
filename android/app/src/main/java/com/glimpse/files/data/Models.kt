@@ -35,6 +35,12 @@ enum class WallpaperStyle(val key: String, val label: String) {
     Minimal("minimal", "Minimal")
 }
 
+enum class CornerStyle(val key: String, val label: String, val radiusDp: Float) {
+    Sharp("sharp", "Crisp", 14f),
+    Balanced("balanced", "Soft", 22f),
+    Round("round", "Pill", 30f)
+}
+
 data class FileItem(
     val name: String,
     val pathSegments: List<String>,
@@ -92,7 +98,19 @@ data class AppSettings(
     val accentHue: Float = 200f,
     val wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
     val customWallpaperPath: String? = null,
+    val wallpaperDim: Float = 0.22f,
     val blurRadius: Float = 22f,
+    val glassOpacity: Float = 0.62f,
+    val cornerStyle: CornerStyle = CornerStyle.Balanced,
+    val defaultTab: Int = 0,
+    val gridColumns: Int = 2,
+    val compactRows: Boolean = false,
+    val showPinnedBar: Boolean = true,
+    val showRecentCarousel: Boolean = true,
+    val computeFolderSizes: Boolean = true,
+    val showFileExtensions: Boolean = true,
+    val confirmBeforeDelete: Boolean = false,
+    val hapticsEnabled: Boolean = true,
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,
     val isGridView: Boolean = false,

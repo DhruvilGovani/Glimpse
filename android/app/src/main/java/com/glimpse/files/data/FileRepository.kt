@@ -66,6 +66,7 @@ class FileRepository(private val ctx: Context) {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
+        val cornerKey = prefs.getString("corner_style", CornerStyle.Balanced.key) ?: CornerStyle.Balanced.key
         val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
         val pinsJson = prefs.getString("pinned_folders", null)
         val pins = if (pinsJson != null) {
@@ -86,7 +87,19 @@ class FileRepository(private val ctx: Context) {
             accentHue = prefs.getFloat("hue", 200f),
             wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
             customWallpaperPath = prefs.getString("custom_wallpaper", null),
+            wallpaperDim = prefs.getFloat("wallpaper_dim", 0.22f),
             blurRadius = prefs.getFloat("blur", 22f),
+            glassOpacity = prefs.getFloat("glass_opacity", 0.62f),
+            cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
+            defaultTab = prefs.getInt("default_tab", 0).coerceIn(0, 1),
+            gridColumns = prefs.getInt("grid_cols", 2).coerceIn(2, 3),
+            compactRows = prefs.getBoolean("compact_rows", false),
+            showPinnedBar = prefs.getBoolean("show_pinned", true),
+            showRecentCarousel = prefs.getBoolean("show_recent", true),
+            computeFolderSizes = prefs.getBoolean("calc_dir_sizes", true),
+            showFileExtensions = prefs.getBoolean("show_ext", true),
+            confirmBeforeDelete = prefs.getBoolean("confirm_del", false),
+            hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
@@ -111,7 +124,19 @@ class FileRepository(private val ctx: Context) {
             .putFloat("hue", s.accentHue)
             .putString("wallpaper", s.wallpaper.key)
             .putString("custom_wallpaper", s.customWallpaperPath)
+            .putFloat("wallpaper_dim", s.wallpaperDim)
             .putFloat("blur", s.blurRadius)
+            .putFloat("glass_opacity", s.glassOpacity)
+            .putString("corner_style", s.cornerStyle.key)
+            .putInt("default_tab", s.defaultTab)
+            .putInt("grid_cols", s.gridColumns)
+            .putBoolean("compact_rows", s.compactRows)
+            .putBoolean("show_pinned", s.showPinnedBar)
+            .putBoolean("show_recent", s.showRecentCarousel)
+            .putBoolean("calc_dir_sizes", s.computeFolderSizes)
+            .putBoolean("show_ext", s.showFileExtensions)
+            .putBoolean("confirm_del", s.confirmBeforeDelete)
+            .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)
@@ -122,6 +147,12 @@ class FileRepository(private val ctx: Context) {
             .putString("ext", s.extractDest)
             .putString("pinned_folders", arr.toString())
             .apply()
+    }
+
+    fun getThumbCacheBytes(): Long = thumbCache.size().toLong()
+
+    fun clearThumbCache() {
+        thumbCache.evictAll()
     }
 
 

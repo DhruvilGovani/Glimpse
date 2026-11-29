@@ -81,6 +81,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Slider
+import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.ThemeMode
@@ -197,7 +198,7 @@ fun CategoryOverlayScreen(
                 }
             } else if (vm.settings.isGridView) {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(vm.settings.gridColumns),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
@@ -558,7 +559,7 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
 
     OverlayShell(title = "More", vm = vm, onBack = { vm.popOverlay() }) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(vm.settings.gridColumns),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
@@ -748,6 +749,84 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
 }
 
 @Composable
+private fun SegmentedOptionRow(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = p.ink, modifier = Modifier.weight(1f))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x28808080))
+                .padding(3.dp)
+        ) {
+            options.forEachIndexed { idx, text ->
+                val active = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (active) p.cardFill else Color.Transparent)
+                        .clickable { onSelect(idx) }
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = text,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) p.accent else p.ink,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchOptionRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = p.ink)
+            if (subtitle != null) {
+                Text(subtitle, fontSize = 11.sp, color = p.muted)
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SliderOptionColumn(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = p.ink, modifier = Modifier.weight(1f))
+            Text(valueLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range
+        )
+    }
+}
+
+@Composable
 fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val s = vm.settings
@@ -768,38 +847,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 28.dp)
         ) {
-            // Appearance
-            GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            // 1. Appearance & Liquid Glass
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Appearance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Text("Appearance & Liquid Glass", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Theme", color = p.ink, modifier = Modifier.weight(1f))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x28808080))
-                                .padding(3.dp)
-                        ) {
-                            ThemeMode.entries.forEach { mode ->
-                                val active = s.theme == mode
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(if (active) p.cardFill else Color.Transparent)
-                                        .clickable { vm.updateSettings(s.copy(theme = mode)) }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Text(
-                                        mode.label,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (active) p.accent else p.ink,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    SegmentedOptionRow(
+                        label = "Theme",
+                        options = ThemeMode.entries.map { it.label },
+                        selectedIndex = ThemeMode.entries.indexOf(s.theme).coerceAtLeast(0),
+                        onSelect = { idx -> vm.updateSettings(s.copy(theme = ThemeMode.entries[idx])) }
+                    )
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -880,26 +938,47 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Glass blur", color = p.ink, modifier = Modifier.weight(1f))
-                            Text("${s.blurRadius.roundToInt()} dp", fontSize = 12.sp, color = p.muted)
-                        }
-                        Slider(
-                            value = s.blurRadius,
-                            onValueChange = { vm.updateSettings(s.copy(blurRadius = it)) },
-                            valueRange = 0f..36f
+                    if (s.customWallpaperPath != null) {
+                        SliderOptionColumn(
+                            title = "Wallpaper dim",
+                            valueLabel = "${(s.wallpaperDim * 100).roundToInt()}%",
+                            value = s.wallpaperDim,
+                            range = 0f..0.65f,
+                            onValueChange = { vm.updateSettings(s.copy(wallpaperDim = it)) }
                         )
                     }
 
+                    SliderOptionColumn(
+                        title = "Glass blur",
+                        valueLabel = "${s.blurRadius.roundToInt()} dp",
+                        value = s.blurRadius,
+                        range = 0f..36f,
+                        onValueChange = { vm.updateSettings(s.copy(blurRadius = it)) }
+                    )
+
+                    SliderOptionColumn(
+                        title = "Glass opacity",
+                        valueLabel = "${(s.glassOpacity * 100).roundToInt()}%",
+                        value = s.glassOpacity,
+                        range = 0.20f..0.95f,
+                        onValueChange = { vm.updateSettings(s.copy(glassOpacity = it)) }
+                    )
+
+                    SegmentedOptionRow(
+                        label = "Corner style",
+                        options = CornerStyle.entries.map { it.label },
+                        selectedIndex = CornerStyle.entries.indexOf(s.cornerStyle).coerceAtLeast(0),
+                        onSelect = { idx -> vm.updateSettings(s.copy(cornerStyle = CornerStyle.entries[idx])) }
+                    )
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Accent tint", color = p.ink, modifier = Modifier.weight(1f))
+                        Text("Accent presets", color = p.ink, modifier = Modifier.weight(1f))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             hues.forEach { h ->
-                                val active = s.accentHue == h
+                                val active = kotlin.math.abs(s.accentHue - h) < 2f
                                 Box(
                                     modifier = Modifier
-                                        .size(30.dp)
+                                        .size(28.dp)
                                         .clip(CircleShape)
                                         .background(Color.hsl(h, 0.90f, 0.55f))
                                         .border(
@@ -912,56 +991,103 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                             }
                         }
                     }
+
+                    SliderOptionColumn(
+                        title = "Custom accent hue",
+                        valueLabel = "${s.accentHue.roundToInt()}°",
+                        value = s.accentHue,
+                        range = 0f..360f,
+                        onValueChange = { vm.updateSettings(s.copy(accentHue = it)) }
+                    )
                 }
             }
 
-            // Storage & Behavior
-            GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            // 2. Layout & Navigation
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Storage and behavior", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Text("Layout & navigation", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show hidden files", color = p.ink, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = s.showHidden,
-                            onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
-                        )
-                    }
+                    SegmentedOptionRow(
+                        label = "Start screen",
+                        options = listOf("Home", "Browse"),
+                        selectedIndex = s.defaultTab.coerceIn(0, 1),
+                        onSelect = { idx -> vm.updateSettings(s.copy(defaultTab = idx)) }
+                    )
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Empty bin after", color = p.ink, modifier = Modifier.weight(1f))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x28808080))
-                                .padding(3.dp)
-                        ) {
-                            listOf(7, 14, 30).forEach { days ->
-                                val active = s.binRetentionDays == days
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(if (active) p.cardFill else Color.Transparent)
-                                        .clickable { vm.updateSettings(s.copy(binRetentionDays = days)) }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Text(
-                                        "$days d",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (active) p.accent else p.ink,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    SegmentedOptionRow(
+                        label = "Grid columns",
+                        options = listOf("2 cols", "3 cols"),
+                        selectedIndex = if (s.gridColumns == 3) 1 else 0,
+                        onSelect = { idx -> vm.updateSettings(s.copy(gridColumns = if (idx == 1) 3 else 2)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Compact list density",
+                        subtitle = "Fit more files on screen in list view",
+                        checked = s.compactRows,
+                        onCheckedChange = { vm.updateSettings(s.copy(compactRows = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Home recent carousel",
+                        checked = s.showRecentCarousel,
+                        onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Home pinned folders bar",
+                        checked = s.showPinnedBar,
+                        onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
+                    )
                 }
             }
 
-            // Power Tools & Server
-            GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            // 3. Storage & File Behavior
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                    Text("Storage & file behavior", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                    SwitchOptionRow(
+                        title = "Show hidden files",
+                        subtitle = "Display dotfiles and hidden directories",
+                        checked = s.showHidden,
+                        onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Show file extensions",
+                        subtitle = "Show suffixes like .pdf, .apk, .mp4",
+                        checked = s.showFileExtensions,
+                        onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Calculate folder sizes",
+                        subtitle = "Compute recursive size in Browse",
+                        checked = s.computeFolderSizes,
+                        onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = "Confirm before delete",
+                        subtitle = "Ask confirmation before moving to Recycle Bin",
+                        checked = s.confirmBeforeDelete,
+                        onCheckedChange = { vm.updateSettings(s.copy(confirmBeforeDelete = it)) }
+                    )
+
+                    SegmentedOptionRow(
+                        label = "Empty bin after",
+                        options = listOf("7 d", "14 d", "30 d"),
+                        selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).coerceAtLeast(1),
+                        onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
+                    )
+                }
+            }
+
+            // 4. Power Tools & Server
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Power tools and server", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Text("Power tools & FTP server", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                     OutlinedTextField(
                         value = s.ftpPort.toString(),
@@ -988,28 +1114,62 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     OutlinedTextField(
                         value = s.extractDest,
                         onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
-                        label = { Text("Extract to") },
+                        label = { Text("Default extract folder") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            // Permissions
-            GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("All files access", fontWeight = FontWeight.SemiBold, color = p.ink)
-                        Text("MANAGE_EXTERNAL_STORAGE", fontSize = 12.sp, color = p.muted)
+            // 5. Advanced & Maintenance
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                    Text("Advanced & maintenance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("All files access", fontWeight = FontWeight.SemiBold, color = p.ink)
+                            Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
+                        }
+                        Text(
+                            text = if (vm.hasAccess) "Granted" else "Required",
+                            fontWeight = FontWeight.Bold,
+                            color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
+                        )
                     }
-                    Text(
-                        text = if (vm.hasAccess) "Granted" else "Required",
-                        fontWeight = FontWeight.Bold,
-                        color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
-                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Thumbnail memory cache", color = p.ink)
+                            Text(
+                                text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached" else "Empty",
+                                fontSize = 11.sp,
+                                color = p.muted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(p.accentSoft)
+                                .clickable { vm.clearThumbnailCache() }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text("Clear cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                        }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x22E5484D))
+                            .border(1.dp, Color(0x55E5484D), RoundedCornerShape(14.dp))
+                            .clickable { vm.resetAllSettings() }
+                            .padding(vertical = 11.dp)
+                    ) {
+                        Text("Reset all settings to defaults", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                    }
                 }
             }
         }
