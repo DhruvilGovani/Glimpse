@@ -367,13 +367,37 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
         info?.slices?.filter { it.bytes > 0L } ?: emptyList()
     }
     var selectedIndex by remember { mutableIntStateOf(-1) }
+    var chartEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { chartEntered = true }
     val totalBytes = slices.sumOf { it.bytes }.coerceAtLeast(1L)
 
     val sweepProgress by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessVeryLow),
+        targetValue = if (chartEntered) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 110f
+        ),
         label = "donutSweep"
     )
+
+    val animatedStrokes = slices.indices.map { i ->
+        animateFloatAsState(
+            targetValue = if (selectedIndex == i) 40f else 28f,
+            animationSpec = spring(
+                dampingRatio = 0.56f,
+                stiffness = 300f
+            ),
+            label = "sliceStroke_$i"
+        ).value
+    }
+
+    val animatedAlphas = slices.indices.map { i ->
+        animateFloatAsState(
+            targetValue = if (selectedIndex < 0 || selectedIndex == i) 1f else 0.50f,
+            animationSpec = spring(stiffness = 320f),
+            label = "sliceAlpha_$i"
+        ).value
+    }
 
     OverlayShell(
         title = "Storage analytics",
@@ -424,19 +448,20 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                     var startAngle = -90f
                     slices.forEachIndexed { i, slice ->
                         val sweep = (slice.bytes.toFloat() / totalBytes.toFloat()) * 360f * sweepProgress
-                        val isPicked = selectedIndex == i
-                        val strokeWidth = if (isPicked) 38.dp.toPx() else 28.dp.toPx()
-                        val alpha = if (selectedIndex < 0 || isPicked) 1f else 0.48f
-                        val pad = strokeWidth / 2f + 6.dp.toPx()
-                        drawArc(
-                            color = Color(slice.colorHex).copy(alpha = alpha),
-                            startAngle = startAngle,
-                            sweepAngle = (sweep - 2.2f).coerceAtLeast(1f),
-                            useCenter = false,
-                            topLeft = Offset(pad, pad),
-                            size = Size(size.width - pad * 2f, size.height - pad * 2f),
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                        )
+                        val strokeWidth = animatedStrokes[i].dp.toPx()
+                        val alpha = animatedAlphas[i]
+                        val pad = 40.dp.toPx() / 2f + 6.dp.toPx()
+                        if (sweep > 0.5f) {
+                            drawArc(
+                                color = Color(slice.colorHex).copy(alpha = alpha),
+                                startAngle = startAngle,
+                                sweepAngle = (sweep - 2.4f).coerceAtLeast(0.8f),
+                                useCenter = false,
+                                topLeft = Offset(pad, pad),
+                                size = Size(size.width - pad * 2f, size.height - pad * 2f),
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                            )
+                        }
                         startAngle += sweep
                     }
                 }
