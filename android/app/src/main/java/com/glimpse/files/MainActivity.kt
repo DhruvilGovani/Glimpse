@@ -194,12 +194,14 @@ fun GlimpseAppRoot(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
-                GlassCircleButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Settings",
-                    onClick = { vm.openOverlay(OverlayScreen.Settings) }
+                Text(
+                    text = "Glimpse",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    color = p.ink
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -214,6 +216,11 @@ fun GlimpseAppRoot(
                         icon = Icons.Rounded.Search,
                         contentDescription = "Search",
                         onClick = { vm.openOverlay(OverlayScreen.Search) }
+                    )
+                    GlassCircleButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        onClick = { vm.openOverlay(OverlayScreen.Settings) }
                     )
                 }
             }
