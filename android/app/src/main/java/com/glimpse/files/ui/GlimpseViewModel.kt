@@ -51,6 +51,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     val overlays = mutableStateListOf<OverlayScreen>()
     var overlayItems by mutableStateOf<List<FileItem>>(emptyList())
     var overlaySort by mutableStateOf(SortMode.DateAdded)
+        private set
     var isOverlayLoading by mutableStateOf(false)
 
     // Search state
