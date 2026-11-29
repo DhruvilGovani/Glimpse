@@ -176,7 +176,7 @@ fun CategoryOverlayScreen(
             FilterAndViewBar(
                 currentSort = vm.overlaySort,
                 isGridView = vm.settings.isGridView,
-                onSelectSort = { vm.setOverlaySort(it) },
+                onSelectSort = { vm.changeOverlaySort(it) },
                 onToggleView = { vm.toggleViewMode() }
             )
             Spacer(Modifier.height(10.dp))
