@@ -78,6 +78,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var showCreateDialog by mutableStateOf(false)
     var renameTarget by mutableStateOf<FileItem?>(null)
     var zipDialogTarget by mutableStateOf<Pair<List<String>, List<String>>?>(null) // (path, names)
+    var showPinPickerDialog by mutableStateOf(false)
+    var pinPickerPath by mutableStateOf<List<String>>(emptyList())
+    var pinPickerFolders by mutableStateOf<List<FileItem>>(emptyList())
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
@@ -237,6 +240,39 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
         activeTab = 1
         loadBrowse(item.pathSegments + item.name)
+    }
+
+    fun openPinnedFolder(segments: List<String>) {
+        overlays.clear()
+        clearSelection()
+        activeTab = 1
+        loadBrowse(segments)
+    }
+
+    fun togglePinFolder(segments: List<String>) {
+        val current = settings.pinnedFolders
+        val exists = current.any { it == segments }
+        val updated = if (exists) {
+            current.filterNot { it == segments }
+        } else {
+            current + listOf(segments)
+        }
+        updateSettings(settings.copy(pinnedFolders = updated))
+        val label = segments.lastOrNull() ?: "Internal"
+        showToast(if (exists) "Unpinned $label" else "Pinned $label to Home")
+    }
+
+    fun openPinPicker() {
+        showPinPickerDialog = true
+        loadPinPickerPath(emptyList())
+    }
+
+    fun loadPinPickerPath(path: List<String>) {
+        pinPickerPath = path
+        viewModelScope.launch {
+            val all = repo.listDirectory(path, settings.showHidden)
+            pinPickerFolders = all.filter { it.isDir }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        }
     }
 
     // Multi-select

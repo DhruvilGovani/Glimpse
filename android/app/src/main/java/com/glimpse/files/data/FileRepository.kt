@@ -65,6 +65,21 @@ class FileRepository(private val ctx: Context) {
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
         val sortKey = prefs.getString("sort", SortMode.DateAdded.key) ?: SortMode.DateAdded.key
+        val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
+        val pinsJson = prefs.getString("pinned_folders", null)
+        val pins = if (pinsJson != null) {
+            try {
+                val arr = JSONArray(pinsJson)
+                (0 until arr.length()).map { i ->
+                    val inner = arr.getJSONArray(i)
+                    (0 until inner.length()).map { j -> inner.getString(j) }
+                }
+            } catch (_: Exception) {
+                defaultPins
+            }
+        } else {
+            defaultPins
+        }
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
@@ -75,11 +90,18 @@ class FileRepository(private val ctx: Context) {
             ftpPort = prefs.getInt("port", 2121),
             ftpUser = prefs.getString("user", "admin") ?: "admin",
             ftpPass = prefs.getString("pass", "files123") ?: "files123",
-            extractDest = prefs.getString("ext", "Download/Extracted") ?: "Download/Extracted"
+            extractDest = prefs.getString("ext", "Download/Extracted") ?: "Download/Extracted",
+            pinnedFolders = pins
         )
     }
 
     fun saveSettings(s: AppSettings) {
+        val arr = JSONArray()
+        s.pinnedFolders.forEach { segs ->
+            val inner = JSONArray()
+            segs.forEach { inner.put(it) }
+            arr.put(inner)
+        }
         prefs.edit()
             .putString("theme", s.theme.key)
             .putFloat("hue", s.accentHue)
@@ -91,6 +113,7 @@ class FileRepository(private val ctx: Context) {
             .putString("user", s.ftpUser)
             .putString("pass", s.ftpPass)
             .putString("ext", s.extractDest)
+            .putString("pinned_folders", arr.toString())
             .apply()
     }
 

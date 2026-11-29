@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AudioFile
@@ -115,236 +116,321 @@ fun HomeTabContent(
         )
     }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp)
-    ) {
-        // 1. Storage Card
-        val storageInteraction = remember { MutableInteractionSource() }
-        GlassCard(
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(146.dp)
-                .springPress(storageInteraction, 0.98f)
-                .clickable(interactionSource = storageInteraction, indication = null) {
-                    vm.openOverlay(OverlayScreen.StorageAnalytics)
-                }
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxHeight()
-                ) {
-                    Column {
-                        Text("Internal storage", fontSize = 12.sp, color = p.muted)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = String.format("%.1f GB used", usedGb),
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
-                            color = p.ink
-                        )
-                        Text(
-                            text = String.format("%.1f GB free of %d GB", freeGb, totalGb),
-                            fontSize = 12.sp,
-                            color = p.muted
-                        )
-                    }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Proportional sizing calibrated for compact & tall phones without distorting card aspect ratios
+        val availH = (maxHeight - 86.dp).coerceAtLeast(440.dp)
+        val storageH = (availH * 0.24f).coerceIn(132.dp, 160.dp)
+        val shortcutTileH = (availH * 0.132f).coerceIn(70.dp, 88.dp)
+        val recentCardH = (availH * 0.228f).coerceIn(124.dp, 152.dp)
+        val sectionGap = (availH * 0.022f).coerceIn(10.dp, 16.dp)
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 56.dp)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color(0x36808080))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp)
+        ) {
+            // 1. Storage Card
+            val storageInteraction = remember { MutableInteractionSource() }
+            GlassCard(
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(storageH)
+                    .springPress(storageInteraction, 0.98f)
+                    .clickable(interactionSource = storageInteraction, indication = null) {
+                        vm.openOverlay(OverlayScreen.StorageAnalytics)
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 15.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxHeight()
                     ) {
+                        Column {
+                            Text("Internal storage", fontSize = 12.sp, color = p.muted)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = String.format("%.1f GB used", usedGb),
+                                fontSize = 27.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                                color = p.ink
+                            )
+                            Text(
+                                text = String.format("%.1f GB free of %d GB", freeGb, totalGb),
+                                fontSize = 12.sp,
+                                color = p.muted
+                            )
+                        }
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(animatedFraction)
-                                .fillMaxHeight()
+                                .fillMaxWidth()
+                                .padding(end = 56.dp)
+                                .height(14.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            p.accent,
-                                            Color.hsl((vm.settings.accentHue + 60f) % 360f, 0.92f, 0.62f)
+                                .background(Color(0x36808080))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                p.accent,
+                                                Color.hsl((vm.settings.accentHue + 60f) % 360f, 0.92f, 0.62f)
+                                            )
                                         )
                                     )
-                                )
+                            )
+                        }
+                    }
+
+                    val pieInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(44.dp)
+                            .springPress(pieInteraction, 0.90f)
+                            .shadow(8.dp, RoundedCornerShape(15.dp), ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Brush.linearGradient(listOf(p.pillFillTop, p.pillFillBottom)))
+                            .border(1.dp, p.pillBorder, RoundedCornerShape(15.dp))
+                            .clickable(interactionSource = pieInteraction, indication = null) {
+                                vm.openOverlay(OverlayScreen.StorageAnalytics)
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PieChart,
+                            contentDescription = "Storage analytics",
+                            tint = p.accent,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-
-                val pieInteraction = remember { MutableInteractionSource() }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(44.dp)
-                        .springPress(pieInteraction, 0.90f)
-                        .shadow(8.dp, RoundedCornerShape(15.dp), ambientColor = p.shadowColor, spotColor = p.shadowColor)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Brush.linearGradient(listOf(p.pillFillTop, p.pillFillBottom)))
-                        .border(1.dp, p.pillBorder, RoundedCornerShape(15.dp))
-                        .clickable(interactionSource = pieInteraction, indication = null) {
-                            vm.openOverlay(OverlayScreen.StorageAnalytics)
-                        }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PieChart,
-                        contentDescription = "Storage analytics",
-                        tint = p.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-
-        // 2. 4x2 Category Shortcuts Grid
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            shortcuts.chunked(4).forEach { rowItems ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    rowItems.forEach { spec ->
-                        val tileInteraction = remember { MutableInteractionSource() }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(82.dp)
-                                .springPress(tileInteraction, 0.93f)
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable(interactionSource = tileInteraction, indication = null) {
-                                    if (spec.category != null) {
-                                        vm.openOverlay(OverlayScreen.CategoryList(spec.category))
-                                    } else {
-                                        vm.openOverlay(OverlayScreen.MoreTools)
-                                    }
-                                }
-                                .padding(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = spec.icon,
-                                contentDescription = spec.label,
-                                tint = spec.color,
-                                modifier = Modifier.size(34.dp)
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = spec.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = p.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Recent Header + Edge-to-Edge 2-Card Carousel
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
-                    .padding(vertical = 2.dp, horizontal = 2.dp)
-            ) {
-                Text(
-                    text = "Recent",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = p.ink
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = "View all recent",
-                    tint = p.muted,
-                    modifier = Modifier.size(18.dp)
-                )
             }
 
-            if (vm.recentFiles.isEmpty()) {
-                GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth().height(120.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("No recent files found.", color = p.muted, fontSize = 13.sp)
-                    }
-                }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val cardWidth = (maxWidth - 12.dp) / 2f
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // 2. 4x2 Category Shortcuts Grid
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shortcuts.chunked(4).forEach { rowItems ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(vm.recentFiles, key = { it.fullRelativePath }) { item ->
-                            val cardInteraction = remember { MutableInteractionSource() }
-                            GlassCard(
-                                shape = RoundedCornerShape(22.dp),
+                        rowItems.forEach { spec ->
+                            val tileInteraction = remember { MutableInteractionSource() }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                                 modifier = Modifier
-                                    .width(cardWidth)
-                                    .height(142.dp)
-                                    .springPress(cardInteraction, 0.96f)
-                                    .combinedClickable(
-                                        interactionSource = cardInteraction,
-                                        indication = null,
-                                        onClick = { vm.openOrToggle(item) },
-                                        onLongClick = { vm.actionTarget = item }
-                                    )
+                                    .weight(1f)
+                                    .height(shortcutTileH)
+                                    .springPress(tileInteraction, 0.93f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable(interactionSource = tileInteraction, indication = null) {
+                                        if (spec.category != null) {
+                                            vm.openOverlay(OverlayScreen.CategoryList(spec.category))
+                                        } else {
+                                            vm.openOverlay(OverlayScreen.MoreTools)
+                                        }
+                                    }
+                                    .padding(4.dp)
                             ) {
-                                Column(
-                                    verticalArrangement = Arrangement.SpaceBetween,
+                                Icon(
+                                    imageVector = spec.icon,
+                                    contentDescription = spec.label,
+                                    tint = spec.color,
+                                    modifier = Modifier.size(33.dp)
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = spec.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Recent Header + Edge-to-Edge 2-Card Carousel
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                ) {
+                    Text(
+                        text = "Recent",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "View all recent",
+                        tint = p.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                if (vm.recentFiles.isEmpty()) {
+                    GlassCard(
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.fillMaxWidth().height(recentCardH)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text("No recent files found.", color = p.muted, fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val cardWidth = (maxWidth - 12.dp) / 2f
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(vm.recentFiles, key = { it.fullRelativePath }) { item ->
+                                val cardInteraction = remember { MutableInteractionSource() }
+                                GlassCard(
+                                    shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(14.dp)
+                                        .width(cardWidth)
+                                        .height(recentCardH)
+                                        .springPress(cardInteraction, 0.96f)
+                                        .combinedClickable(
+                                            interactionSource = cardInteraction,
+                                            indication = null,
+                                            onClick = { vm.openOrToggle(item) },
+                                            onLongClick = { vm.actionTarget = item }
+                                        )
                                 ) {
-                                    FileThumbnailBadge(
-                                        item = item,
-                                        vm = vm,
-                                        modifier = Modifier.size(52.dp),
-                                        cornerRadius = 16.dp,
-                                        iconSize = 26.dp
-                                    )
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            text = item.name,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = p.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    Column(
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(13.dp)
+                                    ) {
+                                        FileThumbnailBadge(
+                                            item = item,
+                                            vm = vm,
+                                            modifier = Modifier.size(50.dp),
+                                            cornerRadius = 15.dp,
+                                            iconSize = 25.dp
                                         )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "${formatRelativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
-                                            fontSize = 12.sp,
-                                            color = p.muted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Text(
+                                                text = item.name,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = p.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = "${formatRelativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
+                                                fontSize = 12.sp,
+                                                color = p.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // 4. Pinned Folders Pill Bar + "+ Pin" button
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(vm.settings.pinnedFolders, key = { it.joinToString("/") }) { segs ->
+                    val label = segs.lastOrNull() ?: "Internal"
+                    val pinInteraction = remember { MutableInteractionSource() }
+                    GlassCard(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .springPress(pinInteraction, 0.94f)
+                            .combinedClickable(
+                                interactionSource = pinInteraction,
+                                indication = null,
+                                onClick = { vm.openPinnedFolder(segs) },
+                                onLongClick = { vm.togglePinFolder(segs) }
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = label,
+                                tint = p.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.ink,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                item(key = "__add_pin__") {
+                    val addPinInteraction = remember { MutableInteractionSource() }
+                    GlassCard(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .springPress(addPinInteraction, 0.94f)
+                            .clickable(
+                                interactionSource = addPinInteraction,
+                                indication = null,
+                                onClick = { vm.openPinPicker() }
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Pin folder",
+                                tint = p.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Pin",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.accent,
+                                maxLines = 1
+                            )
                         }
                     }
                 }

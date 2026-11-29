@@ -91,5 +91,11 @@ data class AppSettings(
     val ftpPort: Int = 2121,
     val ftpUser: String = "admin",
     val ftpPass: String = "files123",
-    val extractDest: String = "Download/Extracted"
+    val extractDest: String = "Download/Extracted",
+    val pinnedFolders: List<List<String>> = listOf(
+        listOf("Download"),
+        listOf("DCIM"),
+        listOf("Documents"),
+        listOf("Pictures")
+    )
 )

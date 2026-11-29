@@ -531,13 +531,6 @@ fun FileListItemRow(
             }
             if (isSelecting) {
                 SelectionCircle(checked = isSelected)
-            } else if (item.isDir) {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = p.muted,
-                    modifier = Modifier.size(22.dp)
-                )
             } else {
                 IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
                     Icon(
@@ -608,7 +601,7 @@ fun FileGridItemCard(
                         }
                     } else {
                         Icon(
-                            imageVector = if (item.isDir) Icons.Rounded.ChevronRight else Icons.Rounded.MoreHoriz,
+                            imageVector = Icons.Rounded.MoreHoriz,
                             contentDescription = "Options",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)

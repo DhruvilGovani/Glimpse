@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,7 +88,14 @@ fun FileActionBottomSheet(
             onDismiss()
             vm.renameTarget = item
         })
-        if (!item.isDir) {
+        if (item.isDir) {
+            val targetSegs = item.pathSegments + item.name
+            val isPinned = vm.settings.pinnedFolders.any { it == targetSegs }
+            add(SheetActionSpec(Icons.Rounded.PushPin, if (isPinned) "Unpin" else "Pin to Home") {
+                onDismiss()
+                vm.togglePinFolder(targetSegs)
+            })
+        } else {
             add(SheetActionSpec(Icons.Rounded.Share, "Share") {
                 onDismiss()
                 vm.shareItems(listOf(item))
@@ -337,6 +345,119 @@ fun CompressZipDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = p.muted)
+            }
+        }
+    )
+}
+
+
+@Composable
+fun PinFolderPickerDialog(
+    vm: GlimpseViewModel,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val curPath = vm.pinPickerPath
+    val titleText = curPath.lastOrNull() ?: "Internal storage"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.overlayBg,
+        titleContentColor = p.ink,
+        textContentColor = p.ink,
+        title = {
+            Text(
+                text = "Pin folders ($titleText)",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (curPath.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x22808080))
+                            .clickable { vm.loadPinPickerPath(curPath.dropLast(1)) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = "← Back to ${curPath.dropLast(1).lastOrNull() ?: "Internal"}",
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.accent,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                if (vm.pinPickerFolders.isEmpty()) {
+                    Text(
+                        text = "No subfolders here.",
+                        fontSize = 13.sp,
+                        color = p.muted,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.height(260.dp)
+                    ) {
+                        items(vm.pinPickerFolders.size) { idx ->
+                            val folder = vm.pinPickerFolders[idx]
+                            val segs = folder.pathSegments + folder.name
+                            val isPinned = vm.settings.pinnedFolders.any { it == segs }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isPinned) p.accentSoft else p.cardFill)
+                                    .clickable { vm.loadPinPickerPath(segs) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = p.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = folder.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isPinned) p.accent else Color(0x30808080))
+                                        .clickable { vm.togglePinFolder(segs) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = if (isPinned) "Pinned" else "Pin",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isPinned) Color.White else p.ink
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", fontWeight = FontWeight.Bold, color = p.accent)
             }
         }
     )

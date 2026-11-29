@@ -69,6 +69,7 @@ import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
 import com.glimpse.files.ui.MoreToolsOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
+import com.glimpse.files.ui.PinFolderPickerDialog
 import com.glimpse.files.ui.RecycleBinOverlayScreen
 import com.glimpse.files.ui.RenameItemDialog
 import com.glimpse.files.ui.SearchOverlayScreen
@@ -365,6 +366,13 @@ fun GlimpseAppRoot(
                 folderLabel = vm.currentPath.lastOrNull() ?: "Internal storage",
                 onDismiss = { vm.showCreateDialog = false },
                 onCreate = { name, isFolder -> vm.createNew(name, isFolder) }
+            )
+        }
+
+        if (vm.showPinPickerDialog) {
+            PinFolderPickerDialog(
+                vm = vm,
+                onDismiss = { vm.showPinPickerDialog = false }
             )
         }
 
