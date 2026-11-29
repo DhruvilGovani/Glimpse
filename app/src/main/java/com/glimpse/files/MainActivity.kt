@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,9 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,32 +45,18 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.hypot
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glimpse.files.ui.BrowseTabContent
 import com.glimpse.files.ui.CategoryOverlayScreen
 import com.glimpse.files.ui.CompressZipDialog
+import com.glimpse.files.ui.ConfirmDeleteDialog
 import com.glimpse.files.ui.CreateNewItemDialog
 import com.glimpse.files.ui.FileActionBottomSheet
 import com.glimpse.files.ui.FloatingLiquidNavPill
@@ -154,8 +137,8 @@ class MainActivity : ComponentActivity() {
             vmRef = vm
 
             GlimpseTheme(
-                themeMode = vm.settings.theme,
-                accentHue = vm.settings.accentHue
+                settings = vm.settings,
+                customWallpaper = vm.customWallpaperBitmap
             ) {
                 GlimpseAppRoot(
                     vm = vm,
@@ -169,31 +152,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         enableHighRefreshRate()
         vmRef?.recheckAccess()
-    }
-}
-
-private class CircularRevealShape(
-    private val progress: Float,
-    private val fromRight: Boolean,
-    private val statusBarInsetPx: Float
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val marginX = with(density) { 40.dp.toPx() }
-        val centerY = statusBarInsetPx + with(density) { 34.dp.toPx() }
-        val centerX = if (fromRight) size.width - marginX else marginX
-        val maxRadius = hypot(
-            maxOf(centerX, size.width - centerX).toDouble(),
-            maxOf(centerY, size.height - centerY).toDouble()
-        ).toFloat()
-        val radius = (maxRadius * progress).coerceAtLeast(0f)
-        val path = Path().apply {
-            addOval(Rect(center = Offset(centerX, centerY), radius = radius))
-        }
-        return Outline.Generic(path)
     }
 }
 
@@ -236,12 +194,14 @@ fun GlimpseAppRoot(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
-                GlassCircleButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Settings",
-                    onClick = { vm.openOverlay(OverlayScreen.Settings) }
+                Text(
+                    text = "Glimpse",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    color = p.ink
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,6 +216,11 @@ fun GlimpseAppRoot(
                         icon = Icons.Rounded.Search,
                         contentDescription = "Search",
                         onClick = { vm.openOverlay(OverlayScreen.Search) }
+                    )
+                    GlassCircleButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        onClick = { vm.openOverlay(OverlayScreen.Settings) }
                     )
                 }
             }
@@ -314,64 +279,24 @@ fun GlimpseAppRoot(
             }
         }
 
-        // Overlay Stack (Circular pop reveal from Settings/Search buttons; bouncy spring rise for other overlays)
-        var lastOverlay by remember { mutableStateOf<OverlayScreen?>(null) }
-        if (topOverlay != null) {
-            lastOverlay = topOverlay
-        }
-        val activeOverlay = topOverlay ?: lastOverlay
-        val isCircularReveal = activeOverlay is OverlayScreen.Settings || activeOverlay is OverlayScreen.Search
-        val revealProgress by animateFloatAsState(
-            targetValue = if (topOverlay != null) 1f else 0f,
-            animationSpec = spring(
-                dampingRatio = if (isCircularReveal) 0.82f else 0.72f,
-                stiffness = 320f
-            ),
-            finishedListener = { v ->
-                if (v == 0f && topOverlay == null) {
-                    lastOverlay = null
-                }
-            },
-            label = "overlayReveal"
-        )
-        val density = LocalDensity.current
-        val statusBarInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
-
-        if (activeOverlay != null && (topOverlay != null || revealProgress > 0.01f)) {
-            val revealModifier = if (isCircularReveal) {
-                Modifier
-                    .fillMaxSize()
-                    .clip(
-                        CircularRevealShape(
-                            progress = revealProgress.coerceIn(0f, 1.15f),
-                            fromRight = activeOverlay is OverlayScreen.Search,
-                            statusBarInsetPx = statusBarInsetPx
-                        )
-                    )
-            } else {
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val pVal = revealProgress
-                        alpha = pVal.coerceIn(0f, 1f)
-                        val sc = 0.96f + 0.04f * pVal
-                        scaleX = sc
-                        scaleY = sc
-                        translationY = size.height * 0.06f * (1f - pVal)
-                    }
-            }
-
-            Box(modifier = revealModifier) {
-                when (val screen = activeOverlay) {
-                    is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
-                    OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
-                    OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
-                    OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
-                    OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
-                    OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
-                    OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
-                    is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
-                }
+        // Overlay Stack (Category, Search, Storage Analytics, More, Recycle Bin, FTP, Settings, Zip Inspector)
+        AnimatedVisibility(
+            visible = topOverlay != null,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { it / 14 },
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 14 }
+        ) {
+            when (val screen = topOverlay) {
+                is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
+                OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
+                OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
+                OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
+                OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
+                OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
+                OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
+                is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
+                null -> Unit
             }
         }
 
@@ -407,7 +332,7 @@ fun GlimpseAppRoot(
                     }
                 },
                 onShare = { vm.shareItems(vm.selectedKeys.values.toList()) },
-                onDelete = { vm.deleteItems(vm.selectedKeys.values.toList()) }
+                onDelete = { vm.requestDeleteItems(vm.selectedKeys.values.toList()) }
             )
         }
 
@@ -464,6 +389,14 @@ fun GlimpseAppRoot(
                 item = target,
                 onDismiss = { vm.renameTarget = null },
                 onRename = { newName -> vm.renameItem(target, newName) }
+            )
+        }
+
+        vm.pendingDeleteItems?.let { itemsToDel ->
+            ConfirmDeleteDialog(
+                items = itemsToDel,
+                onDismiss = { vm.pendingDeleteItems = null },
+                onConfirm = { vm.deleteItems(itemsToDel) }
             )
         }
 
