@@ -77,6 +77,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Slider
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -749,6 +752,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val s = vm.settings
     val hues = listOf(200f, 265f, 330f, 25f, 150f)
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            vm.setCustomWallpaperFromUri(uri)
+        }
+    }
 
     OverlayShell(title = "Settings", vm = vm, onBack = { vm.popOverlay() }) {
         Column(
@@ -792,14 +802,45 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Wallpaper", color = p.ink)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Wallpaper", color = p.ink, modifier = Modifier.weight(1f))
+                            if (s.customWallpaperPath != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color(0x26808080))
+                                        .clickable { vm.clearCustomWallpaper() }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(p.accentSoft)
+                                    .border(1.dp, p.accent, RoundedCornerShape(11.dp))
+                                    .clickable { imagePicker.launch("image/*") }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
+                                Text("Choose photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
+                            }
+                        }
+
                         WallpaperStyle.entries.chunked(3).forEach { rowStyles ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 rowStyles.forEach { style ->
-                                    val active = s.wallpaper == style
+                                    val active = s.customWallpaperPath == null && s.wallpaper == style
                                     val swatchColors = wallpaperPreviewColors(style, p.isDark)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -813,7 +854,10 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                 color = if (active) p.accent else Color.Transparent,
                                                 shape = RoundedCornerShape(13.dp)
                                             )
-                                            .clickable { vm.updateSettings(s.copy(wallpaper = style)) }
+                                            .clickable {
+                                                vm.clearCustomWallpaper()
+                                                vm.updateSettings(s.copy(wallpaper = style, customWallpaperPath = null))
+                                            }
                                             .padding(horizontal = 9.dp, vertical = 8.dp)
                                     ) {
                                         Box(

@@ -2,6 +2,7 @@ package com.glimpse.files.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -37,6 +38,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     var hasAccess by mutableStateOf(repo.hasAllFilesAccess())
     var settings by mutableStateOf(repo.loadSettings())
+    var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
     var activeTab by mutableStateOf(0) // 0 = Home, 1 = Browse
 
     var storageInfo by mutableStateOf<StorageInfo?>(null)
@@ -86,6 +88,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var toastMessage by mutableStateOf<String?>(null)
 
     init {
+        viewModelScope.launch {
+            customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
+        }
         refreshAll()
     }
 
@@ -157,6 +162,25 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         if (reloadNeeded) {
             loadBrowse(currentPath)
         }
+    }
+
+    fun setCustomWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = repo.saveCustomWallpaperFromUri(uri)
+            if (savedPath != null) {
+                val bmp = repo.loadCustomWallpaperBitmap(savedPath)
+                customWallpaperBitmap = bmp
+                updateSettings(settings.copy(customWallpaperPath = savedPath))
+                showToast("Wallpaper updated")
+            } else {
+                showToast("Could not load selected image")
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        customWallpaperBitmap = null
+        updateSettings(settings.copy(customWallpaperPath = null))
     }
 
     fun setBrowseSort(mode: SortMode) {

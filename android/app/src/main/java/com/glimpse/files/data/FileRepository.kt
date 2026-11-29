@@ -85,6 +85,7 @@ class FileRepository(private val ctx: Context) {
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
             wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
+            customWallpaperPath = prefs.getString("custom_wallpaper", null),
             blurRadius = prefs.getFloat("blur", 22f),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -109,6 +110,7 @@ class FileRepository(private val ctx: Context) {
             .putString("theme", s.theme.key)
             .putFloat("hue", s.accentHue)
             .putString("wallpaper", s.wallpaper.key)
+            .putString("custom_wallpaper", s.customWallpaperPath)
             .putFloat("blur", s.blurRadius)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
@@ -120,6 +122,52 @@ class FileRepository(private val ctx: Context) {
             .putString("ext", s.extractDest)
             .putString("pinned_folders", arr.toString())
             .apply()
+    }
+
+
+    suspend fun saveCustomWallpaperFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 1440 || bounds.outHeight / (sample * 2) >= 1440) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            } ?: return@withContext null
+
+            val outFile = File(ctx.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+            ctx.filesDir.listFiles()?.forEach { old ->
+                if (old.name.startsWith("custom_wallpaper_") && old.name != outFile.name) {
+                    old.delete()
+                }
+            }
+            FileOutputStream(outFile).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            }
+            bmp.recycle()
+            outFile.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun loadCustomWallpaperBitmap(path: String?): Bitmap? = withContext(Dispatchers.IO) {
+        if (path.isNullOrEmpty()) return@withContext null
+        try {
+            val f = File(path)
+            if (!f.isFile) return@withContext null
+            BitmapFactory.decodeFile(f.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun safeName(n: String) {

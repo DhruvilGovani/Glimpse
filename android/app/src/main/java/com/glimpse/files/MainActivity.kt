@@ -139,7 +139,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = vm.settings.theme,
                 accentHue = vm.settings.accentHue,
                 wallpaper = vm.settings.wallpaper,
-                blurRadius = vm.settings.blurRadius
+                blurRadius = vm.settings.blurRadius,
+                customWallpaper = vm.customWallpaperBitmap
             ) {
                 GlimpseAppRoot(
                     vm = vm,

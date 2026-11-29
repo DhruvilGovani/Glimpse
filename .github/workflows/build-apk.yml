@@ -26,8 +26,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Remove legacy WebView bridge if present
-        run: rm -f android/app/src/main/java/com/glimpse/files/Bridge.kt
+      - name: Purge legacy web assets and WebView bridge
+        run: |
+          rm -rf index.html android/app/src/main/assets android/app/src/main/java/com/glimpse/files/Bridge.kt
 
       - name: Build Signed Release APK
         working-directory: android

@@ -91,6 +91,7 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.Auto,
     val accentHue: Float = 200f,
     val wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
+    val customWallpaperPath: String? = null,
     val blurRadius: Float = 22f,
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,

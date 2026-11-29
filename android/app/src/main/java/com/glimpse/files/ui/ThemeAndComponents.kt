@@ -70,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -84,8 +85,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.SortMode
@@ -112,7 +116,8 @@ data class GlimpsePalette(
     val overlayBg: Color,
     val shadowColor: Color,
     val blurRadius: Float,
-    val wallpaper: WallpaperStyle
+    val wallpaper: WallpaperStyle,
+    val customWallpaper: ImageBitmap? = null
 )
 
 val LocalGlimpsePalette = staticCompositionLocalOf {
@@ -132,7 +137,8 @@ fun buildGlimpsePalette(
     isDark: Boolean,
     hue: Float,
     wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
-    blurRadius: Float = 22f
+    blurRadius: Float = 22f,
+    customWallpaper: ImageBitmap? = null
 ): GlimpsePalette {
     val h = ((hue % 360f) + 360f) % 360f
     val (bg1, bg2, bg3) = wallpaperPreviewColors(wallpaper, isDark)
@@ -163,7 +169,8 @@ fun buildGlimpsePalette(
             overlayBg = bg1.copy(alpha = 0.92f),
             shadowColor = Color(0x66000000),
             blurRadius = blurRadius,
-            wallpaper = wallpaper
+            wallpaper = wallpaper,
+            customWallpaper = customWallpaper
         )
     } else {
         val acc = Color.hsl(h, 0.88f, 0.43f)
@@ -186,7 +193,8 @@ fun buildGlimpsePalette(
             overlayBg = bg1.copy(alpha = 0.92f),
             shadowColor = Color(0x1F1C305C),
             blurRadius = blurRadius,
-            wallpaper = wallpaper
+            wallpaper = wallpaper,
+            customWallpaper = customWallpaper
         )
     }
 }
@@ -197,6 +205,7 @@ fun GlimpseTheme(
     accentHue: Float,
     wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
     blurRadius: Float = 22f,
+    customWallpaper: Bitmap? = null,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -205,8 +214,11 @@ fun GlimpseTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val palette = remember(isDark, accentHue, wallpaper, blurRadius) {
-        buildGlimpsePalette(isDark, accentHue, wallpaper, blurRadius)
+    val customImgBmp = remember(customWallpaper) {
+        customWallpaper?.takeIf { !it.isRecycled }?.asImageBitmap()
+    }
+    val palette = remember(isDark, accentHue, wallpaper, blurRadius, customImgBmp) {
+        buildGlimpsePalette(isDark, accentHue, wallpaper, blurRadius, customImgBmp)
     }
     val colorScheme = if (isDark) {
         darkColorScheme(
@@ -233,6 +245,24 @@ fun GlimpseTheme(
 fun DrawScope.drawLiquidWallpaper(p: GlimpsePalette, canvasSize: Size = size) {
     val w = canvasSize.width.coerceAtLeast(1f)
     val h = canvasSize.height.coerceAtLeast(1f)
+    val img = p.customWallpaper
+    if (img != null && img.width > 0 && img.height > 0) {
+        val scale = maxOf(w / img.width.toFloat(), h / img.height.toFloat())
+        val dw = (img.width * scale).roundToInt().coerceAtLeast(1)
+        val dh = (img.height * scale).roundToInt().coerceAtLeast(1)
+        val dx = ((w - dw) / 2f).roundToInt()
+        val dy = ((h - dh) / 2f).roundToInt()
+        drawImage(
+            image = img,
+            dstOffset = IntOffset(dx, dy),
+            dstSize = IntSize(dw, dh)
+        )
+        drawRect(
+            color = if (p.isDark) Color(0x38081024) else Color(0x22FFFFFF),
+            size = Size(w, h)
+        )
+        return
+    }
     val maxDim = maxOf(w, h)
     val orb1Alpha = if (p.isDark) 0.48f else 0.42f
 
