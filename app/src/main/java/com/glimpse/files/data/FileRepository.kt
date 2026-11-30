@@ -804,8 +804,7 @@ class FileRepository(private val ctx: Context) {
             1 -> String(bytes, offset, safeLen, Charsets.UTF_16)
             2 -> String(bytes, offset, safeLen, Charsets.UTF_16BE)
             else -> String(bytes, offset, safeLen, Charsets.UTF_8)
-        }.trim(' ', ' ', '', '
-')
+        }.trim('\u0000', ' ', '\r', '\n')
     }
 
     private fun readId3v2Lyrics(raf: RandomAccessFile): String? {
@@ -837,7 +836,7 @@ class FileRepository(private val ctx: Context) {
             val fHdr = ByteArray(10)
             raf.readFully(fHdr)
             val frameId = String(fHdr, 0, 4, Charsets.US_ASCII)
-            if (frameId[0] == ' ') break
+            if (frameId[0] == '\u0000') break
             val frameSize = if (verMajor == 4) {
                 ((fHdr[4].toInt() and 0x7F) shl 21) or ((fHdr[5].toInt() and 0x7F) shl 14) or
                     ((fHdr[6].toInt() and 0x7F) shl 7) or (fHdr[7].toInt() and 0x7F)
@@ -903,8 +902,7 @@ class FileRepository(private val ctx: Context) {
                     ((payload[pos + 2].toLong() and 0xFF) shl 8) or (payload[pos + 3].toLong() and 0xFF)
                 pos += 4
                 val piece = decodeTextWithEncoding(enc, payload, textStart, textEnd - textStart)
-                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('
-')
+                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('\n')
             } else {
                 while (pos < payload.size && payload[pos] != 0.toByte()) pos++
                 val textEnd = pos
@@ -914,8 +912,7 @@ class FileRepository(private val ctx: Context) {
                     ((payload[pos + 2].toLong() and 0xFF) shl 8) or (payload[pos + 3].toLong() and 0xFF)
                 pos += 4
                 val piece = decodeTextWithEncoding(enc, payload, textStart, textEnd - textStart)
-                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('
-')
+                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('\n')
             }
         }
         return sb.toString().takeIf { it.isNotBlank() }
@@ -1056,7 +1053,7 @@ class FileRepository(private val ctx: Context) {
                     val metaChildStart = (contentStart + 4L).coerceAtMost(contentEnd)
                     scanMp4Container(raf, metaChildStart, contentEnd, depth + 1)?.let { return it }
                 }
-                "©lyr" -> {
+                "\u00A9lyr" -> {
                     if (contentEnd - contentStart > 16L && contentEnd - contentStart <= 1_048_576L) {
                         raf.seek(contentStart)
                         val dataHdr = ByteArray(16)
@@ -1078,7 +1075,7 @@ class FileRepository(private val ctx: Context) {
     }
 
     fun parseLyricsText(rawText: String, baseSourceLabel: String): ParsedLyrics? {
-        val cleaned = rawText.replace("﻿", "").trim()
+        val cleaned = rawText.replace("\uFEFF", "").trim()
         if (cleaned.isEmpty()) return null
 
         val lineTagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
