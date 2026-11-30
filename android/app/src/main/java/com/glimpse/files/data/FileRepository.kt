@@ -11,8 +11,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.media.AudioFormat
 import android.media.ExifInterface
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import java.io.RandomAccessFile
+import java.nio.charset.Charset
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -568,6 +573,649 @@ class FileRepository(private val ctx: Context) {
         return scaled
     }
 
+
+
+    suspend fun loadAudioArtwork(item: FileItem, maxDim: Int = 1080): Bitmap? = withContext(Dispatchers.IO) {
+        if (item.isDir) return@withContext null
+        val f = File(resolveDir(item.pathSegments), item.name)
+        if (!f.isFile) return@withContext null
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(f.absolutePath)
+            val pic = mmr.embeddedPicture ?: return@withContext null
+            if (pic.isEmpty()) return@withContext null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(pic, 0, pic.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { mmr.release() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun loadAudioTrackDetails(item: FileItem): AudioTrackDetails = withContext(Dispatchers.IO) {
+        val f = File(resolveDir(item.pathSegments), item.name)
+        val fallbackTitle = item.name.substringBeforeLast('.', item.name)
+        var title = fallbackTitle
+        var artist = ""
+        var album = ""
+        var year = ""
+        var durationMs = 0L
+        var bitrateBps = 0L
+
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(f.absolutePath)
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.takeIf { it.isNotEmpty() }?.let { title = it }
+            val a1 = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
+            val a2 = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim().orEmpty()
+            artist = when {
+                a1.isNotEmpty() && a2.isNotEmpty() && !a2.equals(a1, ignoreCase = true) && !a1.contains(a2, ignoreCase = true) -> "$a1, $a2"
+                a1.isNotEmpty() -> a1
+                a2.isNotEmpty() -> a2
+                else -> item.pathSegments.lastOrNull() ?: "Unknown artist"
+            }
+            album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (item.pathSegments.lastOrNull() ?: "Internal storage")
+            year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.trim()
+                ?: mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.trim()?.take(4).orEmpty()
+            durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            bitrateBps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+            if (artist.isEmpty()) artist = item.pathSegments.lastOrNull() ?: "Unknown artist"
+            if (album.isEmpty()) album = item.pathSegments.lastOrNull() ?: "Internal storage"
+        } finally {
+            try { mmr.release() } catch (_: Exception) {}
+        }
+
+        var codecName = item.ext.uppercase().ifEmpty { "AUDIO" }
+        var sampleRateHz = 0
+        var pcmBitDepth = 0
+
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(f.absolutePath)
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("audio/")) {
+                    codecName = when (mime.lowercase()) {
+                        "audio/flac" -> "FLAC"
+                        "audio/mpeg" -> "MP3"
+                        "audio/mp4a-latm" -> if (item.ext == "alac") "ALAC" else "AAC"
+                        "audio/vorbis" -> "OGG"
+                        "audio/opus" -> "OPUS"
+                        "audio/raw" -> "WAV"
+                        "audio/amr-wb", "audio/3gpp" -> "AMR"
+                        else -> item.ext.uppercase().ifEmpty { mime.substringAfter('/').uppercase() }
+                    }
+                    if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRateHz = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    }
+                    if (Build.VERSION.SDK_INT >= 24 && fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        pcmBitDepth = when (fmt.getInteger(MediaFormat.KEY_PCM_ENCODING)) {
+                            AudioFormat.ENCODING_PCM_16BIT -> 16
+                            AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                            AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 32
+                            AudioFormat.ENCODING_PCM_8BIT -> 8
+                            else -> 0
+                        }
+                    }
+                    if (durationMs <= 0L && fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                        durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                    }
+                    break
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { extractor.release() } catch (_: Exception) {}
+        }
+
+        if (pcmBitDepth == 0 && codecName in setOf("FLAC", "WAV", "ALAC", "AIFF")) {
+            pcmBitDepth = readFlacBitDepth(f) ?: 16
+        }
+
+        val bitDepthOrRateLabel = when {
+            pcmBitDepth > 0 -> "$pcmBitDepth-bit"
+            bitrateBps > 0L -> "${(bitrateBps / 1000L).coerceAtLeast(32L)} kbps"
+            else -> ""
+        }
+        val sampleRateLabel = if (sampleRateHz > 0) {
+            if (sampleRateHz % 1000 == 0) "${sampleRateHz / 1000} kHz"
+            else String.format("%.1f kHz", sampleRateHz / 1000.0)
+        } else ""
+
+        val codecSummary = listOf(codecName, bitDepthOrRateLabel, sampleRateLabel)
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+
+        val lyrics = findAndParseLyricsForTrack(f, fallbackTitle)
+
+        AudioTrackDetails(
+            item = item,
+            title = title,
+            artist = artist,
+            album = album,
+            year = year,
+            durationMs = durationMs,
+            codecSummary = codecSummary,
+            codecName = codecName,
+            sampleRateLabel = sampleRateLabel,
+            bitDepthOrRateLabel = bitDepthOrRateLabel,
+            lyrics = lyrics
+        )
+    }
+
+    private fun readFlacBitDepth(f: File): Int? {
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                if (raf.length() < 42) return null
+                val header = ByteArray(4)
+                raf.readFully(header)
+                if (String(header, Charsets.US_ASCII) != "fLaC") return null
+                val blockHdr = ByteArray(4)
+                raf.readFully(blockHdr)
+                val blockType = blockHdr[0].toInt() and 0x7F
+                if (blockType != 0) return null
+                val streamInfo = ByteArray(18)
+                raf.readFully(streamInfo)
+                val b12 = streamInfo[12].toInt() and 0xFF
+                val b13 = streamInfo[13].toInt() and 0xFF
+                val bpsMinusOne = ((b12 and 0x01) shl 4) or ((b13 and 0xF0) ushr 4)
+                (bpsMinusOne + 1).takeIf { it in 8..32 }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun loadLyricsFromUri(uri: Uri): ParsedLyrics? = withContext(Dispatchers.IO) {
+        try {
+            val raw = ctx.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return@withContext null
+            parseLyricsText(raw, "LRC File")
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun findAndParseLyricsForTrack(audioFile: File, baseName: String): ParsedLyrics? {
+        var sidecarLyrics: ParsedLyrics? = null
+        try {
+            val parent = audioFile.parentFile
+            val lrcCandidate = parent?.listFiles()?.firstOrNull {
+                it.isFile && it.name.equals("$baseName.lrc", ignoreCase = true)
+            }
+            if (lrcCandidate != null) {
+                val rawLrc = lrcCandidate.readText(Charsets.UTF_8)
+                sidecarLyrics = parseLyricsText(rawLrc, "LRC")
+            }
+        } catch (_: Exception) {}
+
+        val embeddedRaw = extractEmbeddedLyrics(audioFile)
+        val embeddedLyrics = embeddedRaw?.let { parseLyricsText(it, "Embedded") }
+
+        return when {
+            sidecarLyrics != null && sidecarLyrics.hasWordSync -> sidecarLyrics
+            embeddedLyrics != null && embeddedLyrics.hasWordSync -> embeddedLyrics
+            sidecarLyrics != null && sidecarLyrics.isSynced -> sidecarLyrics
+            embeddedLyrics != null && embeddedLyrics.isSynced -> embeddedLyrics
+            sidecarLyrics != null -> sidecarLyrics
+            else -> embeddedLyrics
+        }
+    }
+
+    private fun extractEmbeddedLyrics(f: File): String? {
+        if (!f.isFile || f.length() < 16L) return null
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                val magic = ByteArray(12)
+                val read = raf.read(magic)
+                if (read < 4) return null
+                val head4 = String(magic, 0, 4, Charsets.US_ASCII)
+                when {
+                    head4.startsWith("ID3") -> readId3v2Lyrics(raf)
+                    head4 == "fLaC" -> readFlacVorbisLyrics(raf)
+                    head4 == "OggS" -> readOggVorbisLyrics(raf)
+                    read >= 8 && String(magic, 4, 4, Charsets.US_ASCII) == "ftyp" -> readMp4Lyrics(raf)
+                    else -> null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeTextWithEncoding(encodingByte: Int, bytes: ByteArray, offset: Int, length: Int): String {
+        if (length <= 0 || offset >= bytes.size) return ""
+        val safeLen = length.coerceAtMost(bytes.size - offset)
+        return when (encodingByte) {
+            0 -> String(bytes, offset, safeLen, Charsets.ISO_8859_1)
+            1 -> String(bytes, offset, safeLen, Charsets.UTF_16)
+            2 -> String(bytes, offset, safeLen, Charsets.UTF_16BE)
+            else -> String(bytes, offset, safeLen, Charsets.UTF_8)
+        }.trim('\u0000', ' ', '\r', '\n')
+    }
+
+    private fun readId3v2Lyrics(raf: RandomAccessFile): String? {
+        raf.seek(0L)
+        val hdr = ByteArray(10)
+        raf.readFully(hdr)
+        val verMajor = hdr[3].toInt() and 0xFF
+        val flags = hdr[5].toInt() and 0xFF
+        val tagSize = ((hdr[6].toInt() and 0x7F) shl 21) or
+            ((hdr[7].toInt() and 0x7F) shl 14) or
+            ((hdr[8].toInt() and 0x7F) shl 7) or
+            (hdr[9].toInt() and 0x7F)
+        val maxEnd = minOf(raf.length(), 10L + tagSize.toLong())
+        if ((flags and 0x40) != 0 && verMajor >= 3) {
+            val extHdr = ByteArray(4)
+            raf.readFully(extHdr)
+            val extSize = if (verMajor == 4) {
+                ((extHdr[0].toInt() and 0x7F) shl 21) or ((extHdr[1].toInt() and 0x7F) shl 14) or
+                    ((extHdr[2].toInt() and 0x7F) shl 7) or (extHdr[3].toInt() and 0x7F)
+            } else {
+                ((extHdr[0].toInt() and 0xFF) shl 24) or ((extHdr[1].toInt() and 0xFF) shl 16) or
+                    ((extHdr[2].toInt() and 0xFF) shl 8) or (extHdr[3].toInt() and 0xFF)
+            }
+            raf.seek((raf.filePointer + extSize - 4L).coerceAtMost(maxEnd))
+        }
+
+        var usltText: String? = null
+        while (raf.filePointer + 10L <= maxEnd) {
+            val fHdr = ByteArray(10)
+            raf.readFully(fHdr)
+            val frameId = String(fHdr, 0, 4, Charsets.US_ASCII)
+            if (frameId[0] == '\u0000') break
+            val frameSize = if (verMajor == 4) {
+                ((fHdr[4].toInt() and 0x7F) shl 21) or ((fHdr[5].toInt() and 0x7F) shl 14) or
+                    ((fHdr[6].toInt() and 0x7F) shl 7) or (fHdr[7].toInt() and 0x7F)
+            } else {
+                ((fHdr[4].toInt() and 0xFF) shl 24) or ((fHdr[5].toInt() and 0xFF) shl 16) or
+                    ((fHdr[6].toInt() and 0xFF) shl 8) or (fHdr[7].toInt() and 0xFF)
+            }
+            if (frameSize <= 0 || raf.filePointer + frameSize > maxEnd) break
+            if (frameId == "USLT" && frameSize <= 1_048_576) {
+                val payload = ByteArray(frameSize)
+                raf.readFully(payload)
+                if (payload.size > 4) {
+                    val enc = payload[0].toInt() and 0xFF
+                    var pos = 4
+                    if (enc == 1 || enc == 2) {
+                        while (pos + 1 < payload.size && !(payload[pos] == 0.toByte() && payload[pos + 1] == 0.toByte())) {
+                            pos += 2
+                        }
+                        pos = (pos + 2).coerceAtMost(payload.size)
+                    } else {
+                        while (pos < payload.size && payload[pos] != 0.toByte()) {
+                            pos++
+                        }
+                        pos = (pos + 1).coerceAtMost(payload.size)
+                    }
+                    val txt = decodeTextWithEncoding(enc, payload, pos, payload.size - pos)
+                    if (txt.isNotEmpty()) usltText = txt
+                }
+            } else if (frameId == "SYLT" && frameSize <= 1_048_576) {
+                val payload = ByteArray(frameSize)
+                raf.readFully(payload)
+                val parsedSylt = parseId3SyltPayload(payload)
+                if (!parsedSylt.isNullOrEmpty()) return parsedSylt
+            } else {
+                raf.seek(raf.filePointer + frameSize)
+            }
+        }
+        return usltText
+    }
+
+    private fun parseId3SyltPayload(payload: ByteArray): String? {
+        if (payload.size < 8) return null
+        val enc = payload[0].toInt() and 0xFF
+        val tsFormat = payload[4].toInt() and 0xFF
+        if (tsFormat != 2) return null // 2 = milliseconds
+        var pos = 6
+        if (enc == 1 || enc == 2) {
+            while (pos + 1 < payload.size && !(payload[pos] == 0.toByte() && payload[pos + 1] == 0.toByte())) pos += 2
+            pos += 2
+        } else {
+            while (pos < payload.size && payload[pos] != 0.toByte()) pos++
+            pos += 1
+        }
+        val sb = StringBuilder()
+        while (pos < payload.size) {
+            val textStart = pos
+            if (enc == 1 || enc == 2) {
+                while (pos + 1 < payload.size && !(payload[pos] == 0.toByte() && payload[pos + 1] == 0.toByte())) pos += 2
+                val textEnd = pos
+                pos += 2
+                if (pos + 4 > payload.size) break
+                val ms = ((payload[pos].toLong() and 0xFF) shl 24) or ((payload[pos + 1].toLong() and 0xFF) shl 16) or
+                    ((payload[pos + 2].toLong() and 0xFF) shl 8) or (payload[pos + 3].toLong() and 0xFF)
+                pos += 4
+                val piece = decodeTextWithEncoding(enc, payload, textStart, textEnd - textStart)
+                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('\n')
+            } else {
+                while (pos < payload.size && payload[pos] != 0.toByte()) pos++
+                val textEnd = pos
+                pos += 1
+                if (pos + 4 > payload.size) break
+                val ms = ((payload[pos].toLong() and 0xFF) shl 24) or ((payload[pos + 1].toLong() and 0xFF) shl 16) or
+                    ((payload[pos + 2].toLong() and 0xFF) shl 8) or (payload[pos + 3].toLong() and 0xFF)
+                pos += 4
+                val piece = decodeTextWithEncoding(enc, payload, textStart, textEnd - textStart)
+                if (piece.isNotEmpty()) sb.append(formatLrcTag(ms)).append(piece).append('\n')
+            }
+        }
+        return sb.toString().takeIf { it.isNotBlank() }
+    }
+
+    private fun formatLrcTag(ms: Long): String {
+        val totalSec = ms / 1000L
+        val mins = totalSec / 60L
+        val secs = totalSec % 60L
+        val hundredths = (ms % 1000L) / 10L
+        return String.format("[%02d:%02d.%02d]", mins, secs, hundredths)
+    }
+
+    private fun readFlacVorbisLyrics(raf: RandomAccessFile): String? {
+        raf.seek(4L)
+        val hdr = ByteArray(4)
+        while (raf.filePointer + 4L <= raf.length()) {
+            raf.readFully(hdr)
+            val isLast = (hdr[0].toInt() and 0x80) != 0
+            val type = hdr[0].toInt() and 0x7F
+            val len = ((hdr[1].toInt() and 0xFF) shl 16) or ((hdr[2].toInt() and 0xFF) shl 8) or (hdr[3].toInt() and 0xFF)
+            if (len < 0 || raf.filePointer + len > raf.length()) break
+            if (type == 4 && len <= 1_048_576) {
+                val block = ByteArray(len)
+                raf.readFully(block)
+                return parseVorbisCommentBlock(block)
+            } else {
+                raf.seek(raf.filePointer + len)
+            }
+            if (isLast) break
+        }
+        return null
+    }
+
+    private fun readOggVorbisLyrics(raf: RandomAccessFile): String? {
+        raf.seek(0L)
+        val scanLen = minOf(raf.length(), 131072L).toInt()
+        val buf = ByteArray(scanLen)
+        raf.readFully(buf)
+        val vorbisMarker = byteArrayOf(0x03, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
+        val opusMarker = "OpusTags".toByteArray(Charsets.US_ASCII)
+        val vIdx = indexOfBytes(buf, vorbisMarker)
+        if (vIdx >= 0) {
+            val start = vIdx + vorbisMarker.size
+            return parseVorbisCommentBlock(buf.copyOfRange(start, buf.size))
+        }
+        val oIdx = indexOfBytes(buf, opusMarker)
+        if (oIdx >= 0) {
+            val start = oIdx + opusMarker.size
+            return parseVorbisCommentBlock(buf.copyOfRange(start, buf.size))
+        }
+        return null
+    }
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray): Int {
+        if (needle.isEmpty() || haystack.size < needle.size) return -1
+        outer@ for (i in 0..(haystack.size - needle.size)) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) continue@outer
+            }
+            return i
+        }
+        return -1
+    }
+
+    private fun parseVorbisCommentBlock(block: ByteArray): String? {
+        if (block.size < 8) return null
+        fun readLeInt(pos: Int): Int =
+            (block[pos].toInt() and 0xFF) or
+                ((block[pos + 1].toInt() and 0xFF) shl 8) or
+                ((block[pos + 2].toInt() and 0xFF) shl 16) or
+                ((block[pos + 3].toInt() and 0xFF) shl 24)
+
+        var pos = 0
+        val vendorLen = readLeInt(pos)
+        pos += 4
+        if (vendorLen < 0 || pos + vendorLen + 4 > block.size) return null
+        pos += vendorLen
+        val count = readLeInt(pos)
+        pos += 4
+        var unsyncedFallback: String? = null
+        for (i in 0 until count.coerceAtMost(256)) {
+            if (pos + 4 > block.size) break
+            val cLen = readLeInt(pos)
+            pos += 4
+            if (cLen <= 0 || pos + cLen > block.size) break
+            val entry = String(block, pos, cLen, Charsets.UTF_8)
+            pos += cLen
+            val eqIdx = entry.indexOf('=')
+            if (eqIdx > 0) {
+                val key = entry.substring(0, eqIdx).uppercase()
+                val value = entry.substring(eqIdx + 1).trim()
+                if (key == "LYRICS" && value.isNotEmpty()) return value
+                if ((key == "UNSYNCEDLYRICS" || key == "LYRICS_SYNC") && value.isNotEmpty()) {
+                    unsyncedFallback = value
+                }
+            }
+        }
+        return unsyncedFallback
+    }
+
+    private fun readMp4Lyrics(raf: RandomAccessFile): String? {
+        raf.seek(0L)
+        return scanMp4Container(raf, 0L, raf.length(), 0)
+    }
+
+    private fun scanMp4Container(raf: RandomAccessFile, start: Long, end: Long, depth: Int): String? {
+        if (depth > 6) return null
+        var pos = start
+        val hdr = ByteArray(8)
+        while (pos + 8L <= end) {
+            raf.seek(pos)
+            raf.readFully(hdr)
+            var boxSize = ((hdr[0].toLong() and 0xFF) shl 24) or
+                ((hdr[1].toLong() and 0xFF) shl 16) or
+                ((hdr[2].toLong() and 0xFF) shl 8) or
+                (hdr[3].toLong() and 0xFF)
+            val boxType = String(hdr, 4, 4, Charsets.ISO_8859_1)
+            var headerLen = 8L
+            if (boxSize == 1L && pos + 16L <= end) {
+                val ext = ByteArray(8)
+                raf.readFully(ext)
+                boxSize = 0L
+                for (b in ext) boxSize = (boxSize shl 8) or (b.toLong() and 0xFF)
+                headerLen = 16L
+            } else if (boxSize == 0L) {
+                boxSize = end - pos
+            }
+            if (boxSize < headerLen || pos + boxSize > end) break
+            val contentStart = pos + headerLen
+            val contentEnd = pos + boxSize
+            when (boxType) {
+                "moov", "udta", "ilst" -> {
+                    scanMp4Container(raf, contentStart, contentEnd, depth + 1)?.let { return it }
+                }
+                "meta" -> {
+                    // MP4 meta box has 4-byte version/flags before child boxes
+                    val metaChildStart = (contentStart + 4L).coerceAtMost(contentEnd)
+                    scanMp4Container(raf, metaChildStart, contentEnd, depth + 1)?.let { return it }
+                }
+                "\u00A9lyr" -> {
+                    if (contentEnd - contentStart > 16L && contentEnd - contentStart <= 1_048_576L) {
+                        raf.seek(contentStart)
+                        val dataHdr = ByteArray(16)
+                        raf.readFully(dataHdr)
+                        val innerType = String(dataHdr, 4, 4, Charsets.ISO_8859_1)
+                        if (innerType == "data") {
+                            val textLen = (contentEnd - contentStart - 16L).toInt()
+                            val textBytes = ByteArray(textLen)
+                            raf.readFully(textBytes)
+                            val txt = String(textBytes, Charsets.UTF_8).trim()
+                            if (txt.isNotEmpty()) return txt
+                        }
+                    }
+                }
+            }
+            pos += boxSize
+        }
+        return null
+    }
+
+    fun parseLyricsText(rawText: String, baseSourceLabel: String): ParsedLyrics? {
+        val cleaned = rawText.replace("\uFEFF", "").trim()
+        if (cleaned.isEmpty()) return null
+
+        val lineTagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        val wordTagRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
+        val metaTagRegex = Regex("""^\[[a-zA-Z]{2,}:.*]$""")
+
+        fun parseTimestampMs(m: MatchResult): Long {
+            val min = m.groupValues[1].toLongOrNull() ?: 0L
+            val sec = m.groupValues[2].toLongOrNull() ?: 0L
+            val fracRaw = m.groupValues[3]
+            val ms = when (fracRaw.length) {
+                0 -> 0L
+                1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                else -> fracRaw.take(3).toLongOrNull() ?: 0L
+            }
+            return min * 60_000L + sec * 1000L + ms
+        }
+
+        data class RawTimedLine(val startMs: Long, val body: String)
+        val timedEntries = ArrayList<RawTimedLine>()
+        val plainLines = ArrayList<String>()
+        var explicitWordSync = false
+
+        for (rawLine in cleaned.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+            val matches = lineTagRegex.findAll(trimmed).toList()
+            if (matches.isEmpty()) {
+                if (!metaTagRegex.matches(trimmed)) {
+                    plainLines.add(trimmed)
+                }
+                continue
+            }
+            val lyricBody = lineTagRegex.replace(trimmed, "").trim()
+            if (lyricBody.isEmpty()) continue
+            for (m in matches) {
+                timedEntries.add(RawTimedLine(parseTimestampMs(m), lyricBody))
+            }
+        }
+
+        if (timedEntries.isEmpty()) {
+            if (plainLines.isEmpty()) return null
+            val lines = plainLines.map { text ->
+                val tokens = text.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                LyricLine(
+                    startMs = 0L,
+                    endMs = 0L,
+                    text = text,
+                    words = tokens.map { LyricWord(it, 0L, 0L) }
+                )
+            }
+            return ParsedLyrics(
+                lines = lines,
+                isSynced = false,
+                hasWordSync = false,
+                sourceLabel = "$baseSourceLabel · Plain"
+            )
+        }
+
+        val sorted = timedEntries.sortedBy { it.startMs }
+        val builtLines = ArrayList<LyricLine>(sorted.size)
+
+        for (idx in sorted.indices) {
+            val entry = sorted[idx]
+            val lineStart = entry.startMs
+            val lineEnd = if (idx + 1 < sorted.size) {
+                maxOf(lineStart + 250L, sorted[idx + 1].startMs)
+            } else {
+                lineStart + 5000L
+            }
+
+            val wordMatches = wordTagRegex.findAll(entry.body).toList()
+            if (wordMatches.isNotEmpty()) {
+                explicitWordSync = true
+                val words = ArrayList<LyricWord>()
+                for (wi in wordMatches.indices) {
+                    val wm = wordMatches[wi]
+                    val wStart = parseTimestampMs(wm)
+                    val textStart = wm.range.last + 1
+                    val textEnd = if (wi + 1 < wordMatches.size) wordMatches[wi + 1].range.first else entry.body.length
+                    val wEnd = if (wi + 1 < wordMatches.size) {
+                        maxOf(wStart + 60L, parseTimestampMs(wordMatches[wi + 1]))
+                    } else {
+                        maxOf(wStart + 120L, lineEnd)
+                    }
+                    val chunk = entry.body.substring(textStart, textEnd).trim()
+                    if (chunk.isNotEmpty()) {
+                        val subWords = chunk.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                        val subSpan = (wEnd - wStart).coerceAtLeast(1L)
+                        subWords.forEachIndexed { si, sw ->
+                            val swStart = wStart + (subSpan * si) / subWords.size
+                            val swEnd = wStart + (subSpan * (si + 1)) / subWords.size
+                            words.add(LyricWord(sw, swStart, swEnd))
+                        }
+                    }
+                }
+                val cleanDisplay = wordTagRegex.replace(entry.body, "").replace(Regex("""\s+"""), " ").trim()
+                builtLines.add(
+                    LyricLine(
+                        startMs = lineStart,
+                        endMs = lineEnd,
+                        text = cleanDisplay,
+                        words = words.ifEmpty { listOf(LyricWord(cleanDisplay, lineStart, lineEnd)) }
+                    )
+                )
+            } else {
+                val tokens = entry.body.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                val totalChars = tokens.sumOf { it.length }.coerceAtLeast(1)
+                val lineDur = (lineEnd - lineStart).coerceAtLeast(250L)
+                var cursorMs = lineStart
+                val words = tokens.mapIndexed { ti, tok ->
+                    val wStart = cursorMs
+                    val wDur = if (ti == tokens.lastIndex) {
+                        (lineEnd - wStart).coerceAtLeast(60L)
+                    } else {
+                        ((lineDur * tok.length) / totalChars).coerceAtLeast(40L)
+                    }
+                    cursorMs += wDur
+                    LyricWord(tok, wStart, wStart + wDur)
+                }
+                builtLines.add(
+                    LyricLine(
+                        startMs = lineStart,
+                        endMs = lineEnd,
+                        text = entry.body,
+                        words = words
+                    )
+                )
+            }
+        }
+
+        val syncTag = if (explicitWordSync) "Word Sync" else "Synced"
+        return ParsedLyrics(
+            lines = builtLines,
+            isSynced = true,
+            hasWordSync = explicitWordSync,
+            sourceLabel = "$baseSourceLabel · $syncTag"
+        )
+    }
 
     suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
         if (item.isDir) return@withContext null
