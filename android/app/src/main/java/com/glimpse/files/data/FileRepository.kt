@@ -9,7 +9,9 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -564,6 +566,52 @@ class FileRepository(private val ctx: Context) {
         val scaled = if (cropped.width == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
         if (scaled !== cropped) cropped.recycle()
         return scaled
+    }
+
+
+    suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
+        if (item.isDir) return@withContext null
+        try {
+            val f = File(resolveDir(item.pathSegments), item.name)
+            if (!f.isFile) return@withContext null
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(f.absolutePath, opts) ?: return@withContext null
+
+            val rotation = try {
+                val exif = ExifInterface(f.absolutePath)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } catch (_: Exception) {
+                0f
+            }
+
+            if (rotation != 0f) {
+                val m = Matrix().apply { postRotate(rotation) }
+                val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+                if (rotated !== decoded) decoded.recycle()
+                rotated
+            } else {
+                decoded
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun loadThumbnail(item: FileItem): Bitmap? = withContext(Dispatchers.IO) {

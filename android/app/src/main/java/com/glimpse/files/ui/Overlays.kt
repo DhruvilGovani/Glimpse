@@ -3,11 +3,15 @@ package com.glimpse.files.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,11 +70,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -1249,6 +1257,133 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 ) {
                     Text("Extract to ${vm.settings.extractDest}", fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
+    val p = LocalGlimpsePalette.current
+    var bitmap by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf(true) }
+    var scale by remember(item.fullRelativePath) { mutableStateOf(1f) }
+    var offset by remember(item.fullRelativePath) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(item.fullRelativePath, item.modifiedMs) {
+        isLoading = true
+        bitmap = vm.getFullImage(item)
+        isLoading = false
+    }
+
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
+        scale = nextScale
+        offset = if (nextScale > 1.01f) {
+            offset + panChange
+        } else {
+            Offset.Zero
+        }
+    }
+
+    val glassBrush = remember {
+        Brush.linearGradient(
+            listOf(Color(0x42FFFFFF), Color(0x1CFFFFFF))
+        )
+    }
+    val glassBorder = Color(0x6EFFFFFF)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Image canvas with pinch-to-zoom, pan & double-tap zoom
+        val currentBmp = bitmap
+        if (isLoading) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Text("Loading image...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+            }
+        } else if (currentBmp == null || currentBmp.isRecycled) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Text("Unable to load image.", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+            }
+        } else {
+            Image(
+                bitmap = currentBmp.asImageBitmap(),
+                contentDescription = item.displayName(p.showFileExtensions),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(item.fullRelativePath) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.05f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                }
+                            }
+                        )
+                    }
+                    .transformable(state = transformState)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+        }
+
+        // Two simple unblurred glass overlays: (1) Back button, (2) File name
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            // 1. Back button glass overlay (no blur)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(glassBrush)
+                    .border(1.dp, glassBorder, CircleShape)
+                    .clickable { vm.popOverlay() }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            // 2. File name glass overlay (no blur)
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(23.dp))
+                    .background(glassBrush)
+                    .border(1.dp, glassBorder, RoundedCornerShape(23.dp))
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = item.displayName(p.showFileExtensions),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

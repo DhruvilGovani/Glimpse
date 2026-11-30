@@ -31,6 +31,7 @@ sealed interface OverlayScreen {
     data object FtpServer : OverlayScreen
     data object Settings : OverlayScreen
     data class ZipInspector(val item: FileItem) : OverlayScreen
+    data class ImagePreview(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -335,6 +336,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         selectedKeys.clear()
     }
 
+    fun isImageFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp")
+
     // File operations
     fun openOrToggle(item: FileItem) {
         if (selectedKeys.isNotEmpty()) {
@@ -343,6 +347,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (item.isDir) {
             loadBrowse(item.pathSegments + item.name)
+        } else if (isImageFile(item)) {
+            openOverlay(OverlayScreen.ImagePreview(item))
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
@@ -542,6 +548,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             showToast("FTP: ${err.message ?: "failed"}")
         }
     }
+
+    suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item)
 
     suspend fun getThumbnail(item: FileItem): Bitmap? {
         val bmp = repo.loadThumbnail(item)
