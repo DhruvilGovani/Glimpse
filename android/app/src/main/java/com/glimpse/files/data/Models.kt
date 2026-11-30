@@ -126,3 +126,44 @@ data class AppSettings(
         listOf("Pictures")
     )
 )
+
+
+enum class RepeatMode(val label: String) {
+    Off("Off"),
+    All("Repeat all"),
+    One("Repeat one")
+}
+
+data class LyricWord(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
+data class LyricLine(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+    val words: List<LyricWord>
+)
+
+data class ParsedLyrics(
+    val lines: List<LyricLine>,
+    val isSynced: Boolean,
+    val hasWordSync: Boolean,
+    val sourceLabel: String
+)
+
+data class AudioTrackDetails(
+    val item: FileItem,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val year: String,
+    val durationMs: Long,
+    val codecSummary: String,
+    val codecName: String,
+    val sampleRateLabel: String,
+    val bitDepthOrRateLabel: String,
+    val lyrics: ParsedLyrics?
+)
