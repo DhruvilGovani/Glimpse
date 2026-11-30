@@ -9,7 +9,9 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -64,7 +66,9 @@ class FileRepository(private val ctx: Context) {
 
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
-        val sortKey = prefs.getString("sort", SortMode.DateAdded.key) ?: SortMode.DateAdded.key
+        val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
+        val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
+        val cornerKey = prefs.getString("corner_style", CornerStyle.Balanced.key) ?: CornerStyle.Balanced.key
         val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
         val pinsJson = prefs.getString("pinned_folders", null)
         val pins = if (pinsJson != null) {
@@ -83,8 +87,23 @@ class FileRepository(private val ctx: Context) {
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
+            wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
+            customWallpaperPath = prefs.getString("custom_wallpaper", null),
+            wallpaperDim = prefs.getFloat("wallpaper_dim", 0.22f),
+            blurRadius = prefs.getFloat("blur", 22f),
+            glassOpacity = prefs.getFloat("glass_opacity", 0.62f),
+            cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
+            defaultTab = prefs.getInt("default_tab", 0).coerceIn(0, 1),
+            gridColumns = prefs.getInt("grid_cols", 2).coerceIn(2, 3),
+            compactRows = prefs.getBoolean("compact_rows", false),
+            showPinnedBar = prefs.getBoolean("show_pinned", true),
+            showRecentCarousel = prefs.getBoolean("show_recent", true),
+            computeFolderSizes = prefs.getBoolean("calc_dir_sizes", true),
+            showFileExtensions = prefs.getBoolean("show_ext", true),
+            confirmBeforeDelete = prefs.getBoolean("confirm_del", false),
+            hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
-            sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.DateAdded,
+            sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
             binRetentionDays = prefs.getInt("bin", 14),
             ftpPort = prefs.getInt("port", 2121),
@@ -105,6 +124,21 @@ class FileRepository(private val ctx: Context) {
         prefs.edit()
             .putString("theme", s.theme.key)
             .putFloat("hue", s.accentHue)
+            .putString("wallpaper", s.wallpaper.key)
+            .putString("custom_wallpaper", s.customWallpaperPath)
+            .putFloat("wallpaper_dim", s.wallpaperDim)
+            .putFloat("blur", s.blurRadius)
+            .putFloat("glass_opacity", s.glassOpacity)
+            .putString("corner_style", s.cornerStyle.key)
+            .putInt("default_tab", s.defaultTab)
+            .putInt("grid_cols", s.gridColumns)
+            .putBoolean("compact_rows", s.compactRows)
+            .putBoolean("show_pinned", s.showPinnedBar)
+            .putBoolean("show_recent", s.showRecentCarousel)
+            .putBoolean("calc_dir_sizes", s.computeFolderSizes)
+            .putBoolean("show_ext", s.showFileExtensions)
+            .putBoolean("confirm_del", s.confirmBeforeDelete)
+            .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)
@@ -115,6 +149,58 @@ class FileRepository(private val ctx: Context) {
             .putString("ext", s.extractDest)
             .putString("pinned_folders", arr.toString())
             .apply()
+    }
+
+    fun getThumbCacheBytes(): Long = thumbCache.size().toLong()
+
+    fun clearThumbCache() {
+        thumbCache.evictAll()
+    }
+
+
+    suspend fun saveCustomWallpaperFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 1440 || bounds.outHeight / (sample * 2) >= 1440) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            } ?: return@withContext null
+
+            val outFile = File(ctx.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+            ctx.filesDir.listFiles()?.forEach { old ->
+                if (old.name.startsWith("custom_wallpaper_") && old.name != outFile.name) {
+                    old.delete()
+                }
+            }
+            FileOutputStream(outFile).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            }
+            bmp.recycle()
+            outFile.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun loadCustomWallpaperBitmap(path: String?): Bitmap? = withContext(Dispatchers.IO) {
+        if (path.isNullOrEmpty()) return@withContext null
+        try {
+            val f = File(path)
+            if (!f.isFile) return@withContext null
+            BitmapFactory.decodeFile(f.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun safeName(n: String) {
@@ -480,6 +566,52 @@ class FileRepository(private val ctx: Context) {
         val scaled = if (cropped.width == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
         if (scaled !== cropped) cropped.recycle()
         return scaled
+    }
+
+
+    suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
+        if (item.isDir) return@withContext null
+        try {
+            val f = File(resolveDir(item.pathSegments), item.name)
+            if (!f.isFile) return@withContext null
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(f.absolutePath, opts) ?: return@withContext null
+
+            val rotation = try {
+                val exif = ExifInterface(f.absolutePath)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } catch (_: Exception) {
+                0f
+            }
+
+            if (rotation != 0f) {
+                val m = Matrix().apply { postRotate(rotation) }
+                val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+                if (rotated !== decoded) decoded.recycle()
+                rotated
+            } else {
+                decoded
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun loadThumbnail(item: FileItem): Bitmap? = withContext(Dispatchers.IO) {

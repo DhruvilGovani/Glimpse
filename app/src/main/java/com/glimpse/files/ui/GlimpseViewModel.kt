@@ -2,6 +2,7 @@ package com.glimpse.files.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -30,6 +31,7 @@ sealed interface OverlayScreen {
     data object FtpServer : OverlayScreen
     data object Settings : OverlayScreen
     data class ZipInspector(val item: FileItem) : OverlayScreen
+    data class ImagePreview(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -37,7 +39,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     var hasAccess by mutableStateOf(repo.hasAllFilesAccess())
     var settings by mutableStateOf(repo.loadSettings())
-    var activeTab by mutableStateOf(0) // 0 = Home, 1 = Browse
+    var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
+    var activeTab by mutableStateOf(settings.defaultTab) // 0 = Home, 1 = Browse
 
     var storageInfo by mutableStateOf<StorageInfo?>(null)
     var recentFiles by mutableStateOf<List<FileItem>>(emptyList())
@@ -50,7 +53,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     // Overlay stack
     val overlays = mutableStateListOf<OverlayScreen>()
     var overlayItems by mutableStateOf<List<FileItem>>(emptyList())
-    var overlaySort by mutableStateOf(SortMode.DateAdded)
+    var overlaySort by mutableStateOf(SortMode.Newest)
         private set
     var isOverlayLoading by mutableStateOf(false)
 
@@ -78,11 +81,19 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var showCreateDialog by mutableStateOf(false)
     var renameTarget by mutableStateOf<FileItem?>(null)
     var zipDialogTarget by mutableStateOf<Pair<List<String>, List<String>>?>(null) // (path, names)
+    var showPinPickerDialog by mutableStateOf(false)
+    var pinPickerPath by mutableStateOf<List<String>>(emptyList())
+    var pinPickerFolders by mutableStateOf<List<FileItem>>(emptyList())
+    var pendingDeleteItems by mutableStateOf<List<FileItem>?>(null)
+    var thumbCacheBytes by mutableStateOf(repo.getThumbCacheBytes())
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
 
     init {
+        viewModelScope.launch {
+            customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
+        }
         refreshAll()
     }
 
@@ -124,12 +135,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             val raw = repo.listDirectory(path, settings.showHidden)
             browseItems = sortFiles(raw, settings.sortMode)
             isBrowseLoading = false
-            val sizes = repo.calculateFolderSizes(path)
-            if (currentPath == path && sizes.isNotEmpty()) {
-                browseItems = browseItems.map { item ->
-                    if (item.isDir && sizes.containsKey(item.name)) {
-                        item.copy(computedDirSize = sizes[item.name])
-                    } else item
+            if (settings.computeFolderSizes) {
+                val sizes = repo.calculateFolderSizes(path)
+                if (currentPath == path && sizes.isNotEmpty()) {
+                    browseItems = browseItems.map { item ->
+                        if (item.isDir && sizes.containsKey(item.name)) {
+                            item.copy(computedDirSize = sizes[item.name])
+                        } else item
+                    }
                 }
             }
         }
@@ -139,22 +152,55 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val dirs = list.filter { it.isDir }
         val files = list.filter { !it.isDir }
         val cmp: Comparator<FileItem> = when (mode) {
-            SortMode.DateAdded -> compareByDescending { it.modifiedMs }
-            SortMode.MostSize -> compareByDescending { it.computedDirSize ?: it.size }
+            SortMode.Newest -> compareByDescending { it.modifiedMs }
+            SortMode.Oldest -> compareBy { it.modifiedMs }
             SortMode.NameAZ -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             SortMode.NameZA -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name }
-            SortMode.Oldest -> compareBy { it.modifiedMs }
         }
         return dirs.sortedWith(cmp) + files.sortedWith(cmp)
     }
 
     fun updateSettings(newSettings: AppSettings) {
-        val reloadNeeded = newSettings.showHidden != settings.showHidden || newSettings.sortMode != settings.sortMode
+        val reloadNeeded = newSettings.showHidden != settings.showHidden ||
+            newSettings.sortMode != settings.sortMode ||
+            newSettings.computeFolderSizes != settings.computeFolderSizes
         settings = newSettings
         repo.saveSettings(newSettings)
         if (reloadNeeded) {
             loadBrowse(currentPath)
         }
+    }
+
+    fun clearThumbnailCache() {
+        repo.clearThumbCache()
+        thumbCacheBytes = 0L
+        showToast("Thumbnail cache cleared")
+    }
+
+    fun resetAllSettings() {
+        customWallpaperBitmap = null
+        val defaults = AppSettings()
+        updateSettings(defaults)
+        showToast("All settings reset to defaults")
+    }
+
+    fun setCustomWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = repo.saveCustomWallpaperFromUri(uri)
+            if (savedPath != null) {
+                val bmp = repo.loadCustomWallpaperBitmap(savedPath)
+                customWallpaperBitmap = bmp
+                updateSettings(settings.copy(customWallpaperPath = savedPath))
+                showToast("Wallpaper updated")
+            } else {
+                showToast("Could not load selected image")
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        customWallpaperBitmap = null
+        updateSettings(settings.copy(customWallpaperPath = null))
     }
 
     fun setBrowseSort(mode: SortMode) {
@@ -171,7 +217,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         overlays.add(screen)
         when (screen) {
             is OverlayScreen.CategoryList -> {
-                overlaySort = if (screen.category == FileCategory.LargeFiles) SortMode.MostSize else SortMode.DateAdded
+                overlaySort = SortMode.Newest
                 overlayItems = emptyList()
                 isOverlayLoading = true
                 viewModelScope.launch {
@@ -259,6 +305,19 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (exists) "Unpinned $label" else "Pinned $label to Home")
     }
 
+    fun openPinPicker() {
+        showPinPickerDialog = true
+        loadPinPickerPath(emptyList())
+    }
+
+    fun loadPinPickerPath(path: List<String>) {
+        pinPickerPath = path
+        viewModelScope.launch {
+            val all = repo.listDirectory(path, settings.showHidden)
+            pinPickerFolders = all.filter { it.isDir }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        }
+    }
+
     // Multi-select
     fun toggleSelection(item: FileItem) {
         val k = item.fullRelativePath
@@ -277,6 +336,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         selectedKeys.clear()
     }
 
+    fun isImageFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp")
+
     // File operations
     fun openOrToggle(item: FileItem) {
         if (selectedKeys.isNotEmpty()) {
@@ -285,6 +347,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (item.isDir) {
             loadBrowse(item.pathSegments + item.name)
+        } else if (isImageFile(item)) {
+            openOverlay(OverlayScreen.ImagePreview(item))
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
@@ -352,7 +416,17 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun requestDeleteItems(items: List<FileItem>) {
+        if (items.isEmpty()) return
+        if (settings.confirmBeforeDelete) {
+            pendingDeleteItems = items
+        } else {
+            deleteItems(items)
+        }
+    }
+
     fun deleteItems(items: List<FileItem>) {
+        pendingDeleteItems = null
         clearSelection()
         val grouped = items.groupBy { it.pathSegments }
         viewModelScope.launch {
@@ -475,5 +549,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun getThumbnail(item: FileItem): Bitmap? = repo.loadThumbnail(item)
+    suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item)
+
+    suspend fun getThumbnail(item: FileItem): Bitmap? {
+        val bmp = repo.loadThumbnail(item)
+        if (bmp != null) thumbCacheBytes = repo.getThumbCacheBytes()
+        return bmp
+    }
 }

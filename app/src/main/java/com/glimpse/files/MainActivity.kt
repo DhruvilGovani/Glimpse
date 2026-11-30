@@ -66,6 +66,7 @@ import com.glimpse.files.ui.GlassCircleButton
 import com.glimpse.files.ui.GlimpseTheme
 import com.glimpse.files.ui.GlimpseViewModel
 import com.glimpse.files.ui.HomeTabContent
+import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
 import com.glimpse.files.ui.MoreToolsOverlayScreen
@@ -296,6 +297,7 @@ fun GlimpseAppRoot(
                 OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
                 OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
                 is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
+                is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
                 null -> Unit
             }
         }
