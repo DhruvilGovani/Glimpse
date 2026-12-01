@@ -2,7 +2,12 @@ package com.glimpse.files.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -11,15 +16,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.glimpse.files.data.AppSettings
+import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.ClipboardState
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.FileRepository
+import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.StorageInfo
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.TrashItem
 import com.glimpse.files.data.ZipEntryItem
+import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 sealed interface OverlayScreen {
@@ -32,6 +43,7 @@ sealed interface OverlayScreen {
     data object Settings : OverlayScreen
     data class ZipInspector(val item: FileItem) : OverlayScreen
     data class ImagePreview(val item: FileItem) : OverlayScreen
+    data class MusicPlayer(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -86,6 +98,28 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var pinPickerFolders by mutableStateOf<List<FileItem>>(emptyList())
     var pendingDeleteItems by mutableStateOf<List<FileItem>?>(null)
     var thumbCacheBytes by mutableStateOf(repo.getThumbCacheBytes())
+
+    // Audio player state
+    private var mediaPlayer: MediaPlayer? = null
+    private var audioProgressJob: Job? = null
+    private var sleepTimerJob: Job? = null
+
+    var currentAudioTrack by mutableStateOf<FileItem?>(null)
+    var currentAudioDetails by mutableStateOf<AudioTrackDetails?>(null)
+    var currentAudioArt by mutableStateOf<Bitmap?>(null)
+    var audioQueue by mutableStateOf<List<FileItem>>(emptyList())
+    var audioQueueIndex by mutableStateOf(-1)
+    var isAudioPlaying by mutableStateOf(false)
+    var audioPositionMs by mutableStateOf(0L)
+    var audioDurationMs by mutableStateOf(0L)
+    var bgPlayEnabled by mutableStateOf(false)
+    var audioSpeed by mutableStateOf(1.0f)
+    var audioPitch by mutableStateOf(1.0f)
+    var repeatMode by mutableStateOf(RepeatMode.Off)
+    var shuffleEnabled by mutableStateOf(false)
+    var lyricsOffsetMs by mutableStateOf(0L)
+    var sleepTimerRemainingSec by mutableStateOf<Int?>(null)
+    var stopAfterCurrentTrack by mutableStateOf(false)
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
@@ -253,7 +287,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             return true
         }
         if (overlays.isNotEmpty()) {
-            overlays.removeAt(overlays.lastIndex)
+            val popped = overlays.removeAt(overlays.lastIndex)
+            if (popped is OverlayScreen.MusicPlayer && !bgPlayEnabled) {
+                stopAndReleaseAudio()
+            }
             return true
         }
         return false
@@ -339,8 +376,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isImageFile(item: FileItem): Boolean =
         !item.isDir && item.ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp")
 
+    fun isAudioFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "opus", "wma", "alac", "aiff", "amr", "mid", "midi")
+
     // File operations
-    fun openOrToggle(item: FileItem) {
+    fun openOrToggle(item: FileItem, siblingItems: List<FileItem>? = null) {
         if (selectedKeys.isNotEmpty()) {
             toggleSelection(item)
             return
@@ -349,11 +389,357 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(item.pathSegments + item.name)
         } else if (isImageFile(item)) {
             openOverlay(OverlayScreen.ImagePreview(item))
+        } else if (isAudioFile(item)) {
+            openAudioPlayer(item, siblingItems)
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
             }
         }
+    }
+
+    fun openAudioPlayer(item: FileItem, siblingItems: List<FileItem>? = null) {
+        val initialSiblings = siblingItems
+            ?.filter { isAudioFile(it) }
+            ?.takeIf { list -> list.any { it.fullRelativePath == item.fullRelativePath } }
+
+        if (initialSiblings != null) {
+            audioQueue = initialSiblings
+            audioQueueIndex = initialSiblings.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+        } else {
+            audioQueue = listOf(item)
+            audioQueueIndex = 0
+            viewModelScope.launch {
+                val folderFiles = repo.listDirectory(item.pathSegments, settings.showHidden)
+                val sortedAudios = sortFiles(folderFiles, settings.sortMode).filter { isAudioFile(it) }
+                if (sortedAudios.any { it.fullRelativePath == item.fullRelativePath } && currentAudioTrack?.fullRelativePath == item.fullRelativePath) {
+                    audioQueue = sortedAudios
+                    audioQueueIndex = sortedAudios.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+                }
+            }
+        }
+
+        if (overlays.lastOrNull() !is OverlayScreen.MusicPlayer) {
+            openOverlay(OverlayScreen.MusicPlayer(item))
+        }
+        playTrackInternal(item)
+    }
+
+    fun playQueueIndex(index: Int) {
+        if (index !in audioQueue.indices) return
+        audioQueueIndex = index
+        playTrackInternal(audioQueue[index])
+    }
+
+    fun removeFromQueue(index: Int) {
+        if (index !in audioQueue.indices || audioQueue.size <= 1) return
+        val updated = audioQueue.toMutableList().apply { removeAt(index) }
+        val wasCurrent = index == audioQueueIndex
+        val newIdx = when {
+            index < audioQueueIndex -> audioQueueIndex - 1
+            index == audioQueueIndex -> index.coerceAtMost(updated.lastIndex)
+            else -> audioQueueIndex
+        }
+        audioQueue = updated
+        audioQueueIndex = newIdx
+        if (wasCurrent) {
+            playTrackInternal(updated[newIdx])
+        }
+    }
+
+    private fun playTrackInternal(item: FileItem) {
+        currentAudioTrack = item
+        lyricsOffsetMs = 0L
+        audioPositionMs = 0L
+        audioDurationMs = 0L
+        isAudioPlaying = false
+
+        val file = File(repo.resolveDir(item.pathSegments), item.name)
+        if (!file.isFile) {
+            showToast("Audio file not found")
+            return
+        }
+
+        viewModelScope.launch {
+            val details = repo.loadAudioTrackDetails(item)
+            if (currentAudioTrack?.fullRelativePath == item.fullRelativePath) {
+                currentAudioDetails = details
+                if (audioDurationMs <= 0L && details.durationMs > 0L) {
+                    audioDurationMs = details.durationMs
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            val art = repo.loadAudioArtwork(item, 1080)
+            if (currentAudioTrack?.fullRelativePath == item.fullRelativePath) {
+                currentAudioArt = art
+            }
+        }
+
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = null
+
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                if (bgPlayEnabled) {
+                    try {
+                        setWakeMode(getApplication(), PowerManager.PARTIAL_WAKE_LOCK)
+                    } catch (_: Exception) {}
+                }
+                setDataSource(file.absolutePath)
+                prepare()
+                audioDurationMs = duration.toLong().coerceAtLeast(0L)
+                applySpeedAndPitchToPlayer(this, audioSpeed, audioPitch)
+                start()
+                setOnCompletionListener {
+                    onTrackCompleted()
+                }
+            }
+            mediaPlayer = mp
+            isAudioPlaying = true
+            startAudioProgressTicker()
+        } catch (_: Exception) {
+            isAudioPlaying = false
+            showToast("Unable to play ${item.name}")
+        }
+    }
+
+    private fun onTrackCompleted() {
+        if (stopAfterCurrentTrack) {
+            stopAfterCurrentTrack = false
+            sleepTimerRemainingSec = null
+            isAudioPlaying = false
+            audioPositionMs = audioDurationMs
+            return
+        }
+        when (repeatMode) {
+            RepeatMode.One -> {
+                seekAudioTo(0L)
+                mediaPlayer?.start()
+                isAudioPlaying = true
+            }
+            RepeatMode.All -> {
+                if (audioQueue.isEmpty()) return
+                val nextIdx = if (shuffleEnabled && audioQueue.size > 1) {
+                    (audioQueue.indices - audioQueueIndex).random()
+                } else {
+                    (audioQueueIndex + 1) % audioQueue.size
+                }
+                playQueueIndex(nextIdx)
+            }
+            RepeatMode.Off -> {
+                if (audioQueue.isEmpty()) {
+                    isAudioPlaying = false
+                    return
+                }
+                if (shuffleEnabled && audioQueue.size > 1) {
+                    val nextIdx = (audioQueue.indices - audioQueueIndex).random()
+                    playQueueIndex(nextIdx)
+                } else if (audioQueueIndex + 1 < audioQueue.size) {
+                    playQueueIndex(audioQueueIndex + 1)
+                } else {
+                    isAudioPlaying = false
+                    audioPositionMs = audioDurationMs
+                }
+            }
+        }
+    }
+
+    private fun startAudioProgressTicker() {
+        audioProgressJob?.cancel()
+        audioProgressJob = viewModelScope.launch {
+            while (isActive) {
+                val mp = mediaPlayer
+                if (mp != null) {
+                    try {
+                        if (mp.isPlaying) {
+                            audioPositionMs = mp.currentPosition.toLong().coerceAtLeast(0L)
+                            val dur = mp.duration.toLong()
+                            if (dur > 0L) audioDurationMs = dur
+                        }
+                    } catch (_: Exception) {}
+                }
+                delay(45L)
+            }
+        }
+    }
+
+    fun toggleAudioPlayPause() {
+        val mp = mediaPlayer
+        if (mp == null) {
+            currentAudioTrack?.let { playTrackInternal(it) }
+            return
+        }
+        try {
+            if (mp.isPlaying) {
+                mp.pause()
+                isAudioPlaying = false
+            } else {
+                mp.start()
+                isAudioPlaying = true
+                startAudioProgressTicker()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun seekAudioTo(positionMs: Long) {
+        val mp = mediaPlayer ?: return
+        val clamped = positionMs.coerceIn(0L, audioDurationMs.coerceAtLeast(1L))
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                mp.seekTo(clamped, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                mp.seekTo(clamped.toInt())
+            }
+            audioPositionMs = clamped
+        } catch (_: Exception) {}
+    }
+
+    fun skipToNextTrack() {
+        if (audioQueue.isEmpty()) return
+        val nextIdx = if (shuffleEnabled && audioQueue.size > 1) {
+            (audioQueue.indices - audioQueueIndex).random()
+        } else {
+            (audioQueueIndex + 1) % audioQueue.size
+        }
+        playQueueIndex(nextIdx)
+    }
+
+    fun skipToPreviousTrack() {
+        if (audioPositionMs > 3000L) {
+            seekAudioTo(0L)
+            return
+        }
+        if (audioQueue.isEmpty()) return
+        val prevIdx = if (shuffleEnabled && audioQueue.size > 1) {
+            (audioQueue.indices - audioQueueIndex).random()
+        } else if (audioQueueIndex - 1 >= 0) {
+            audioQueueIndex - 1
+        } else {
+            audioQueue.lastIndex
+        }
+        playQueueIndex(prevIdx)
+    }
+
+    private fun applySpeedAndPitchToPlayer(mp: MediaPlayer, speed: Float, pitch: Float) {
+        try {
+            val wasPlaying = mp.isPlaying
+            val params = PlaybackParams().apply {
+                this.speed = speed.coerceIn(0.5f, 2.0f)
+                this.pitch = pitch.coerceIn(0.5f, 2.0f)
+            }
+            mp.playbackParams = params
+            if (!wasPlaying) {
+                mp.pause()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun setAudioSpeedAndPitch(speed: Float, pitch: Float) {
+        audioSpeed = speed.coerceIn(0.5f, 2.0f)
+        audioPitch = pitch.coerceIn(0.5f, 2.0f)
+        mediaPlayer?.let { applySpeedAndPitchToPlayer(it, audioSpeed, audioPitch) }
+    }
+
+    fun toggleBackgroundPlay(enabled: Boolean) {
+        bgPlayEnabled = enabled
+        val mp = mediaPlayer ?: return
+        if (enabled) {
+            try {
+                mp.setWakeMode(getApplication(), PowerManager.PARTIAL_WAKE_LOCK)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun cycleRepeatMode() {
+        repeatMode = when (repeatMode) {
+            RepeatMode.Off -> RepeatMode.All
+            RepeatMode.All -> RepeatMode.One
+            RepeatMode.One -> RepeatMode.Off
+        }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        stopAfterCurrentTrack = false
+        if (minutes == null || minutes <= 0) {
+            sleepTimerRemainingSec = null
+            return
+        }
+        sleepTimerRemainingSec = minutes * 60
+        sleepTimerJob = viewModelScope.launch {
+            while (isActive && (sleepTimerRemainingSec ?: 0) > 0) {
+                delay(1000L)
+                val cur = sleepTimerRemainingSec ?: break
+                if (cur <= 1) {
+                    sleepTimerRemainingSec = null
+                    if (isAudioPlaying) {
+                        toggleAudioPlayPause()
+                    }
+                    showToast("Sleep timer paused playback")
+                    break
+                } else {
+                    sleepTimerRemainingSec = cur - 1
+                }
+            }
+        }
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        sleepTimerJob?.cancel()
+        sleepTimerRemainingSec = null
+        stopAfterCurrentTrack = true
+        showToast("Will pause after current track")
+    }
+
+    fun adjustLyricsOffset(deltaMs: Long) {
+        lyricsOffsetMs = (lyricsOffsetMs + deltaMs).coerceIn(-10_000L, 10_000L)
+    }
+
+    fun importLrcFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val parsed = repo.loadLyricsFromUri(uri)
+            if (parsed != null) {
+                currentAudioDetails = currentAudioDetails?.copy(lyrics = parsed)
+                showToast("Lyrics loaded (${parsed.lines.size} lines)")
+            } else {
+                showToast("Could not read .lrc file")
+            }
+        }
+    }
+
+    fun stopAndReleaseAudio() {
+        audioProgressJob?.cancel()
+        sleepTimerJob?.cancel()
+        sleepTimerRemainingSec = null
+        stopAfterCurrentTrack = false
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {}
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
+        mediaPlayer = null
+        isAudioPlaying = false
+        currentAudioTrack = null
+        currentAudioDetails = null
+        currentAudioArt = null
+        audioQueue = emptyList()
+        audioQueueIndex = -1
+        audioPositionMs = 0L
+        audioDurationMs = 0L
+    }
+
+    override fun onCleared() {
+        stopAndReleaseAudio()
+        super.onCleared()
     }
 
     fun copySelected() {
