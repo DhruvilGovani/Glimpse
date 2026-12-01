@@ -49,9 +49,15 @@ import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.glimpse.files.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -224,6 +230,34 @@ fun buildGlimpsePalette(
     }
 }
 
+
+val GlimpseFontFamily = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold),
+    Font(R.font.poppins_extrabold, FontWeight.ExtraBold)
+)
+
+private val BaseTypography = Typography()
+val GlimpseTypography = Typography(
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = GlimpseFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = GlimpseFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = GlimpseFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = GlimpseFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = GlimpseFontFamily),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = GlimpseFontFamily),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = GlimpseFontFamily),
+    titleMedium = BaseTypography.titleMedium.copy(fontFamily = GlimpseFontFamily),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = GlimpseFontFamily),
+    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = GlimpseFontFamily),
+    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = GlimpseFontFamily),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = GlimpseFontFamily),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = GlimpseFontFamily),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = GlimpseFontFamily),
+    labelSmall = BaseTypography.labelSmall.copy(fontFamily = GlimpseFontFamily)
+)
+
 @Composable
 fun GlimpseTheme(
     settings: com.glimpse.files.data.AppSettings,
@@ -284,7 +318,11 @@ fun GlimpseTheme(
         )
     }
     CompositionLocalProvider(LocalGlimpsePalette provides palette) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = GlimpseTypography) {
+            ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+                content()
+            }
+        }
     }
 }
 

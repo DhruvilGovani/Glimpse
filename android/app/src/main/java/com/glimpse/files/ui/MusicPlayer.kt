@@ -1423,6 +1423,7 @@ private fun buildWordSyncedAnnotatedString(
                     SpanStyle(
                         color = Color.White.copy(alpha = alpha),
                         fontWeight = weight,
+                        fontFamily = GlimpseFontFamily,
                         shadow = shadow
                     )
                 ) {

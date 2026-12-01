@@ -30,6 +30,19 @@ jobs:
         run: |
           rm -rf index.html android/app/src/main/assets android/app/src/main/java/com/glimpse/files/Bridge.kt
 
+      - name: Download Circular-style Geometric Font (Poppins)
+        run: |
+          mkdir -p android/app/src/main/res/font
+          BASE="https://raw.githubusercontent.com/google/fonts/main/ofl/poppins"
+          curl -fL "$BASE/Poppins-Regular.ttf" -o android/app/src/main/res/font/poppins_regular.ttf
+          curl -fL "$BASE/Poppins-Medium.ttf" -o android/app/src/main/res/font/poppins_medium.ttf
+          curl -fL "$BASE/Poppins-SemiBold.ttf" -o android/app/src/main/res/font/poppins_semibold.ttf
+          curl -fL "$BASE/Poppins-Bold.ttf" -o android/app/src/main/res/font/poppins_bold.ttf
+          curl -fL "$BASE/Poppins-ExtraBold.ttf" -o android/app/src/main/res/font/poppins_extrabold.ttf
+          for f in android/app/src/main/res/font/poppins_*.ttf; do
+            test -s "$f"
+          done
+
       - name: Build Signed Release APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
