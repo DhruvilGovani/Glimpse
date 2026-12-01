@@ -322,7 +322,7 @@ fun HomeTabContent(
                                         .combinedClickable(
                                             interactionSource = cardInteraction,
                                             indication = null,
-                                            onClick = { vm.openOrToggle(item) },
+                                            onClick = { vm.openOrToggle(item, vm.recentFiles) },
                                             onLongClick = { vm.actionTarget = item }
                                         )
                                 ) {
@@ -598,7 +598,7 @@ fun BrowseTabContent(
                         vm = vm,
                         isSelecting = isSelecting,
                         isSelected = selected,
-                        onClick = { vm.openOrToggle(item) },
+                        onClick = { vm.openOrToggle(item, vm.browseItems) },
                         onLongClick = { vm.toggleSelection(item) },
                         onMoreClick = { vm.actionTarget = item }
                     )
@@ -617,7 +617,7 @@ fun BrowseTabContent(
                         vm = vm,
                         isSelecting = isSelecting,
                         isSelected = selected,
-                        onClick = { vm.openOrToggle(item) },
+                        onClick = { vm.openOrToggle(item, vm.browseItems) },
                         onLongClick = { vm.toggleSelection(item) },
                         onMoreClick = { vm.actionTarget = item }
                     )

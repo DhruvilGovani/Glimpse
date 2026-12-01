@@ -69,7 +69,9 @@ import com.glimpse.files.ui.HomeTabContent
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
+import com.glimpse.files.ui.MiniMusicPlayerBar
 import com.glimpse.files.ui.MoreToolsOverlayScreen
+import com.glimpse.files.ui.MusicPlayerOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
 import com.glimpse.files.ui.PinFolderPickerDialog
 import com.glimpse.files.ui.RecycleBinOverlayScreen
@@ -298,6 +300,7 @@ fun GlimpseAppRoot(
                 OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
                 is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
                 is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
+                is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
                 null -> Unit
             }
         }
@@ -335,6 +338,31 @@ fun GlimpseAppRoot(
                 },
                 onShare = { vm.shareItems(vm.selectedKeys.values.toList()) },
                 onDelete = { vm.requestDeleteItems(vm.selectedKeys.values.toList()) }
+            )
+        }
+
+        // Background Mini Music Player Bar (shown when Background Play is ON and player is minimized)
+        val showMiniPlayer = vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
+        AnimatedVisibility(
+            visible = showMiniPlayer,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(
+                    bottom = if (showNavPill) 84.dp else 16.dp,
+                    start = 16.dp,
+                    end = 16.dp
+                )
+        ) {
+            MiniMusicPlayerBar(
+                vm = vm,
+                onOpenPlayer = {
+                    vm.currentAudioTrack?.let { tr ->
+                        vm.openOverlay(OverlayScreen.MusicPlayer(tr))
+                    }
+                }
             )
         }
 

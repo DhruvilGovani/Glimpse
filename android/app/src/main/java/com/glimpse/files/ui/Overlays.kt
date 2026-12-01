@@ -219,7 +219,7 @@ fun CategoryOverlayScreen(
                             vm = vm,
                             isSelecting = isSelecting,
                             isSelected = selected,
-                            onClick = { vm.openOrToggle(item) },
+                            onClick = { vm.openOrToggle(item, vm.overlayItems) },
                             onLongClick = { vm.toggleSelection(item) },
                             onMoreClick = { vm.actionTarget = item }
                         )
@@ -238,7 +238,7 @@ fun CategoryOverlayScreen(
                             vm = vm,
                             isSelecting = isSelecting,
                             isSelected = selected,
-                            onClick = { vm.openOrToggle(item) },
+                            onClick = { vm.openOrToggle(item, vm.overlayItems) },
                             onLongClick = { vm.toggleSelection(item) },
                             onMoreClick = { vm.actionTarget = item }
                         )
@@ -361,7 +361,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                                 isSelected = false,
                                 onClick = {
                                     if (item.isDir) vm.navigateToFolder(item)
-                                    else vm.openOrToggle(item)
+                                    else vm.openOrToggle(item, vm.searchResults)
                                 },
                                 onLongClick = { vm.actionTarget = item },
                                 onMoreClick = { vm.actionTarget = item }
