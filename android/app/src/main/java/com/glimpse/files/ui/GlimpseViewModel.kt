@@ -566,7 +566,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     } catch (_: Exception) {}
                 }
-                delay(45L)
+                delay(25L)
             }
         }
     }

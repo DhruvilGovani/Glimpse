@@ -114,6 +114,7 @@ data class AppSettings(
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,
     val isGridView: Boolean = false,
+    val lyricsFontScale: Float = 1.0f,
     val binRetentionDays: Int = 14,
     val ftpPort: Int = 2121,
     val ftpUser: String = "admin",

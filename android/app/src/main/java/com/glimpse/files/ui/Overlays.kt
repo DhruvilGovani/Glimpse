@@ -1007,6 +1007,14 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         range = 0f..360f,
                         onValueChange = { vm.updateSettings(s.copy(accentHue = it)) }
                     )
+
+                    SliderOptionColumn(
+                        title = "Lyrics font size",
+                        valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
+                        value = s.lyricsFontScale,
+                        range = 0.75f..1.50f,
+                        onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
+                    )
                 }
             }
 

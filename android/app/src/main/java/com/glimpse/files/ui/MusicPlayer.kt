@@ -329,6 +329,7 @@ fun MusicPlayerOverlayScreen(
                             activeLineIndex = activeLineIndex,
                             effectivePosMs = effectivePosMs,
                             lyricsOffsetMs = vm.lyricsOffsetMs,
+                            fontScale = vm.settings.lyricsFontScale,
                             onSeekToMs = { targetMs ->
                                 vm.seekAudioTo((targetMs - vm.lyricsOffsetMs).coerceAtLeast(0L))
                             },
@@ -684,6 +685,7 @@ private fun FullLyricsSection(
     activeLineIndex: Int,
     effectivePosMs: Long,
     lyricsOffsetMs: Long,
+    fontScale: Float,
     onSeekToMs: (Long) -> Unit,
     onPickLrc: () -> Unit,
     onOpenMore: () -> Unit
@@ -803,13 +805,32 @@ private fun FullLyricsSection(
                 }
             }
         } else {
+            val clampedScale = fontScale.coerceIn(0.75f, 1.50f)
+            val activeFontSp = (25f * clampedScale).sp
+            val inactiveFontSp = (23f * clampedScale).sp
+            val activeLineHeightSp = (33f * clampedScale).sp
+            val inactiveLineHeightSp = (31f * clampedScale).sp
+            val stanzaGapDp = (26f * clampedScale.coerceAtMost(1.25f)).dp
+
             LazyColumn(
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(stanzaGapDp),
+                contentPadding = PaddingValues(top = 18.dp, bottom = 44.dp),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                0.86f to Color.Black,
+                                1.0f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
             ) {
                 itemsIndexed(lyrics.lines) { idx, line ->
                     val isActive = lyrics.isSynced && idx == activeLineIndex
@@ -828,9 +849,10 @@ private fun FullLyricsSection(
 
                     Text(
                         text = styledText,
-                        fontSize = if (isActive) 25.sp else 21.sp,
-                        lineHeight = if (isActive) 32.sp else 28.sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = if (isActive) activeFontSp else inactiveFontSp,
+                        lineHeight = if (isActive) activeLineHeightSp else inactiveLineHeightSp,
+                        letterSpacing = (-0.2).sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                         color = when {
                             isActive -> Color.White
                             isPast -> Color(0x52FFFFFF)
@@ -1374,25 +1396,38 @@ private fun buildWordSyncedAnnotatedString(
     return buildAnnotatedString {
         line.words.forEachIndexed { idx, w ->
             if (idx > 0) append(" ")
-            val progress = when {
-                effectivePosMs >= w.endMs -> 1f
-                effectivePosMs <= w.startMs -> 0f
-                else -> ((effectivePosMs - w.startMs).toFloat() / (w.endMs - w.startMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-            }
-            val alpha = 0.46f + 0.54f * progress
-            val weight = if (progress > 0.25f) FontWeight.Bold else FontWeight.SemiBold
-            val shadow = if (glow && progress > 0.45f) {
-                Shadow(color = Color(0x66FFFFFF), offset = Offset.Zero, blurRadius = 12f)
-            } else null
+            val chars = w.text
+            val charCount = chars.length.coerceAtLeast(1)
+            val wordSpan = (w.endMs - w.startMs).coerceAtLeast(1L)
 
-            withStyle(
-                SpanStyle(
-                    color = Color.White.copy(alpha = alpha),
-                    fontWeight = weight,
-                    shadow = shadow
-                )
-            ) {
-                append(w.text)
+            for (cIdx in chars.indices) {
+                val letterStart = w.startMs + (wordSpan * cIdx) / charCount
+                val letterEnd = w.startMs + (wordSpan * (cIdx + 1)) / charCount
+                val letterDur = (letterEnd - letterStart).coerceAtLeast(1L)
+                val progress = when {
+                    effectivePosMs >= letterEnd -> 1f
+                    effectivePosMs <= letterStart -> 0f
+                    else -> ((effectivePosMs - letterStart).toFloat() / letterDur.toFloat()).coerceIn(0f, 1f)
+                }
+                val alpha = 0.44f + 0.56f * progress
+                val weight = if (progress > 0.30f) FontWeight.Bold else FontWeight.Normal
+                val shadow = if (glow && progress > 0.15f) {
+                    Shadow(
+                        color = Color.White.copy(alpha = 0.58f * progress),
+                        offset = Offset.Zero,
+                        blurRadius = 15f * progress
+                    )
+                } else null
+
+                withStyle(
+                    SpanStyle(
+                        color = Color.White.copy(alpha = alpha),
+                        fontWeight = weight,
+                        shadow = shadow
+                    )
+                ) {
+                    append(chars[cIdx])
+                }
             }
         }
     }

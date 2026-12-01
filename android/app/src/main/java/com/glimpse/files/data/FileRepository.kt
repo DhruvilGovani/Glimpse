@@ -110,6 +110,7 @@ class FileRepository(private val ctx: Context) {
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
+            lyricsFontScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.75f, 1.50f),
             binRetentionDays = prefs.getInt("bin", 14),
             ftpPort = prefs.getInt("port", 2121),
             ftpUser = prefs.getString("user", "admin") ?: "admin",
@@ -147,6 +148,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)
+            .putFloat("lyrics_font_scale", s.lyricsFontScale)
             .putInt("bin", s.binRetentionDays)
             .putInt("port", s.ftpPort)
             .putString("user", s.ftpUser)
