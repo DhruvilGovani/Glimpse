@@ -1,6 +1,7 @@
 package com.glimpse.files.ui
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -277,6 +278,10 @@ fun MusicPlayerOverlayScreen(
         }
     }
 
+    BackHandler(enabled = playerPage != 0) {
+        playerPage = 0
+    }
+
     val glassBrush = remember {
         Brush.linearGradient(listOf(Color(0x42FFFFFF), Color(0x1CFFFFFF)))
     }
@@ -368,11 +373,17 @@ fun MusicPlayerOverlayScreen(
                                 .clip(CircleShape)
                                 .background(glassBrush)
                                 .border(1.dp, glassBorder, CircleShape)
-                                .clickable { vm.popOverlay() }
+                                .clickable {
+                                    if (playerPage != 0) {
+                                        playerPage = 0
+                                    } else {
+                                        vm.popOverlay()
+                                    }
+                                }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = if (playerPage != 0) "Back to player" else "Back",
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -501,19 +512,19 @@ private fun NowPlayingCoverSection(
     val displayArtist = details?.artist ?: (item.pathSegments.lastOrNull() ?: "Unknown artist")
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed cover art fading seamlessly into the dominant background right behind Song Title
+        // Full-bleed cover art (expanded & slightly zoomed) fading seamlessly behind Song Title
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.76f)
+                .fillMaxHeight(0.84f)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to Color.Black,
-                            0.60f to Color.Black,
-                            0.86f to Color(0x66000000),
+                            0.65f to Color.Black,
+                            0.89f to Color(0x66000000),
                             1.0f to Color.Transparent
                         ),
                         blendMode = BlendMode.DstIn
@@ -525,7 +536,12 @@ private fun NowPlayingCoverSection(
                     bitmap = artwork.asImageBitmap(),
                     contentDescription = displayTitle,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.06f
+                            scaleY = 1.06f
+                        }
                 )
             } else {
                 Box(
@@ -551,12 +567,12 @@ private fun NowPlayingCoverSection(
             }
         }
 
-        // Bottom-aligned Song Title + Artist + More button + Current Lyrics Line Preview (19311.png)
+        // Bottom-aligned Song Title + Artist + More button + Current Lyrics Line directly above progress bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 10.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 2.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -601,9 +617,9 @@ private fun NowPlayingCoverSection(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Single active lyric line with word-to-word highlight + '>' chevron (19311.png)
+            // Single active lyric line with word-to-word highlight + '>' chevron directly above progress bar
             val previewLine = when {
                 lyrics == null || lyrics.lines.isEmpty() -> null
                 lyrics.isSynced && activeLineIndex in lyrics.lines.indices -> lyrics.lines[activeLineIndex]
@@ -616,7 +632,7 @@ private fun NowPlayingCoverSection(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenLyrics)
-                    .padding(vertical = 4.dp)
+                    .padding(top = 2.dp, bottom = 2.dp)
             ) {
                 if (previewLine != null) {
                     val annotatedPreview = buildWordSyncedAnnotatedString(
@@ -778,7 +794,7 @@ private fun FullLyricsSection(
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "Pick .lrc file",
+                            text = "Load .lrc",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -833,7 +849,8 @@ private fun FullLyricsSection(
             }
         }
 
-        // Source badge pill + Pick .lrc button above bottom controls (matching 19312.png)
+        // Source badge pill (plus Load .lrc button only when there are no lyrics)
+        val hasLyrics = lyrics != null && lyrics.lines.isNotEmpty()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -854,7 +871,6 @@ private fun FullLyricsSection(
                     .clip(CircleShape)
                     .background(Color(0x26FFFFFF))
                     .border(1.dp, Color(0x36FFFFFF), CircleShape)
-                    .clickable(onClick = onPickLrc)
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Icon(
@@ -871,21 +887,23 @@ private fun FullLyricsSection(
                 )
             }
 
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0x26FFFFFF))
-                    .border(1.dp, Color(0x36FFFFFF), CircleShape)
-                    .clickable(onClick = onPickLrc)
-                    .padding(horizontal = 13.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = "Load .lrc",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
+            if (!hasLyrics) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0x26FFFFFF))
+                        .border(1.dp, Color(0x36FFFFFF), CircleShape)
+                        .clickable(onClick = onPickLrc)
+                        .padding(horizontal = 13.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Load .lrc",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -1121,14 +1139,14 @@ private fun BottomTransportDeck(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 0.dp, bottom = 12.dp)
     ) {
         // 1. Sleek Progress Bar (matching 19311.png & 19312.png)
         BoxWithConstraints(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(16.dp)
                 .pointerInput(safeDuration) {
                     detectTapGestures { offset ->
                         val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -1473,7 +1491,8 @@ private fun MusicPlayerMoreSheet(
                 )
             }
 
-            // 3. Metadata & Load .lrc Lyrics
+            // 3. Metadata (plus Load .lrc only when there are no lyrics)
+            val hasLyrics = details?.lyrics != null && details.lyrics.lines.isNotEmpty()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MoreMenuTile(
                     icon = Icons.Rounded.Info,
@@ -1482,13 +1501,15 @@ private fun MusicPlayerMoreSheet(
                     onClick = onOpenMetadata,
                     modifier = Modifier.weight(1f)
                 )
-                MoreMenuTile(
-                    icon = Icons.Rounded.ChatBubbleOutline,
-                    title = "Load .lrc",
-                    subtitle = details?.lyrics?.sourceLabel ?: "Pick file",
-                    onClick = onPickLrc,
-                    modifier = Modifier.weight(1f)
-                )
+                if (!hasLyrics) {
+                    MoreMenuTile(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = "Load .lrc",
+                        subtitle = "Pick file",
+                        onClick = onPickLrc,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             // 4. Lyrics Sync Offset Stepper
