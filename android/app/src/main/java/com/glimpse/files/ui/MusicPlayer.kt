@@ -646,6 +646,8 @@ private fun NowPlayingCoverSection(
                     Text(
                         text = annotatedPreview,
                         fontSize = 15.sp,
+                        fontFamily = GlimpseFontFamily,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -852,7 +854,8 @@ private fun FullLyricsSection(
                         fontSize = if (isActive) activeFontSp else inactiveFontSp,
                         lineHeight = if (isActive) activeLineHeightSp else inactiveLineHeightSp,
                         letterSpacing = (-0.2).sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                        fontFamily = GlimpseFontFamily,
+                        fontWeight = FontWeight.Normal,
                         color = when {
                             isActive -> Color.White
                             isPast -> Color(0x52FFFFFF)
@@ -1410,19 +1413,18 @@ private fun buildWordSyncedAnnotatedString(
                     else -> ((effectivePosMs - letterStart).toFloat() / letterDur.toFloat()).coerceIn(0f, 1f)
                 }
                 val alpha = 0.44f + 0.56f * progress
-                val weight = if (progress > 0.30f) FontWeight.Bold else FontWeight.Normal
-                val shadow = if (glow && progress > 0.15f) {
+                val shadow = if (glow && progress > 0.12f) {
                     Shadow(
-                        color = Color.White.copy(alpha = 0.58f * progress),
+                        color = Color.White.copy(alpha = 0.72f * progress),
                         offset = Offset.Zero,
-                        blurRadius = 15f * progress
+                        blurRadius = 16f * progress
                     )
                 } else null
 
                 withStyle(
                     SpanStyle(
                         color = Color.White.copy(alpha = alpha),
-                        fontWeight = weight,
+                        fontWeight = FontWeight.Normal,
                         fontFamily = GlimpseFontFamily,
                         shadow = shadow
                     )
