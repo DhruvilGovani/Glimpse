@@ -1,0 +1,1572 @@
+package com.glimpse.files.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.os.Build
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.glimpse.files.data.FileItem
+import com.glimpse.files.data.RepeatMode
+import com.glimpse.files.data.SubtitleOption
+import com.glimpse.files.data.VideoAspectMode
+import com.glimpse.files.data.VideoDetails
+import com.glimpse.files.data.VideoTrackOption
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private enum class SettingsPopupPage {
+    Main,
+    Audio,
+    Subtitles
+}
+
+@Composable
+fun VideoPlayerOverlayScreen(
+    item: FileItem,
+    vm: GlimpseViewModel
+) {
+    val p = LocalGlimpsePalette.current
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val scope = rememberCoroutineScope()
+
+    val activeItem = remember(vm.videoQueue, vm.videoQueueIndex, item) {
+        vm.videoQueue.getOrNull(vm.videoQueueIndex) ?: item
+    }
+
+    var details by remember(activeItem.fullRelativePath) { mutableStateOf<VideoDetails?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var surfaceHolderRef by remember { mutableStateOf<SurfaceHolder?>(null) }
+
+    var isPlaying by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var videoWidth by remember { mutableIntStateOf(0) }
+    var videoHeight by remember { mutableIntStateOf(0) }
+
+    var aspectMode by remember { mutableStateOf(VideoAspectMode.Fit) }
+    var repeatMode by remember { mutableStateOf(RepeatMode.Off) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+
+    var hudVisible by remember { mutableStateOf(true) }
+    var isUiLocked by remember { mutableStateOf(false) }
+    var showUnlockChip by remember { mutableStateOf(false) }
+    var hudInteractionCounter by remember { mutableIntStateOf(0) }
+
+    var showSettingsMenu by remember { mutableStateOf(false) }
+    var settingsMenuPage by remember { mutableStateOf(SettingsPopupPage.Main) }
+
+    // Audio & Subtitle track states
+    var audioTracks by remember(activeItem.fullRelativePath) { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
+    var selectedAudioTrackIndex by remember(activeItem.fullRelativePath) { mutableIntStateOf(-1) }
+
+    var subtitleOptions by remember(activeItem.fullRelativePath) { mutableStateOf<List<SubtitleOption>>(emptyList()) }
+    var selectedSubtitleId by remember(activeItem.fullRelativePath) { mutableStateOf("off") }
+    var nativeTimedText by remember { mutableStateOf("") }
+
+    // Transient feedback badges
+    var centerBadgeText by remember { mutableStateOf<String?>(null) }
+    var badgeCounter by remember { mutableIntStateOf(0) }
+    var seekRippleText by remember { mutableStateOf<String?>(null) }
+    var seekRippleCounter by remember { mutableIntStateOf(0) }
+
+    fun triggerCenterBadge(text: String) {
+        centerBadgeText = text
+        badgeCounter++
+    }
+
+    fun triggerSeekBadge(text: String) {
+        seekRippleText = text
+        seekRippleCounter++
+    }
+
+    val subtitlePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = vm.repo.loadSubtitleFromUri(uri)
+                if (loaded != null) {
+                    subtitleOptions = subtitleOptions.filterNot { it.id == loaded.id } + loaded
+                    selectedSubtitleId = loaded.id
+                    nativeTimedText = ""
+                    triggerCenterBadge("Loaded: ${loaded.label}")
+                } else {
+                    vm.showToast("Could not read .srt / .vtt subtitle")
+                }
+            }
+        }
+    }
+
+    // Keep screen on & restore orientation on exit
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // Back gesture handling: close popup -> unlock -> exit player
+    BackHandler {
+        when {
+            isUiLocked -> {
+                showUnlockChip = true
+                hudInteractionCounter++
+            }
+            showSettingsMenu -> {
+                if (settingsMenuPage != SettingsPopupPage.Main) {
+                    settingsMenuPage = SettingsPopupPage.Main
+                } else {
+                    showSettingsMenu = false
+                }
+            }
+            else -> vm.popOverlay()
+        }
+    }
+
+    // Load video metadata & sidecar subtitles
+    LaunchedEffect(activeItem.fullRelativePath) {
+        val loadedDetails = vm.repo.loadVideoDetails(activeItem)
+        details = loadedDetails
+        if (loadedDetails.width > 0 && loadedDetails.height > 0) {
+            videoWidth = loadedDetails.width
+            videoHeight = loadedDetails.height
+        }
+        if (loadedDetails.durationMs > 0L) {
+            durationMs = loadedDetails.durationMs
+        }
+        val combined = ArrayList<SubtitleOption>()
+        combined.addAll(loadedDetails.sidecarSubtitles)
+        subtitleOptions = combined
+        selectedSubtitleId = "off"
+    }
+
+    // Auto-hide transient badges
+    LaunchedEffect(badgeCounter) {
+        if (centerBadgeText != null) {
+            delay(1300L)
+            centerBadgeText = null
+        }
+    }
+    LaunchedEffect(seekRippleCounter) {
+        if (seekRippleText != null) {
+            delay(750L)
+            seekRippleText = null
+        }
+    }
+
+    // Auto-hide HUD after 3.8s when playing & settings popup is closed
+    LaunchedEffect(hudVisible, isPlaying, showSettingsMenu, hudInteractionCounter, isUiLocked) {
+        if (isUiLocked && showUnlockChip) {
+            delay(2500L)
+            showUnlockChip = false
+        } else if (hudVisible && isPlaying && !showSettingsMenu && !isUiLocked) {
+            delay(3800L)
+            hudVisible = false
+        }
+    }
+
+    fun applySpeedToPlayer(mp: MediaPlayer, speed: Float) {
+        try {
+            val wasPlaying = mp.isPlaying
+            val params = PlaybackParams().apply {
+                this.speed = speed.coerceIn(0.25f, 3.0f)
+                this.pitch = 1.0f
+            }
+            mp.playbackParams = params
+            if (!wasPlaying) mp.pause()
+        } catch (_: Exception) {}
+    }
+
+    fun seekToMs(targetMs: Long) {
+        val mp = mediaPlayerRef ?: return
+        val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                mp.seekTo(clamped, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                mp.seekTo(clamped.toInt())
+            }
+            positionMs = clamped
+        } catch (_: Exception) {}
+    }
+
+    fun togglePlayPause() {
+        val mp = mediaPlayerRef ?: return
+        try {
+            if (mp.isPlaying) {
+                mp.pause()
+                isPlaying = false
+            } else {
+                mp.start()
+                isPlaying = true
+            }
+            hudInteractionCounter++
+        } catch (_: Exception) {}
+    }
+
+    fun playNextVideo() {
+        if (vm.videoQueue.size <= 1) {
+            seekToMs(0L)
+            return
+        }
+        val nextIdx = (vm.videoQueueIndex + 1) % vm.videoQueue.size
+        vm.videoQueueIndex = nextIdx
+        hudInteractionCounter++
+    }
+
+    fun playPreviousVideo() {
+        if (positionMs > 3000L || vm.videoQueue.size <= 1) {
+            seekToMs(0L)
+            return
+        }
+        val prevIdx = if (vm.videoQueueIndex - 1 >= 0) vm.videoQueueIndex - 1 else vm.videoQueue.lastIndex
+        vm.videoQueueIndex = prevIdx
+        hudInteractionCounter++
+    }
+
+    // Prepare & manage MediaPlayer for activeItem
+    DisposableEffect(activeItem.fullRelativePath) {
+        val file = File(vm.repo.resolveDir(activeItem.pathSegments), activeItem.name)
+        var mp: MediaPlayer? = null
+        if (file.isFile) {
+            try {
+                // Probe audio track details via MediaExtractor for readable labels
+                val extractedAudioMeta = ArrayList<Pair<String, String>>()
+                val ext = MediaExtractor()
+                try {
+                    ext.setDataSource(file.absolutePath)
+                    for (i in 0 until ext.trackCount) {
+                        val fmt = ext.getTrackFormat(i)
+                        val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                        if (mime.startsWith("audio/")) {
+                            val lang = if (fmt.containsKey(MediaFormat.KEY_LANGUAGE)) {
+                                fmt.getString(MediaFormat.KEY_LANGUAGE).orEmpty()
+                            } else ""
+                            val ch = if (fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                "${fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)}ch"
+                            } else ""
+                            val codec = mime.substringAfter('/').uppercase()
+                                .replace("MP4A-LATM", "AAC")
+                            extractedAudioMeta.add(lang to listOf(codec, ch).filter { it.isNotEmpty() }.joinToString(" "))
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { ext.release() } catch (_: Exception) {}
+                }
+
+                mp = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .build()
+                    )
+                    surfaceHolderRef?.let { setDisplay(it) }
+                    setDataSource(file.absolutePath)
+                    setOnVideoSizeChangedListener { _, w, h ->
+                        if (w > 0 && h > 0) {
+                            videoWidth = w
+                            videoHeight = h
+                        }
+                    }
+                    setOnTimedTextListener { _, text ->
+                        nativeTimedText = text?.text?.trim().orEmpty()
+                    }
+                    setOnCompletionListener {
+                        when (repeatMode) {
+                            RepeatMode.One -> {
+                                seekToMs(0L)
+                                start()
+                                isPlaying = true
+                            }
+                            RepeatMode.All -> {
+                                playNextVideo()
+                            }
+                            RepeatMode.Off -> {
+                                if (vm.videoQueueIndex + 1 < vm.videoQueue.size) {
+                                    playNextVideo()
+                                } else {
+                                    isPlaying = false
+                                    positionMs = durationMs
+                                    hudVisible = true
+                                }
+                            }
+                        }
+                    }
+                    prepare()
+                    durationMs = duration.toLong().coerceAtLeast(0L)
+                    if (this.videoWidth > 0 && this.videoHeight > 0) {
+                        videoWidth = this.videoWidth
+                        videoHeight = this.videoHeight
+                    }
+
+                    // Discover embedded audio & subtitle tracks
+                    val discoveredAudio = ArrayList<VideoTrackOption>()
+                    val discoveredSubs = ArrayList<SubtitleOption>()
+                    try {
+                        val infos = trackInfo
+                        var audioOrdinal = 0
+                        var subOrdinal = 0
+                        infos.forEachIndexed { idx, info ->
+                            when (info.trackType) {
+                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO -> {
+                                    val metaPair = extractedAudioMeta.getOrNull(audioOrdinal)
+                                    audioOrdinal++
+                                    val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" }
+                                        ?: metaPair?.first?.takeIf { it.isNotBlank() && it != "und" }
+                                        ?: ""
+                                    val displayLang = if (rawLang.isNotEmpty()) {
+                                        Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
+                                            .replaceFirstChar { it.uppercase() }
+                                    } else "Track $audioOrdinal"
+                                    val detailStr = metaPair?.second.orEmpty()
+                                    val fullLabel = if (detailStr.isNotEmpty() && displayLang != "Track $audioOrdinal") {
+                                        "$displayLang ($detailStr)"
+                                    } else if (detailStr.isNotEmpty()) {
+                                        "Track $audioOrdinal · $detailStr"
+                                    } else {
+                                        displayLang
+                                    }
+                                    discoveredAudio.add(
+                                        VideoTrackOption(
+                                            trackIndex = idx,
+                                            label = fullLabel,
+                                            language = rawLang,
+                                            detail = detailStr
+                                        )
+                                    )
+                                }
+                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT,
+                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE -> {
+                                    subOrdinal++
+                                    val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" } ?: ""
+                                    val displayLang = if (rawLang.isNotEmpty()) {
+                                        Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
+                                            .replaceFirstChar { it.uppercase() }
+                                    } else "Embedded Track $subOrdinal"
+                                    discoveredSubs.add(
+                                        SubtitleOption(
+                                            id = "embedded:$idx",
+                                            label = displayLang,
+                                            isExternal = false,
+                                            trackIndex = idx
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {}
+
+                    audioTracks = discoveredAudio
+                    selectedAudioTrackIndex = discoveredAudio.firstOrNull()?.trackIndex ?: -1
+                    if (discoveredSubs.isNotEmpty()) {
+                        subtitleOptions = subtitleOptions + discoveredSubs
+                    }
+
+                    applySpeedToPlayer(this, playbackSpeed)
+                    start()
+                    isPlaying = true
+                }
+                mediaPlayerRef = mp
+            } catch (_: Exception) {
+                isPlaying = false
+                vm.showToast("Unable to play ${activeItem.name}")
+            }
+        } else {
+            vm.showToast("Video file not found")
+        }
+
+        onDispose {
+            try { mp?.stop() } catch (_: Exception) {}
+            try { mp?.release() } catch (_: Exception) {}
+            if (mediaPlayerRef === mp) {
+                mediaPlayerRef = null
+            }
+            isPlaying = false
+        }
+    }
+
+    // Progress ticker
+    LaunchedEffect(mediaPlayerRef, isPlaying) {
+        while (isActive) {
+            val mp = mediaPlayerRef
+            if (mp != null) {
+                try {
+                    if (mp.isPlaying) {
+                        positionMs = mp.currentPosition.toLong().coerceAtLeast(0L)
+                        val dur = mp.duration.toLong()
+                        if (dur > 0L) durationMs = dur
+                    }
+                } catch (_: Exception) {}
+            }
+            delay(80L)
+        }
+    }
+
+    // Active subtitle cue calculation
+    val activeSubtitleOption = remember(subtitleOptions, selectedSubtitleId) {
+        subtitleOptions.firstOrNull { it.id == selectedSubtitleId }
+    }
+    val currentSubtitleText = remember(activeSubtitleOption, positionMs, nativeTimedText) {
+        when {
+            activeSubtitleOption == null || selectedSubtitleId == "off" -> ""
+            activeSubtitleOption.isExternal -> {
+                activeSubtitleOption.cues.lastOrNull { positionMs in it.startMs..it.endMs }?.text.orEmpty()
+            }
+            else -> nativeTimedText
+        }
+    }
+
+    val currentAudioLabel = remember(audioTracks, selectedAudioTrackIndex) {
+        audioTracks.firstOrNull { it.trackIndex == selectedAudioTrackIndex }?.label
+            ?: if (audioTracks.isEmpty()) "Default" else "Track 1"
+    }
+    val currentSubtitleLabel = remember(activeSubtitleOption, selectedSubtitleId) {
+        if (selectedSubtitleId == "off" || activeSubtitleOption == null) "Off"
+        else activeSubtitleOption.label
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        val containerWidthDp = maxWidth
+        val containerHeightDp = maxHeight
+        val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+
+        // Compute SurfaceView dimensions based on Aspect Mode (Fit / Fill / Stretch)
+        val (surfaceWidthDp, surfaceHeightDp) = remember(containerWidthDp, containerHeightDp, videoWidth, videoHeight, aspectMode) {
+            if (videoWidth <= 0 || videoHeight <= 0 || aspectMode == VideoAspectMode.Stretch) {
+                containerWidthDp to containerHeightDp
+            } else {
+                val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+                val screenRatio = containerW / containerH
+                when (aspectMode) {
+                    VideoAspectMode.Fit -> {
+                        if (videoRatio > screenRatio) {
+                            containerWidthDp to (containerWidthDp / videoRatio)
+                        } else {
+                            (containerHeightDp * videoRatio) to containerHeightDp
+                        }
+                    }
+                    VideoAspectMode.Fill -> {
+                        if (videoRatio > screenRatio) {
+                            (containerHeightDp * videoRatio) to containerHeightDp
+                        } else {
+                            containerWidthDp to (containerWidthDp / videoRatio)
+                        }
+                    }
+                    VideoAspectMode.Stretch -> containerWidthDp to containerHeightDp
+                }
+            }
+        }
+
+        // 1. Native Hardware-Accelerated SurfaceView
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    SurfaceView(ctx).apply {
+                        holder.addCallback(object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: SurfaceHolder) {
+                                surfaceHolderRef = holder
+                                try {
+                                    mediaPlayerRef?.setDisplay(holder)
+                                } catch (_: Exception) {}
+                            }
+
+                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                surfaceHolderRef = holder
+                            }
+
+                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                if (surfaceHolderRef === holder) {
+                                    surfaceHolderRef = null
+                                }
+                                try {
+                                    mediaPlayerRef?.setDisplay(null)
+                                } catch (_: Exception) {}
+                            }
+                        })
+                    }
+                },
+                modifier = Modifier
+                    .width(surfaceWidthDp)
+                    .height(surfaceHeightDp)
+            )
+        }
+
+        // 2. Gesture Layer: Single Tap (HUD toggle), Double Tap (±10s), Vertical Drag (Brightness / Volume)
+        var dragAccumulatorY by remember { mutableFloatStateOf(0f) }
+        var isDraggingLeft by remember { mutableStateOf(true) }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(isUiLocked, showSettingsMenu) {
+                    detectTapGestures(
+                        onTap = {
+                            if (isUiLocked) {
+                                showUnlockChip = !showUnlockChip
+                                hudInteractionCounter++
+                            } else if (showSettingsMenu) {
+                                showSettingsMenu = false
+                                settingsMenuPage = SettingsPopupPage.Main
+                            } else {
+                                hudVisible = !hudVisible
+                                hudInteractionCounter++
+                            }
+                        },
+                        onDoubleTap = { offset ->
+                            if (!isUiLocked) {
+                                if (offset.x < size.width / 2f) {
+                                    seekToMs(positionMs - 10_000L)
+                                    triggerSeekBadge("-10s")
+                                } else {
+                                    seekToMs(positionMs + 10_000L)
+                                    triggerSeekBadge("+10s")
+                                }
+                                hudInteractionCounter++
+                            }
+                        }
+                    )
+                }
+                .pointerInput(isUiLocked) {
+                    detectDragGestures(
+                        onDragStart = { startOffset ->
+                            dragAccumulatorY = 0f
+                            isDraggingLeft = startOffset.x < size.width / 2f
+                        },
+                        onDrag = { change, dragAmount ->
+                            if (isUiLocked) return@detectDragGestures
+                            change.consume()
+                            dragAccumulatorY += dragAmount.y
+                            val stepThreshold = size.height / 24f
+                            if (kotlin.math.abs(dragAccumulatorY) >= stepThreshold) {
+                                val steps = (dragAccumulatorY / stepThreshold).toInt()
+                                dragAccumulatorY -= steps * stepThreshold
+                                if (isDraggingLeft) {
+                                    // Left side: Brightness
+                                    val win = activity?.window
+                                    if (win != null) {
+                                        val lp = win.attributes
+                                        val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                        val next = (cur - steps * 0.05f).coerceIn(0.05f, 1.0f)
+                                        lp.screenBrightness = next
+                                        win.attributes = lp
+                                        triggerCenterBadge("Brightness ${(next * 100).roundToInt()}%")
+                                    }
+                                } else {
+                                    // Right side: Media Volume
+                                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                    val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    val nextVol = (curVol - steps).coerceIn(0, maxVol)
+                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                    val pct = ((nextVol.toFloat() / maxVol.toFloat()) * 100f).roundToInt()
+                                    triggerCenterBadge("Volume $pct%")
+                                }
+                            }
+                        }
+                    )
+                }
+        )
+
+        // 3. Live Subtitle Overlay (rendered cleanly above bottom scrubber)
+        if (currentSubtitleText.isNotEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        bottom = if (hudVisible && !isUiLocked) 108.dp else 32.dp
+                    )
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xA6000000))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = currentSubtitleText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 20.sp
+                )
+            }
+        }
+
+        // 4. Transient Center Feedback Pill (Brightness / Volume / Aspect / Track)
+        AnimatedVisibility(
+            visible = centerBadgeText != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 66.dp)
+        ) {
+            centerBadgeText?.let { msg ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xCC14171F))
+                        .border(1.dp, Color(0x36FFFFFF), CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    val icon = when {
+                        msg.startsWith("Brightness") -> Icons.Rounded.BrightnessMedium
+                        msg.startsWith("Volume") -> Icons.Rounded.VolumeUp
+                        else -> Icons.Rounded.FitScreen
+                    }
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = msg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // 5. Double-Tap Seek Feedback (-10s / +10s)
+        AnimatedVisibility(
+            visible = seekRippleText != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.88f),
+            exit = fadeOut() + scaleOut(targetScale = 0.88f),
+            modifier = Modifier.align(
+                if (seekRippleText?.startsWith("-") == true) Alignment.CenterStart else Alignment.CenterEnd
+            )
+        ) {
+            seekRippleText?.let { label ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 44.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x9914171F))
+                        .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                ) {
+                    Icon(
+                        imageVector = if (label.startsWith("-")) Icons.Rounded.Replay10 else Icons.Rounded.Forward10,
+                        contentDescription = label,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // 6. Locked UI Floating Unlock Chip
+        AnimatedVisibility(
+            visible = isUiLocked && showUnlockChip,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 22.dp, bottom = 22.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xD914171F))
+                    .border(1.dp, Color(0x4DFFFFFF), RoundedCornerShape(14.dp))
+                    .clickable {
+                        isUiLocked = false
+                        showUnlockChip = false
+                        hudVisible = true
+                        hudInteractionCounter++
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Unlock screen",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Unlock",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
+
+        // 7. Full Player HUD (matching 19457.png + User's Requested Changes)
+        AnimatedVisibility(
+            visible = hudVisible && !isUiLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Top Vignette + Top Bar
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xC8000000), Color.Transparent)
+                            )
+                        )
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    // Downward Chevron Back Button (matching 19457.png top-left)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { vm.popOverlay() }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Close video player",
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+
+                    // Video Title + HW Dec Badge + Codec / Resolution Summary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeItem.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x6614171F))
+                                    .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = details?.decoderBadge ?: "HW Dec",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                            Text(
+                                text = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xCCFFFFFF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Top-Right Settings Gear Button (replaces Lock & Speed buttons per user's instruction)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (showSettingsMenu) Color(0x40FFFFFF) else Color(0x4D14171F))
+                            .border(
+                                width = 1.dp,
+                                color = if (showSettingsMenu) Color(0x88FFFFFF) else Color(0x2EFFFFFF),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                showSettingsMenu = !showSettingsMenu
+                                settingsMenuPage = SettingsPopupPage.Main
+                                hudInteractionCounter++
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Playback settings",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Center Transport Controls: Previous |<  , Circular Translucent Play/Pause , Next >|
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(52.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    val prevInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .springPress(prevInteraction, 0.88f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = prevInteraction, indication = null) {
+                                playPreviousVideo()
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous video",
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+
+                    val playInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(76.dp)
+                            .springPress(playInteraction, 0.90f)
+                            .clip(CircleShape)
+                            .background(Color(0x6616181E))
+                            .border(1.dp, Color(0x2EFFFFFF), CircleShape)
+                            .clickable(interactionSource = playInteraction, indication = null) {
+                                togglePlayPause()
+                            }
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+
+                    val nextInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .springPress(nextInteraction, 0.88f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = nextInteraction, indication = null) {
+                                playNextVideo()
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next video",
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                }
+
+                // Bottom Vignette + Progress Scrubber + Timestamp Pill & Lock / Orientation / Fit Buttons
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xD4000000))
+                            )
+                        )
+                )
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    // Sleek Horizontal Scrubber with Circular Thumb (matching 19457.png)
+                    VideoProgressScrubber(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        onSeek = { target ->
+                            seekToMs(target)
+                            hudInteractionCounter++
+                        }
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Bottom-Left Timestamp Pill: 00:02 / 00:24
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x66121419))
+                                .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = "${formatVideoClock(positionMs)} / ${formatVideoClock(durationMs)}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
+                            )
+                        }
+
+                        // Bottom-Right Controls: Lock UI beside Screen Orientation + Fit/Fill/Stretch
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 1. Lock UI button (shifted from top-right to beside Screen Orientation)
+                            BottomHudIconButton(
+                                icon = Icons.Rounded.LockOpen,
+                                contentDescription = "Lock UI",
+                                onClick = {
+                                    showSettingsMenu = false
+                                    isUiLocked = true
+                                    showUnlockChip = true
+                                    hudInteractionCounter++
+                                }
+                            )
+
+                            // 2. Screen Orientation toggle
+                            BottomHudIconButton(
+                                icon = Icons.Rounded.ScreenRotation,
+                                contentDescription = "Rotate screen",
+                                onClick = {
+                                    val act = activity
+                                    if (act != null) {
+                                        val isCurrentlyLandscape = containerW > containerH
+                                        act.requestedOrientation = if (isCurrentlyLandscape) {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                        } else {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        }
+                                    }
+                                    hudInteractionCounter++
+                                }
+                            )
+
+                            // 3. Fit / Fill / Stretch toggle
+                            BottomHudIconButton(
+                                icon = Icons.Rounded.FitScreen,
+                                contentDescription = "Aspect ratio",
+                                onClick = {
+                                    aspectMode = when (aspectMode) {
+                                        VideoAspectMode.Fit -> VideoAspectMode.Fill
+                                        VideoAspectMode.Fill -> VideoAspectMode.Stretch
+                                        VideoAspectMode.Stretch -> VideoAspectMode.Fit
+                                    }
+                                    triggerCenterBadge(aspectMode.label)
+                                    hudInteractionCounter++
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // 8. Right-Side Pop-Up Square Settings Menu (4 Chips: Audio, Subtitles, Repeat, Speed)
+                AnimatedVisibility(
+                    visible = showSettingsMenu,
+                    enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 60.dp, end = 16.dp)
+                ) {
+                    RightSideSettingsPopup(
+                        page = settingsMenuPage,
+                        accentColor = p.accent,
+                        audioLabel = currentAudioLabel,
+                        subtitleLabel = currentSubtitleLabel,
+                        repeatMode = repeatMode,
+                        speed = playbackSpeed,
+                        audioTracks = audioTracks,
+                        selectedAudioTrackIndex = selectedAudioTrackIndex,
+                        subtitleOptions = subtitleOptions,
+                        selectedSubtitleId = selectedSubtitleId,
+                        onOpenAudioSubmenu = { settingsMenuPage = SettingsPopupPage.Audio },
+                        onOpenSubtitlesSubmenu = { settingsMenuPage = SettingsPopupPage.Subtitles },
+                        onBackToMain = { settingsMenuPage = SettingsPopupPage.Main },
+                        onCycleRepeat = {
+                            repeatMode = when (repeatMode) {
+                                RepeatMode.Off -> RepeatMode.One
+                                RepeatMode.One -> RepeatMode.All
+                                RepeatMode.All -> RepeatMode.Off
+                            }
+                            hudInteractionCounter++
+                        },
+                        onCycleSpeed = {
+                            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                            val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }
+                            val nextSpeed = speeds[(curIdx + 1) % speeds.size]
+                            playbackSpeed = nextSpeed
+                            mediaPlayerRef?.let { applySpeedToPlayer(it, nextSpeed) }
+                            hudInteractionCounter++
+                        },
+                        onSelectAudioTrack = { trackIdx ->
+                            selectedAudioTrackIndex = trackIdx
+                            try {
+                                mediaPlayerRef?.selectTrack(trackIdx)
+                            } catch (_: Exception) {}
+                            settingsMenuPage = SettingsPopupPage.Main
+                            hudInteractionCounter++
+                        },
+                        onSelectSubtitle = { option ->
+                            selectedSubtitleId = option.id
+                            nativeTimedText = ""
+                            val mp = mediaPlayerRef
+                            if (mp != null) {
+                                // Deselect any previously active embedded track
+                                subtitleOptions.filter { !it.isExternal && it.trackIndex != null }.forEach { emb ->
+                                    try { mp.deselectTrack(emb.trackIndex!!) } catch (_: Exception) {}
+                                }
+                                if (!option.isExternal && option.trackIndex != null) {
+                                    try { mp.selectTrack(option.trackIndex) } catch (_: Exception) {}
+                                }
+                            }
+                            settingsMenuPage = SettingsPopupPage.Main
+                            hudInteractionCounter++
+                        },
+                        onPickExternalSubtitle = {
+                            subtitlePicker.launch(arrayOf("*/*"))
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomHudIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color(0x55121419))
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun VideoProgressScrubber(
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit
+) {
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    val fraction = if (isScrubbing) scrubFraction else liveFraction
+
+    BoxWithConstraints(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .pointerInput(safeDuration) {
+                detectTapGestures { offset ->
+                    val f = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    onSeek((f * safeDuration).toLong())
+                }
+            }
+            .pointerInput(safeDuration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isScrubbing = true
+                        scrubFraction = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        scrubFraction = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = {
+                        onSeek((scrubFraction * safeDuration).toLong())
+                        isScrubbing = false
+                    },
+                    onDragCancel = {
+                        isScrubbing = false
+                    }
+                )
+            }
+    ) {
+        val barWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val thumbSize = if (isScrubbing) 18.dp else 14.dp
+
+        // Inactive track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color(0x47FFFFFF))
+        ) {
+            // Active filled track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(Color(0xFFD0D8E8))
+            )
+        }
+
+        // Circular Thumb
+        val thumbOffsetPx = (fraction * barWidthPx).roundToInt()
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(thumbOffsetPx - (thumbSize.roundToPx() / 2), 0) }
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(Color(0xFFD0D8E8))
+        )
+    }
+}
+
+@Composable
+private fun RightSideSettingsPopup(
+    page: SettingsPopupPage,
+    accentColor: Color,
+    audioLabel: String,
+    subtitleLabel: String,
+    repeatMode: RepeatMode,
+    speed: Float,
+    audioTracks: List<VideoTrackOption>,
+    selectedAudioTrackIndex: Int,
+    subtitleOptions: List<SubtitleOption>,
+    selectedSubtitleId: String,
+    onOpenAudioSubmenu: () -> Unit,
+    onOpenSubtitlesSubmenu: () -> Unit,
+    onBackToMain: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onSelectAudioTrack: (Int) -> Unit,
+    onSelectSubtitle: (SubtitleOption) -> Unit,
+    onPickExternalSubtitle: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .width(222.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xEB12151D))
+            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) {
+        when (page) {
+            SettingsPopupPage.Main -> {
+                // 4 Chips: Audio, Subtitles, Repeat, Speed
+                SettingsPopupChip(
+                    icon = Icons.Rounded.Audiotrack,
+                    title = "Audio",
+                    value = audioLabel,
+                    showChevron = true,
+                    onClick = onOpenAudioSubmenu
+                )
+                SettingsPopupChip(
+                    icon = Icons.Rounded.Subtitles,
+                    title = "Subtitles",
+                    value = subtitleLabel,
+                    showChevron = true,
+                    onClick = onOpenSubtitlesSubmenu
+                )
+                SettingsPopupChip(
+                    icon = if (repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    title = "Repeat",
+                    value = when (repeatMode) {
+                        RepeatMode.Off -> "Off"
+                        RepeatMode.One -> "One"
+                        RepeatMode.All -> "All"
+                    },
+                    highlighted = repeatMode != RepeatMode.Off,
+                    accentColor = accentColor,
+                    onClick = onCycleRepeat
+                )
+                SettingsPopupChip(
+                    icon = Icons.Rounded.Speed,
+                    title = "Speed",
+                    value = String.format("%.2gx", speed),
+                    highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
+                    accentColor = accentColor,
+                    onClick = onCycleSpeed
+                )
+            }
+
+            SettingsPopupPage.Audio -> {
+                PopupSubmenuHeader(title = "Audio track", onBack = onBackToMain)
+                if (audioTracks.isEmpty()) {
+                    Text(
+                        text = "Default audio track",
+                        fontSize = 12.sp,
+                        color = Color(0xAAFFFFFF),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                    )
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .widthIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        audioTracks.forEach { track ->
+                            val selected = track.trackIndex == selectedAudioTrackIndex
+                            PopupSelectionRow(
+                                label = track.label,
+                                selected = selected,
+                                accentColor = accentColor,
+                                onClick = { onSelectAudioTrack(track.trackIndex) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            SettingsPopupPage.Subtitles -> {
+                PopupSubmenuHeader(title = "Subtitles", onBack = onBackToMain)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    val offOption = SubtitleOption(id = "off", label = "Off", isExternal = false)
+                    PopupSelectionRow(
+                        label = "Off",
+                        selected = selectedSubtitleId == "off",
+                        accentColor = accentColor,
+                        onClick = { onSelectSubtitle(offOption) }
+                    )
+
+                    subtitleOptions.forEach { opt ->
+                        PopupSelectionRow(
+                            label = opt.label,
+                            selected = selectedSubtitleId == opt.id,
+                            accentColor = accentColor,
+                            onClick = { onSelectSubtitle(opt) }
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0x24FFFFFF))
+                            .clickable(onClick = onPickExternalSubtitle)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Load .srt / .vtt",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPopupChip(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    showChevron: Boolean = false,
+    highlighted: Boolean = false,
+    accentColor: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted) accentColor.copy(alpha = 0.22f) else Color(0x1EFFFFFF))
+            .border(
+                width = 1.dp,
+                color = if (highlighted) accentColor.copy(alpha = 0.65f) else Color(0x1CFFFFFF),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = if (highlighted) accentColor else Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (highlighted) accentColor else Color(0xB3FFFFFF),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 68.dp)
+        )
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color(0x99FFFFFF),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PopupSubmenuHeader(
+    title: String,
+    onBack: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onBack)
+            .padding(vertical = 3.dp, horizontal = 2.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ArrowBack,
+            contentDescription = "Back",
+            tint = Color.White,
+            modifier = Modifier.size(17.dp)
+        )
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+    }
+}
+
+@Composable
+private fun PopupSelectionRow(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (selected) accentColor.copy(alpha = 0.22f) else Color(0x16FFFFFF))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Selected",
+                tint = accentColor,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+private fun formatVideoClock(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L) / 1000L)
+    val hrs = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hrs > 0L) {
+        String.format("%02d:%02d:%02d", hrs, mins, secs)
+    } else {
+        String.format("%02d:%02d", mins, secs)
+    }
+}

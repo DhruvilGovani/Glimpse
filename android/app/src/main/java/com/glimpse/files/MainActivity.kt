@@ -79,6 +79,7 @@ import com.glimpse.files.ui.RenameItemDialog
 import com.glimpse.files.ui.SearchOverlayScreen
 import com.glimpse.files.ui.SettingsOverlayScreen
 import com.glimpse.files.ui.StorageAnalyticsOverlayScreen
+import com.glimpse.files.ui.VideoPlayerOverlayScreen
 import com.glimpse.files.ui.ZipInspectorOverlayScreen
 import kotlinx.coroutines.delay
 
@@ -301,6 +302,7 @@ fun GlimpseAppRoot(
                 is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
                 is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
                 is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
+                is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
                 null -> Unit
             }
         }

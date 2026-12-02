@@ -44,6 +44,7 @@ sealed interface OverlayScreen {
     data class ZipInspector(val item: FileItem) : OverlayScreen
     data class ImagePreview(val item: FileItem) : OverlayScreen
     data class MusicPlayer(val item: FileItem) : OverlayScreen
+    data class VideoPlayer(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -120,6 +121,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var lyricsOffsetMs by mutableStateOf(0L)
     var sleepTimerRemainingSec by mutableStateOf<Int?>(null)
     var stopAfterCurrentTrack by mutableStateOf(false)
+
+    // Video player queue state
+    var videoQueue by mutableStateOf<List<FileItem>>(emptyList())
+    var videoQueueIndex by mutableStateOf(-1)
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
@@ -379,6 +384,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isAudioFile(item: FileItem): Boolean =
         !item.isDir && item.ext in setOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "opus", "wma", "alac", "aiff", "amr", "mid", "midi")
 
+    fun isVideoFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp", "m4v", "ts", "flv")
+
     // File operations
     fun openOrToggle(item: FileItem, siblingItems: List<FileItem>? = null) {
         if (selectedKeys.isNotEmpty()) {
@@ -391,10 +399,43 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openOverlay(OverlayScreen.ImagePreview(item))
         } else if (isAudioFile(item)) {
             openAudioPlayer(item, siblingItems)
+        } else if (isVideoFile(item)) {
+            openVideoPlayer(item, siblingItems)
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
             }
+        }
+    }
+
+    fun openVideoPlayer(item: FileItem, siblingItems: List<FileItem>? = null) {
+        if (isAudioPlaying) {
+            toggleAudioPlayPause()
+        }
+        val initialSiblings = siblingItems
+            ?.filter { isVideoFile(it) }
+            ?.takeIf { list -> list.any { it.fullRelativePath == item.fullRelativePath } }
+
+        if (initialSiblings != null) {
+            videoQueue = initialSiblings
+            videoQueueIndex = initialSiblings.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+        } else {
+            videoQueue = listOf(item)
+            videoQueueIndex = 0
+            viewModelScope.launch {
+                val folderFiles = repo.listDirectory(item.pathSegments, settings.showHidden)
+                val sortedVideos = sortFiles(folderFiles, settings.sortMode).filter { isVideoFile(it) }
+                if (sortedVideos.any { it.fullRelativePath == item.fullRelativePath }) {
+                    videoQueue = sortedVideos
+                    videoQueueIndex = sortedVideos.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+                }
+            }
+        }
+
+        if (overlays.lastOrNull() is OverlayScreen.VideoPlayer) {
+            overlays[overlays.lastIndex] = OverlayScreen.VideoPlayer(item)
+        } else {
+            openOverlay(OverlayScreen.VideoPlayer(item))
         }
     }
 

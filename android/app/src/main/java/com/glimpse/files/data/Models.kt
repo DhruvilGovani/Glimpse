@@ -168,3 +168,42 @@ data class AudioTrackDetails(
     val bitDepthOrRateLabel: String,
     val lyrics: ParsedLyrics?
 )
+
+
+enum class VideoAspectMode(val label: String) {
+    Fit("Fit"),
+    Fill("Fill"),
+    Stretch("Stretch")
+}
+
+data class VideoTrackOption(
+    val trackIndex: Int,
+    val label: String,
+    val language: String,
+    val detail: String
+)
+
+data class SubtitleCue(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+data class SubtitleOption(
+    val id: String,
+    val label: String,
+    val isExternal: Boolean,
+    val trackIndex: Int? = null,
+    val cues: List<SubtitleCue> = emptyList()
+)
+
+data class VideoDetails(
+    val item: FileItem,
+    val title: String,
+    val decoderBadge: String,
+    val codecSummary: String,
+    val width: Int,
+    val height: Int,
+    val durationMs: Long,
+    val sidecarSubtitles: List<SubtitleOption>
+)

@@ -1219,6 +1219,199 @@ class FileRepository(private val ctx: Context) {
         )
     }
 
+
+    suspend fun loadVideoDetails(item: FileItem): VideoDetails = withContext(Dispatchers.IO) {
+        val f = File(resolveDir(item.pathSegments), item.name)
+        val fallbackTitle = item.name.substringBeforeLast('.', item.name)
+        var width = 0
+        var height = 0
+        var rotation = 0
+        var durationMs = 0L
+
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(f.absolutePath)
+            width = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            height = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            rotation = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+        } finally {
+            try { mmr.release() } catch (_: Exception) {}
+        }
+
+        var videoCodec = ""
+        var audioCodec = ""
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(f.absolutePath)
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty().lowercase()
+                if (mime.startsWith("video/") && videoCodec.isEmpty()) {
+                    videoCodec = when {
+                        mime.contains("avc") || mime.contains("h264") -> "AVC"
+                        mime.contains("hevc") || mime.contains("h265") -> "HEVC"
+                        mime.contains("av01") || mime.contains("av1") -> "AV1"
+                        mime.contains("vp9") -> "VP9"
+                        mime.contains("vp8") -> "VP8"
+                        mime.contains("mp4v") -> "MPEG-4"
+                        else -> mime.substringAfter('/').uppercase()
+                    }
+                    if (width <= 0 && fmt.containsKey(MediaFormat.KEY_WIDTH)) {
+                        width = fmt.getInteger(MediaFormat.KEY_WIDTH)
+                    }
+                    if (height <= 0 && fmt.containsKey(MediaFormat.KEY_HEIGHT)) {
+                        height = fmt.getInteger(MediaFormat.KEY_HEIGHT)
+                    }
+                    if (durationMs <= 0L && fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                        durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                    }
+                } else if (mime.startsWith("audio/") && audioCodec.isEmpty()) {
+                    audioCodec = when {
+                        mime.contains("mp4a") || mime.contains("aac") -> "AAC"
+                        mime.contains("opus") -> "OPUS"
+                        mime.contains("vorbis") -> "VORBIS"
+                        mime.contains("eac3") -> "EAC3"
+                        mime.contains("ac3") -> "AC3"
+                        mime.contains("mpeg") -> "MP3"
+                        mime.contains("flac") -> "FLAC"
+                        else -> mime.substringAfter('/').uppercase()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { extractor.release() } catch (_: Exception) {}
+        }
+
+        if (rotation == 90 || rotation == 270) {
+            val tmp = width
+            width = height
+            height = tmp
+        }
+
+        val shortSide = minOf(width, height).takeIf { it > 0 } ?: maxOf(width, height)
+        val resLabel = when {
+            shortSide >= 2100 -> "4K"
+            shortSide >= 1400 -> "1440p"
+            shortSide >= 1000 -> "1080p"
+            shortSide >= 700 -> "720p"
+            shortSide >= 460 -> "480p"
+            shortSide > 0 -> "${shortSide}p"
+            else -> ""
+        }
+
+        val codecPair = listOf(videoCodec.ifEmpty { item.ext.uppercase() }, audioCodec)
+            .filter { it.isNotEmpty() }
+            .joinToString(" / ")
+
+        val codecSummary = listOf(codecPair, resLabel)
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+
+        val decoderBadge = if (videoCodec in setOf("AVC", "HEVC", "VP9", "AV1", "VP8", "MPEG-4")) "HW Dec" else "SW Dec"
+
+        val sidecars = findSidecarSubtitlesForVideo(f, fallbackTitle)
+
+        VideoDetails(
+            item = item,
+            title = item.name,
+            decoderBadge = decoderBadge,
+            codecSummary = codecSummary,
+            width = width,
+            height = height,
+            durationMs = durationMs,
+            sidecarSubtitles = sidecars
+        )
+    }
+
+    private fun findSidecarSubtitlesForVideo(videoFile: File, baseName: String): List<SubtitleOption> {
+        val out = ArrayList<SubtitleOption>()
+        try {
+            val parent = videoFile.parentFile ?: return emptyList()
+            val candidates = parent.listFiles()?.filter { f ->
+                f.isFile && (f.name.endsWith(".srt", true) || f.name.endsWith(".vtt", true)) &&
+                    f.name.substringBeforeLast('.').startsWith(baseName, ignoreCase = true)
+            } ?: emptyList()
+
+            for (subFile in candidates) {
+                val raw = subFile.readText(Charsets.UTF_8)
+                val cues = parseSrtOrVtt(raw)
+                if (cues.isNotEmpty()) {
+                    val suffix = subFile.name.substringBeforeLast('.').removePrefix(baseName).trim('.', '_', '-', ' ')
+                    val label = if (suffix.isNotEmpty()) "${subFile.extension.uppercase()} ($suffix)" else subFile.name
+                    out.add(
+                        SubtitleOption(
+                            id = "file:${subFile.absolutePath}",
+                            label = label,
+                            isExternal = true,
+                            trackIndex = null,
+                            cues = cues
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    suspend fun loadSubtitleFromUri(uri: Uri): SubtitleOption? = withContext(Dispatchers.IO) {
+        try {
+            val raw = ctx.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return@withContext null
+            val cues = parseSrtOrVtt(raw)
+            if (cues.isEmpty()) return@withContext null
+            val displayName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "External Subtitle"
+            SubtitleOption(
+                id = "uri:$uri",
+                label = displayName,
+                isExternal = true,
+                trackIndex = null,
+                cues = cues
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun parseSrtOrVtt(rawText: String): List<SubtitleCue> {
+        val cleaned = rawText.replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n').trim()
+        if (cleaned.isEmpty()) return emptyList()
+
+        val timeArrowRegex = Regex(
+            """(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})"""
+        )
+        val htmlTagRegex = Regex("""<[^>]+>""")
+
+        fun toMs(hStr: String, mStr: String, sStr: String, msStr: String): Long {
+            val h = hStr.toLongOrNull() ?: 0L
+            val m = mStr.toLongOrNull() ?: 0L
+            val s = sStr.toLongOrNull() ?: 0L
+            val ms = msStr.toLongOrNull() ?: 0L
+            return h * 3_600_000L + m * 60_000L + s * 1000L + ms
+        }
+
+        val cues = ArrayList<SubtitleCue>()
+        val blocks = cleaned.split(Regex("""\n{2,}"""))
+        for (block in blocks) {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty()) continue
+            val timeLineIdx = lines.indexOfFirst { timeArrowRegex.containsMatchIn(it) }
+            if (timeLineIdx < 0 || timeLineIdx + 1 >= lines.size) continue
+            val match = timeArrowRegex.find(lines[timeLineIdx]) ?: continue
+            val startMs = toMs(match.groupValues[1], match.groupValues[2], match.groupValues[3], match.groupValues[4])
+            val endMs = toMs(match.groupValues[5], match.groupValues[6], match.groupValues[7], match.groupValues[8])
+            val body = lines.subList(timeLineIdx + 1, lines.size)
+                .joinToString("\n")
+                .replace(htmlTagRegex, "")
+                .trim()
+            if (body.isNotEmpty() && endMs >= startMs) {
+                cues.add(SubtitleCue(startMs = startMs, endMs = maxOf(endMs, startMs + 200L), text = body))
+            }
+        }
+        return cues.sortedBy { it.startMs }
+    }
+
     suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
         if (item.isDir) return@withContext null
         try {
