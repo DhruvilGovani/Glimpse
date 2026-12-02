@@ -85,10 +85,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Slider
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -834,10 +857,60 @@ private fun SliderOptionColumn(
     }
 }
 
+private enum class SettingsSection(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accentColor: Color
+) {
+    Appearance(
+        title = "Appearance & Liquid Glass",
+        subtitle = "Theme, wallpaper, glass blur, accent & lyrics font",
+        icon = Icons.Rounded.Palette,
+        accentColor = Color(0xFF38BDF8)
+    ),
+    Layout(
+        title = "Layout & Navigation",
+        subtitle = "Start screen, grid columns, density & home bars",
+        icon = Icons.Rounded.GridView,
+        accentColor = Color(0xFF818CF8)
+    ),
+    Behavior(
+        title = "Storage & Behavior",
+        subtitle = "Hidden files, extensions, folder sizes & Recycle Bin",
+        icon = Icons.Rounded.Folder,
+        accentColor = Color(0xFF29D3A3)
+    ),
+    PowerTools(
+        title = "Power Tools & FTP",
+        subtitle = "FTP server port, credentials & default extract folder",
+        icon = Icons.Rounded.Wifi,
+        accentColor = Color(0xFFFFB84D)
+    ),
+    Advanced(
+        title = "Advanced & Maintenance",
+        subtitle = "Storage permission, thumbnail cache & factory reset",
+        icon = Icons.Rounded.Build,
+        accentColor = Color(0xFFFF5D8F)
+    ),
+    AppAndDeveloper(
+        title = "App & Developer",
+        subtitle = "Glimpse version, build info & Dhruvil Govani",
+        icon = Icons.Rounded.Info,
+        accentColor = Color(0xFFB57BFF)
+    )
+}
+
 @Composable
 fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val s = vm.settings
+    var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+
+    BackHandler(enabled = activeSection != null) {
+        activeSection = null
+    }
+
     val hues = listOf(200f, 265f, 330f, 25f, 150f)
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -847,348 +920,846 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
         }
     }
 
-    OverlayShell(title = "Settings", vm = vm, onBack = { vm.popOverlay() }) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp)
-        ) {
-            // 1. Appearance & Liquid Glass
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Appearance & Liquid Glass", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                    SegmentedOptionRow(
-                        label = "Theme",
-                        options = ThemeMode.entries.map { it.label },
-                        selectedIndex = ThemeMode.entries.indexOf(s.theme).coerceAtLeast(0),
-                        onSelect = { idx -> vm.updateSettings(s.copy(theme = ThemeMode.entries[idx])) }
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Wallpaper", color = p.ink, modifier = Modifier.weight(1f))
-                            if (s.customWallpaperPath != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(Color(0x26808080))
-                                        .clickable { vm.clearCustomWallpaper() }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-                                }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+    OverlayShell(
+        title = activeSection?.title ?: "Settings",
+        vm = vm,
+        onBack = {
+            if (activeSection != null) {
+                activeSection = null
+            } else {
+                vm.popOverlay()
+            }
+        }
+    ) {
+        AnimatedContent(
+            targetState = activeSection,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally { it / 6 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -it / 6 } + fadeOut())
+                } else {
+                    (slideInHorizontally { -it / 6 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { it / 6 } + fadeOut())
+                }
+            },
+            label = "settingsSectionNav",
+            modifier = Modifier.fillMaxSize()
+        ) { section ->
+            when (section) {
+                null -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        SettingsSection.entries.forEach { item ->
+                            val interaction = remember { MutableInteractionSource() }
+                            GlassCard(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(p.accentSoft)
-                                    .border(1.dp, p.accent, RoundedCornerShape(11.dp))
-                                    .clickable { imagePicker.launch("image/*") }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .fillMaxWidth()
+                                    .springPress(interaction, 0.97f)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = { activeSection = item }
+                                    )
                             ) {
-                                Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
-                                Text("Choose photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
-                            }
-                        }
-
-                        WallpaperStyle.entries.chunked(3).forEach { rowStyles ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                rowStyles.forEach { style ->
-                                    val active = s.customWallpaperPath == null && s.wallpaper == style
-                                    val swatchColors = wallpaperPreviewColors(style, p.isDark)
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(13.dp))
-                                            .background(if (active) p.accentSoft else Color(0x22808080))
-                                            .border(
-                                                width = if (active) 1.5.dp else 1.dp,
-                                                color = if (active) p.accent else Color.Transparent,
-                                                shape = RoundedCornerShape(13.dp)
-                                            )
-                                            .clickable {
-                                                vm.clearCustomWallpaper()
-                                                vm.updateSettings(s.copy(wallpaper = style, customWallpaperPath = null))
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 8.dp)
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(item.accentColor.copy(alpha = 0.20f))
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(androidx.compose.ui.graphics.Brush.linearGradient(swatchColors))
-                                                .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                        )
-                                        Text(
-                                            text = style.label,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (active) p.accent else p.ink,
-                                            maxLines = 1
+                                        Icon(
+                                            imageVector = item.icon,
+                                            contentDescription = null,
+                                            tint = item.accentColor,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = p.ink
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = item.subtitle,
+                                            fontSize = 12.sp,
+                                            color = p.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
                     }
+                }
 
-                    if (s.customWallpaperPath != null) {
-                        SliderOptionColumn(
-                            title = "Wallpaper dim",
-                            valueLabel = "${(s.wallpaperDim * 100).roundToInt()}%",
-                            value = s.wallpaperDim,
-                            range = 0f..0.65f,
-                            onValueChange = { vm.updateSettings(s.copy(wallpaperDim = it)) }
-                        )
-                    }
+                SettingsSection.Appearance -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
+                                SegmentedOptionRow(
+                                    label = "Theme",
+                                    options = ThemeMode.entries.map { it.label },
+                                    selectedIndex = ThemeMode.entries.indexOf(s.theme).coerceAtLeast(0),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(theme = ThemeMode.entries[idx])) }
+                                )
 
-                    SliderOptionColumn(
-                        title = "Glass blur",
-                        valueLabel = "${s.blurRadius.roundToInt()} dp",
-                        value = s.blurRadius,
-                        range = 0f..36f,
-                        onValueChange = { vm.updateSettings(s.copy(blurRadius = it)) }
-                    )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Wallpaper", color = p.ink, modifier = Modifier.weight(1f))
+                                        if (s.customWallpaperPath != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(Color(0x26808080))
+                                                    .clickable { vm.clearCustomWallpaper() }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(p.accentSoft)
+                                                .border(1.dp, p.accent, RoundedCornerShape(11.dp))
+                                                .clickable { imagePicker.launch("image/*") }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
+                                            Text("Choose photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
+                                        }
+                                    }
 
-                    SliderOptionColumn(
-                        title = "Glass opacity",
-                        valueLabel = "${(s.glassOpacity * 100).roundToInt()}%",
-                        value = s.glassOpacity,
-                        range = 0.20f..0.95f,
-                        onValueChange = { vm.updateSettings(s.copy(glassOpacity = it)) }
-                    )
+                                    WallpaperStyle.entries.chunked(3).forEach { rowStyles ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            rowStyles.forEach { style ->
+                                                val active = s.customWallpaperPath == null && s.wallpaper == style
+                                                val swatchColors = wallpaperPreviewColors(style, p.isDark)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(13.dp))
+                                                        .background(if (active) p.accentSoft else Color(0x22808080))
+                                                        .border(
+                                                            width = if (active) 1.5.dp else 1.dp,
+                                                            color = if (active) p.accent else Color.Transparent,
+                                                            shape = RoundedCornerShape(13.dp)
+                                                        )
+                                                        .clickable {
+                                                            vm.clearCustomWallpaper()
+                                                            vm.updateSettings(s.copy(wallpaper = style, customWallpaperPath = null))
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Brush.linearGradient(swatchColors))
+                                                            .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                    )
+                                                    Text(
+                                                        text = style.label,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (active) p.accent else p.ink,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
 
-                    SegmentedOptionRow(
-                        label = "Corner style",
-                        options = CornerStyle.entries.map { it.label },
-                        selectedIndex = CornerStyle.entries.indexOf(s.cornerStyle).coerceAtLeast(0),
-                        onSelect = { idx -> vm.updateSettings(s.copy(cornerStyle = CornerStyle.entries[idx])) }
-                    )
+                                if (s.customWallpaperPath != null) {
+                                    SliderOptionColumn(
+                                        title = "Wallpaper dim",
+                                        valueLabel = "${(s.wallpaperDim * 100).roundToInt()}%",
+                                        value = s.wallpaperDim,
+                                        range = 0f..0.65f,
+                                        onValueChange = { vm.updateSettings(s.copy(wallpaperDim = it)) }
+                                    )
+                                }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Accent presets", color = p.ink, modifier = Modifier.weight(1f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            hues.forEach { h ->
-                                val active = kotlin.math.abs(s.accentHue - h) < 2f
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.hsl(h, 0.90f, 0.55f))
-                                        .border(
-                                            width = if (active) 3.dp else 0.dp,
-                                            color = if (active) p.ink else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { vm.updateSettings(s.copy(accentHue = h)) }
+                                SliderOptionColumn(
+                                    title = "Glass blur",
+                                    valueLabel = "${s.blurRadius.roundToInt()} dp",
+                                    value = s.blurRadius,
+                                    range = 0f..36f,
+                                    onValueChange = { vm.updateSettings(s.copy(blurRadius = it)) }
+                                )
+
+                                SliderOptionColumn(
+                                    title = "Glass opacity",
+                                    valueLabel = "${(s.glassOpacity * 100).roundToInt()}%",
+                                    value = s.glassOpacity,
+                                    range = 0.20f..0.95f,
+                                    onValueChange = { vm.updateSettings(s.copy(glassOpacity = it)) }
+                                )
+
+                                SegmentedOptionRow(
+                                    label = "Corner style",
+                                    options = CornerStyle.entries.map { it.label },
+                                    selectedIndex = CornerStyle.entries.indexOf(s.cornerStyle).coerceAtLeast(0),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(cornerStyle = CornerStyle.entries[idx])) }
+                                )
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Accent presets", color = p.ink, modifier = Modifier.weight(1f))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        hues.forEach { h ->
+                                            val active = kotlin.math.abs(s.accentHue - h) < 2f
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.hsl(h, 0.90f, 0.55f))
+                                                    .border(
+                                                        width = if (active) 3.dp else 0.dp,
+                                                        color = if (active) p.ink else Color.Transparent,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { vm.updateSettings(s.copy(accentHue = h)) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                SliderOptionColumn(
+                                    title = "Custom accent hue",
+                                    valueLabel = "${s.accentHue.roundToInt()}°",
+                                    value = s.accentHue,
+                                    range = 0f..360f,
+                                    onValueChange = { vm.updateSettings(s.copy(accentHue = it)) }
+                                )
+
+                                SliderOptionColumn(
+                                    title = "Lyrics font size",
+                                    valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
+                                    value = s.lyricsFontScale,
+                                    range = 0.75f..1.50f,
+                                    onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
                                 )
                             }
                         }
                     }
-
-                    SliderOptionColumn(
-                        title = "Custom accent hue",
-                        valueLabel = "${s.accentHue.roundToInt()}°",
-                        value = s.accentHue,
-                        range = 0f..360f,
-                        onValueChange = { vm.updateSettings(s.copy(accentHue = it)) }
-                    )
-
-                    SliderOptionColumn(
-                        title = "Lyrics font size",
-                        valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
-                        value = s.lyricsFontScale,
-                        range = 0.75f..1.50f,
-                        onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
-                    )
                 }
-            }
 
-            // 2. Layout & Navigation
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Layout & navigation", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                SettingsSection.Layout -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                SegmentedOptionRow(
+                                    label = "Start screen",
+                                    options = listOf("Home", "Browse"),
+                                    selectedIndex = s.defaultTab.coerceIn(0, 1),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(defaultTab = idx)) }
+                                )
 
-                    SegmentedOptionRow(
-                        label = "Start screen",
-                        options = listOf("Home", "Browse"),
-                        selectedIndex = s.defaultTab.coerceIn(0, 1),
-                        onSelect = { idx -> vm.updateSettings(s.copy(defaultTab = idx)) }
-                    )
+                                SegmentedOptionRow(
+                                    label = "Grid columns",
+                                    options = listOf("2 cols", "3 cols"),
+                                    selectedIndex = if (s.gridColumns == 3) 1 else 0,
+                                    onSelect = { idx -> vm.updateSettings(s.copy(gridColumns = if (idx == 1) 3 else 2)) }
+                                )
 
-                    SegmentedOptionRow(
-                        label = "Grid columns",
-                        options = listOf("2 cols", "3 cols"),
-                        selectedIndex = if (s.gridColumns == 3) 1 else 0,
-                        onSelect = { idx -> vm.updateSettings(s.copy(gridColumns = if (idx == 1) 3 else 2)) }
-                    )
+                                SwitchOptionRow(
+                                    title = "Compact list density",
+                                    subtitle = "Fit more files on screen in list view",
+                                    checked = s.compactRows,
+                                    onCheckedChange = { vm.updateSettings(s.copy(compactRows = it)) }
+                                )
 
-                    SwitchOptionRow(
-                        title = "Compact list density",
-                        subtitle = "Fit more files on screen in list view",
-                        checked = s.compactRows,
-                        onCheckedChange = { vm.updateSettings(s.copy(compactRows = it)) }
-                    )
+                                SwitchOptionRow(
+                                    title = "Home recent carousel",
+                                    checked = s.showRecentCarousel,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
+                                )
 
-                    SwitchOptionRow(
-                        title = "Home recent carousel",
-                        checked = s.showRecentCarousel,
-                        onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
-                    )
-
-                    SwitchOptionRow(
-                        title = "Home pinned folders bar",
-                        checked = s.showPinnedBar,
-                        onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
-                    )
-                }
-            }
-
-            // 3. Storage & File Behavior
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Storage & file behavior", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                    SwitchOptionRow(
-                        title = "Show hidden files",
-                        subtitle = "Display dotfiles and hidden directories",
-                        checked = s.showHidden,
-                        onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
-                    )
-
-                    SwitchOptionRow(
-                        title = "Show file extensions",
-                        subtitle = "Show suffixes like .pdf, .apk, .mp4",
-                        checked = s.showFileExtensions,
-                        onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
-                    )
-
-                    SwitchOptionRow(
-                        title = "Calculate folder sizes",
-                        subtitle = "Compute recursive size in Browse",
-                        checked = s.computeFolderSizes,
-                        onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
-                    )
-
-                    SwitchOptionRow(
-                        title = "Confirm before delete",
-                        subtitle = "Ask confirmation before moving to Recycle Bin",
-                        checked = s.confirmBeforeDelete,
-                        onCheckedChange = { vm.updateSettings(s.copy(confirmBeforeDelete = it)) }
-                    )
-
-                    SegmentedOptionRow(
-                        label = "Empty bin after",
-                        options = listOf("7 d", "14 d", "30 d"),
-                        selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).coerceAtLeast(1),
-                        onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
-                    )
-                }
-            }
-
-            // 4. Power Tools & Server
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Power tools & FTP server", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                    OutlinedTextField(
-                        value = s.ftpPort.toString(),
-                        onValueChange = { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(ftpPort = it)) } },
-                        label = { Text("FTP port") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = s.ftpUser,
-                        onValueChange = { vm.updateSettings(s.copy(ftpUser = it)) },
-                        label = { Text("FTP user") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = s.ftpPass,
-                        onValueChange = { vm.updateSettings(s.copy(ftpPass = it)) },
-                        label = { Text("FTP password") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = s.extractDest,
-                        onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
-                        label = { Text("Default extract folder") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            // 5. Advanced & Maintenance
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("Advanced & maintenance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("All files access", fontWeight = FontWeight.SemiBold, color = p.ink)
-                            Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
+                                SwitchOptionRow(
+                                    title = "Home pinned folders bar",
+                                    checked = s.showPinnedBar,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
+                                )
+                            }
                         }
+                    }
+                }
+
+                SettingsSection.Behavior -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                SwitchOptionRow(
+                                    title = "Show hidden files",
+                                    subtitle = "Display dotfiles and hidden directories",
+                                    checked = s.showHidden,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = "Show file extensions",
+                                    subtitle = "Show suffixes like .pdf, .apk, .mp4",
+                                    checked = s.showFileExtensions,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = "Calculate folder sizes",
+                                    subtitle = "Compute recursive size in Browse",
+                                    checked = s.computeFolderSizes,
+                                    onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = "Confirm before delete",
+                                    subtitle = "Ask confirmation before moving to Recycle Bin",
+                                    checked = s.confirmBeforeDelete,
+                                    onCheckedChange = { vm.updateSettings(s.copy(confirmBeforeDelete = it)) }
+                                )
+
+                                SegmentedOptionRow(
+                                    label = "Empty bin after",
+                                    options = listOf("7 d", "14 d", "30 d"),
+                                    selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).coerceAtLeast(1),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.PowerTools -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                                OutlinedTextField(
+                                    value = s.ftpPort.toString(),
+                                    onValueChange = { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(ftpPort = it)) } },
+                                    label = { Text("FTP port") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = s.ftpUser,
+                                    onValueChange = { vm.updateSettings(s.copy(ftpUser = it)) },
+                                    label = { Text("FTP user") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = s.ftpPass,
+                                    onValueChange = { vm.updateSettings(s.copy(ftpPass = it)) },
+                                    label = { Text("FTP password") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = s.extractDest,
+                                    onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
+                                    label = { Text("Default extract folder") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.Advanced -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("All files access", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
+                                    }
+                                    Text(
+                                        text = if (vm.hasAccess) "Granted" else "Required",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
+                                    )
+                                }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Thumbnail memory cache", color = p.ink)
+                                        Text(
+                                            text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached" else "Empty",
+                                            fontSize = 11.sp,
+                                            color = p.muted
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(p.accentSoft)
+                                            .clickable { vm.clearThumbnailCache() }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text("Clear cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                    }
+                                }
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x22E5484D))
+                                        .border(1.dp, Color(0x55E5484D), RoundedCornerShape(14.dp))
+                                        .clickable { vm.resetAllSettings() }
+                                        .padding(vertical = 11.dp)
+                                ) {
+                                    Text("Reset all settings to defaults", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.AppAndDeveloper -> {
+                    AppAndDeveloperMenu(vm = vm)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
+    val p = LocalGlimpsePalette.current
+    val ctx = LocalContext.current
+
+    val pkgInfo = remember(ctx) {
+        try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val versionName = pkgInfo?.versionName ?: "2.0"
+    val versionCode = if (pkgInfo != null) {
+        if (Build.VERSION.SDK_INT >= 28) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
+    } else 1L
+
+    fun openExternalUrl(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        } catch (_: Exception) {
+            vm.showToast("Could not open link")
+        }
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 28.dp)
+    ) {
+        // 1. App Identity Hero Card (Logo + Name + GitHub Release Version Chip)
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp)
+            ) {
+                // Crisp vector Glimpse adaptive launcher icon
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(78.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .border(1.2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF0E1F4A),
+                                    Color(0xFF251A5E),
+                                    Color(0xFF07404A)
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(w, h)
+                            )
+                        )
+                        val sx = w / 108f
+                        val sy = h / 108f
+                        val folderPath = Path().apply {
+                            moveTo(30f * sx, 38f * sy)
+                            cubicTo(30f * sx, 34.7f * sy, 32.7f * sx, 32f * sy, 36f * sx, 32f * sy)
+                            lineTo(48f * sx, 32f * sy)
+                            lineTo(53f * sx, 37f * sy)
+                            lineTo(72f * sx, 37f * sy)
+                            cubicTo(75.3f * sx, 37f * sy, 78f * sx, 39.7f * sy, 78f * sx, 43f * sy)
+                            lineTo(78f * sx, 70f * sy)
+                            cubicTo(78f * sx, 73.3f * sy, 75.3f * sx, 76f * sy, 72f * sx, 76f * sy)
+                            lineTo(36f * sx, 76f * sy)
+                            cubicTo(32.7f * sx, 76f * sy, 30f * sx, 73.3f * sy, 30f * sx, 70f * sy)
+                            close()
+                        }
+                        drawPath(
+                            path = folderPath,
+                            brush = Brush.linearGradient(
+                                listOf(Color(0xAA38BDF8), Color(0x77818CF8)),
+                                start = Offset(30f * sx, 32f * sy),
+                                end = Offset(78f * sx, 76f * sy)
+                            )
+                        )
+                        drawPath(
+                            path = folderPath,
+                            color = Color(0xCCFFFFFF),
+                            style = Stroke(width = 2.2f * sx)
+                        )
+                        val frontSheet = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = 30f * sx,
+                                    top = 46f * sy,
+                                    right = 78f * sx,
+                                    bottom = 76f * sy,
+                                    topLeftCornerRadius = CornerRadius(4f * sx, 4f * sy),
+                                    topRightCornerRadius = CornerRadius(4f * sx, 4f * sy),
+                                    bottomRightCornerRadius = CornerRadius(6f * sx, 6f * sy),
+                                    bottomLeftCornerRadius = CornerRadius(6f * sx, 6f * sy)
+                                )
+                            )
+                        }
+                        drawPath(path = frontSheet, color = Color(0x40FFFFFF))
+                    }
+                }
+
+                Text(
+                    text = "Glimpse",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = p.ink
+                )
+
+                Text(
+                    text = "Liquid-glass file manager & Hi-Res music player",
+                    fontSize = 13.sp,
+                    color = p.muted,
+                    textAlign = TextAlign.Center
+                )
+
+                // Version Chips (GitHub Release tag + Build #)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(p.accentSoft)
+                            .border(1.dp, p.accent, CircleShape)
+                            .clickable { openExternalUrl("https://github.com/DhruvilGovani/Glimpse/releases") }
+                            .padding(horizontal = 13.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = p.accent,
+                            modifier = Modifier.size(15.dp)
+                        )
                         Text(
-                            text = if (vm.hasAccess) "Granted" else "Required",
+                            text = "v$versionName",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
+                            color = p.accent
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Thumbnail memory cache", color = p.ink)
-                            Text(
-                                text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached" else "Empty",
-                                fontSize = 11.sp,
-                                color = p.muted
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(p.accentSoft)
-                                .clickable { vm.clearThumbnailCache() }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text("Clear cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                        }
-                    }
-
                     Box(
-                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0x22E5484D))
-                            .border(1.dp, Color(0x55E5484D), RoundedCornerShape(14.dp))
-                            .clickable { vm.resetAllSettings() }
-                            .padding(vertical = 11.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x22808080))
+                            .border(1.dp, p.cardBorder, CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("Reset all settings to defaults", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                        Text(
+                            text = "Build #$versionCode",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.ink
+                        )
                     }
                 }
             }
         }
+
+        // 2. App Details Card
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                Text("About Glimpse", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                AboutDetailRow(label = "Package", value = ctx.packageName)
+                AboutDetailRow(label = "Framework", value = "Native Kotlin · Jetpack Compose")
+                AboutDetailRow(label = "Media Engine", value = "Hi-Res FLAC/PCM · Word-Sync Lyrics")
+                AboutDetailRow(
+                    label = "GitHub Repo",
+                    value = "DhruvilGovani/Glimpse",
+                    valueColor = p.accent,
+                    onClick = { openExternalUrl("https://github.com/DhruvilGovani/Glimpse") }
+                )
+            }
+        }
+
+        // 3. Sole Developer Card & Social Handles
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                Text("Sole Developer", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        p.accent,
+                                        Color.hsl((vm.settings.accentHue + 55f) % 360f, 0.88f, 0.56f)
+                                    )
+                                )
+                            )
+                    ) {
+                        Text(
+                            text = "DG",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dhruvil Govani",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink
+                        )
+                        Text(
+                            text = "Creator, Designer & Android Developer",
+                            fontSize = 12.sp,
+                            color = p.muted
+                        )
+                    }
+                }
+
+                // Social & Code Handles
+                DeveloperHandleTile(
+                    icon = Icons.Rounded.Code,
+                    platform = "GitHub",
+                    handle = "DhruvilGovani",
+                    accentColor = Color(0xFF818CF8),
+                    onClick = { openExternalUrl("https://github.com/DhruvilGovani") }
+                )
+
+                DeveloperHandleTile(
+                    icon = Icons.Rounded.Send,
+                    platform = "Telegram",
+                    handle = "@DhruvilGovani",
+                    accentColor = Color(0xFF29B6F6),
+                    onClick = { openExternalUrl("https://t.me/DhruvilGovani") }
+                )
+
+                DeveloperHandleTile(
+                    icon = Icons.Rounded.AlternateEmail,
+                    platform = "Instagram",
+                    handle = "@pvtt_dhruvil",
+                    accentColor = Color(0xFFF06292),
+                    onClick = { openExternalUrl("https://instagram.com/pvtt_dhruvil") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutDetailRow(
+    label: String,
+    value: String,
+    valueColor: Color? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val p = LocalGlimpsePalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onClick)
+                        .padding(vertical = 3.dp)
+                } else {
+                    Modifier.padding(vertical = 2.dp)
+                }
+            )
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = p.muted,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor ?: p.ink
+        )
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Rounded.OpenInNew,
+                contentDescription = null,
+                tint = valueColor ?: p.accent,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeveloperHandleTile(
+    icon: ImageVector,
+    platform: String,
+    handle: String,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .springPress(interaction, 0.97f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x1E808080))
+            .border(1.dp, p.cardBorder, RoundedCornerShape(16.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(accentColor.copy(alpha = 0.20f))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = platform,
+                tint = accentColor,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = platform,
+                fontSize = 12.sp,
+                color = p.muted
+            )
+            Text(
+                text = handle,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.ink
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.OpenInNew,
+            contentDescription = "Open $platform",
+            tint = p.muted,
+            modifier = Modifier.size(17.dp)
+        )
     }
 }
 
