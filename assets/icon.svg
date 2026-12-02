@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E1F4A"/>
+      <stop offset="55%" stop-color="#251A5E"/>
+      <stop offset="100%" stop-color="#07404A"/>
+    </linearGradient>
+    <linearGradient id="folderGrad" x1="30" y1="32" x2="78" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.45"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#bgGrad)"/>
+  <path d="M30,38 C30,34.7 32.7,32 36,32 L48,32 L53,37 L72,37 C75.3,37 78,39.7 78,43 L78,70 C78,73.3 75.3,76 72,76 L36,76 C32.7,76 30,73.3 30,70 Z"
+        fill="url(#folderGrad)" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2.2"/>
+  <path d="M34,46 L74,46 C76.2,46 78,47.8 78,50 L78,70 C78,73.3 75.3,76 72,76 L36,76 C32.7,76 30,73.3 30,70 L30,50 C30,47.8 31.8,46 34,46 Z"
+        fill="#FFFFFF" fill-opacity="0.22"/>
+</svg>
