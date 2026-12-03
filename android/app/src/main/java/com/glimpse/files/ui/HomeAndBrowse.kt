@@ -232,14 +232,12 @@ fun HomeTabContent(
                     ) {
                         rowItems.forEach { spec ->
                             val tileInteraction = remember { MutableInteractionSource() }
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
+                            GlassCard(
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(shortcutTileH)
                                     .springPress(tileInteraction, 0.93f)
-                                    .clip(RoundedCornerShape(20.dp))
                                     .clickable(interactionSource = tileInteraction, indication = null) {
                                         if (spec.category != null) {
                                             vm.openOverlay(OverlayScreen.CategoryList(spec.category))
@@ -247,23 +245,30 @@ fun HomeTabContent(
                                             vm.openOverlay(OverlayScreen.MoreTools)
                                         }
                                     }
-                                    .padding(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = spec.icon,
-                                    contentDescription = spec.label,
-                                    tint = spec.color,
-                                    modifier = Modifier.size(33.dp)
-                                )
-                                Spacer(Modifier.height(5.dp))
-                                Text(
-                                    text = spec.label,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = p.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = spec.label,
+                                        tint = spec.color,
+                                        modifier = Modifier.size(31.dp)
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        text = spec.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

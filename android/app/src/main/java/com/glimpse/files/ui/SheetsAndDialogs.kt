@@ -1,6 +1,7 @@
 package com.glimpse.files.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -206,6 +207,7 @@ fun CreateNewItemDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
         title = { Text("Create new", fontWeight = FontWeight.Bold) },
@@ -277,6 +279,7 @@ fun RenameItemDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
         title = { Text("Rename", fontWeight = FontWeight.Bold) },
@@ -317,6 +320,7 @@ fun CompressZipDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
         title = { Text("Create .zip archive", fontWeight = FontWeight.Bold) },
@@ -364,6 +368,7 @@ fun PinFolderPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
         title = {
@@ -476,6 +481,7 @@ fun ConfirmDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
         title = { Text("Move to Recycle Bin?", fontWeight = FontWeight.Bold) },

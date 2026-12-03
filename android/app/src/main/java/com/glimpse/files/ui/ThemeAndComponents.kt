@@ -66,6 +66,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -182,7 +183,7 @@ fun buildGlimpsePalette(
             pillFillTop = Color.White.copy(alpha = (0.44f * op + 0.08f).coerceIn(0.14f, 0.55f)),
             pillFillBottom = Color.White.copy(alpha = (0.20f * op + 0.04f).coerceIn(0.06f, 0.32f)),
             pillBorder = Color(0xA6FFFFFF),
-            overlayBg = bg1.copy(alpha = 0.93f),
+            overlayBg = bg1,
             shadowColor = Color(0x66000000),
             blurRadius = blurRadius,
             glassOpacity = op,
@@ -212,7 +213,7 @@ fun buildGlimpsePalette(
             pillFillTop = Color.White.copy(alpha = (0.95f * op + 0.22f).coerceIn(0.30f, 0.95f)),
             pillFillBottom = Color.White.copy(alpha = (0.68f * op + 0.12f).coerceIn(0.18f, 0.82f)),
             pillBorder = Color(0xFAFFFFFF),
-            overlayBg = bg1.copy(alpha = 0.93f),
+            overlayBg = bg1,
             shadowColor = Color(0x1F1C305C),
             blurRadius = blurRadius,
             glassOpacity = op,
@@ -397,7 +398,13 @@ fun FrostedGlassBackdrop(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (p.blurRadius > 0.5f) Modifier.blur(p.blurRadius.dp) else Modifier)
+                .then(
+                    if (p.blurRadius > 0.5f) {
+                        Modifier.blur(p.blurRadius.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             withTransform({
                 translate(left = -offsetInRoot.x, top = -offsetInRoot.y)
@@ -406,11 +413,24 @@ fun FrostedGlassBackdrop(
             }
         }
 
-        // Translucent frosted glass tint + subtle specular highlight
+        // Translucent frosted glass tint
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(listOf(tintTop, tintBottom)))
+        )
+
+        // Subtle top-to-bottom specular glass sheen for uniform glass depth even over dark wallpaper regions
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = if (p.isDark) 0.12f else 0.38f),
+                        0.45f to Color.White.copy(alpha = if (p.isDark) 0.03f else 0.10f),
+                        1.0f to Color.Transparent
+                    )
+                )
         )
     }
 }

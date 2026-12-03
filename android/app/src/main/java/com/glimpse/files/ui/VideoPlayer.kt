@@ -1195,8 +1195,8 @@ private fun BottomHudIconButton(
         modifier = Modifier
             .size(40.dp)
             .clip(RoundedCornerShape(11.dp))
-            .background(Color(0x55121419))
-            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(11.dp))
+            .background(Brush.linearGradient(listOf(Color(0x40FFFFFF), Color(0x1CFFFFFF))))
+            .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
     ) {
         Icon(
@@ -1311,8 +1311,8 @@ private fun RightSideSettingsPopup(
         modifier = Modifier
             .width(222.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xEB12151D))
-            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF01C2230), Color(0xEB12151D))))
+            .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(18.dp))
             .padding(12.dp)
     ) {
         when (page) {

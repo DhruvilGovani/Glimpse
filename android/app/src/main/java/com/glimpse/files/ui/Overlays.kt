@@ -131,13 +131,18 @@ fun OverlayShell(
     content: @Composable () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.overlayBg)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(p.bg1)
     ) {
+        LiquidWallpaper()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -191,6 +196,7 @@ fun OverlayShell(
         Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             content()
+        }
         }
     }
 }
@@ -700,16 +706,21 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
 
                     item {
                         Spacer(Modifier.height(6.dp))
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            selected = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(p.accent.copy(alpha = 0.34f))
                                 .clickable { vm.emptyTrash() }
-                                .padding(vertical = 14.dp)
                         ) {
-                            Text("Empty Recycle Bin", fontWeight = FontWeight.Bold, color = p.ink)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 14.dp)
+                            ) {
+                                Text("Empty Recycle Bin", fontWeight = FontWeight.Bold, color = p.ink)
+                            }
                         }
                     }
                 }
@@ -864,7 +875,7 @@ private enum class SettingsSection(
     val accentColor: Color
 ) {
     Appearance(
-        title = "Appearance & Liquid Glass",
+        title = "Appearance & Glassmorphism",
         subtitle = "Theme, wallpaper, glass blur, accent & lyrics font",
         icon = Icons.Rounded.Palette,
         accentColor = Color(0xFF38BDF8)
@@ -1715,18 +1726,20 @@ private fun DeveloperHandleTile(
 ) {
     val p = LocalGlimpsePalette.current
     val interaction = remember { MutableInteractionSource() }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    GlassCard(
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .springPress(interaction, 0.97f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x1E808080))
-            .border(1.dp, p.cardBorder, RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp)
+        ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1760,6 +1773,7 @@ private fun DeveloperHandleTile(
             tint = p.muted,
             modifier = Modifier.size(17.dp)
         )
+        }
     }
 }
 
@@ -1808,33 +1822,42 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
 
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                GlassCard(
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x2E808080))
                         .clickable {
                             vm.popOverlay()
                             vm.extractArchive(item, extractHere = true)
                         }
-                        .padding(vertical = 13.dp)
                 ) {
-                    Text("Extract here", fontWeight = FontWeight.Bold, color = p.ink)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 13.dp)
+                    ) {
+                        Text("Extract here", fontWeight = FontWeight.Bold, color = p.ink)
+                    }
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
+                GlassCard(
+                    shape = RoundedCornerShape(16.dp),
+                    selected = true,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(p.accent.copy(alpha = 0.36f))
                         .clickable {
                             vm.popOverlay()
                             vm.extractArchive(item, extractHere = false)
                         }
-                        .padding(vertical = 13.dp)
                 ) {
-                    Text("Extract to ${vm.settings.extractDest}", fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 13.dp)
+                    ) {
+                        Text("Extract to ${vm.settings.extractDest}", fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
