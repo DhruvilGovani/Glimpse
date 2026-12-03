@@ -124,45 +124,26 @@ fun HomeTabContent(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Fixed spacings between elements; element heights scale proportionally to exact screen space
+        // Fixed spacings between elements; card & circle sizes scale proportionally to screen height
         val showRecent = vm.settings.showRecentCarousel
         val showPinned = vm.settings.showPinnedBar
         val rowCount = ((activeShortcuts.size + 3) / 4).coerceIn(1, 2)
 
-        val fixedSectionGap = 10.dp
+        val fixedSectionGap = 12.dp
         val topPad = 4.dp
-        val bottomNavReserve = (58.dp * m.scale) + 26.dp
+        val navPillH = 58.dp * m.scale
+        val bottomNavReserve = navPillH + 26.dp
 
-        val sectionCount = 2 + (if (showRecent) 1 else 0) + (if (showPinned) 1 else 0)
-        val totalSectionGaps = fixedSectionGap * (sectionCount - 1)
+        val availH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(360.dp)
 
-        // Fixed label/header heights inside sections (gaps stay fixed, circles/cards zoom proportionally)
-        val shortcutsHeaderH = 26.dp
-        val shortcutLabelH = 14.dp
-        val shortcutCircleToLabelGap = 4.dp
-        val shortcutRowGap = 6.dp
-        val shortcutsFixedOverhead = shortcutsHeaderH + 6.dp +
-            (shortcutLabelH + shortcutCircleToLabelGap) * rowCount +
-            shortcutRowGap * (rowCount - 1).coerceAtLeast(0)
+        // Exact proportions matching 19461.png & user's red-box layout guide:
+        // Storage ~23% of availH, Circle ~7.5% of availH, Recent Card ~22% of availH, Pin Pill ~6.6% of availH
+        val storageH = availH * 0.232f
+        val circleSize = availH * 0.075f
+        val recentCardH = availH * 0.220f
+        val pinPillH = availH * 0.066f
 
-        val recentFixedOverhead = if (showRecent) (20.dp + 6.dp) else 0.dp
-
-        val usableH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(320.dp)
-        val flexH = (usableH - totalSectionGaps - shortcutsFixedOverhead - recentFixedOverhead).coerceAtLeast(220.dp)
-
-        // Proportional element weights (compact shortcut area, full viewport fit with zero empty space)
-        val wStorage = 0.35f
-        val wShortcuts = 0.095f * rowCount // 0.19f for 2 rows -> compact circles (~46-54dp on 1080x2400)
-        val wRecent = if (showRecent) 0.37f else 0f
-        val wPinned = if (showPinned) 0.09f else 0f
-        val wTotal = (wStorage + wShortcuts + wRecent + wPinned).coerceAtLeast(0.1f)
-
-        val storageH = (flexH * (wStorage / wTotal)).coerceAtLeast(112.dp)
-        val circleSize = (flexH * (0.095f / wTotal)).coerceAtLeast(40.dp)
-        val recentCardH = if (showRecent) (flexH * (wRecent / wTotal)).coerceAtLeast(108.dp) else 0.dp
-        val pinPillH = if (showPinned) (flexH * (wPinned / wTotal)).coerceAtLeast(36.dp) else 0.dp
-
-        val elemScale = (storageH / 160.dp).coerceIn(0.84f, 1.45f)
+        val elemScale = (availH / 630.dp).coerceIn(0.84f, 1.45f)
         val isSplitScreenCompact = maxHeight < 460.dp
 
         Column(
@@ -172,7 +153,7 @@ fun HomeTabContent(
                 .then(if (isSplitScreenCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(start = 16.dp, end = 16.dp, top = topPad, bottom = bottomNavReserve)
         ) {
-            // 1. Storage Card (proportional height)
+            // 1. Storage Card (proportional height, compact internal layout matching red box 1)
             val storageInteraction = remember { MutableInteractionSource() }
             GlassCard(
                 shape = RoundedCornerShape(22.dp),
@@ -187,7 +168,7 @@ fun HomeTabContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 13.dp)
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
                     Column(
                         verticalArrangement = Arrangement.SpaceBetween,
@@ -265,18 +246,16 @@ fun HomeTabContent(
                 }
             }
 
-            // 2. Quick Categories Header + Compact Rounded Glass Circle Shortcuts (Max 8)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 2. Quick Categories Header + Compact Rounded Glass Circle Shortcuts (matching red box 2)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(shortcutsHeaderH)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Quick Categories",
-                        fontSize = (14.5f * elemScale).sp,
+                        fontSize = (15f * elemScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
                     )
@@ -301,7 +280,7 @@ fun HomeTabContent(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.Tune,
@@ -319,7 +298,7 @@ fun HomeTabContent(
                     }
                 }
 
-                val circleIconSize = (circleSize * 0.48f).coerceAtLeast(20.dp)
+                val circleIconSize = circleSize * 0.50f
                 activeShortcuts.chunked(4).forEach { rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -362,7 +341,7 @@ fun HomeTabContent(
                                         modifier = Modifier.size(circleIconSize)
                                     )
                                 }
-                                Spacer(Modifier.height(shortcutCircleToLabelGap))
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = spec.label,
                                     fontSize = (11.5f * elemScale).sp,
@@ -382,20 +361,19 @@ fun HomeTabContent(
                 }
             }
 
-            // 3. Recent Header + Edge-to-Edge 2-Card Carousel (proportional height)
+            // 3. Recent Header + Edge-to-Edge 2-Card Carousel (matching red box 3)
             if (showRecent) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .height(20.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
-                            .padding(horizontal = 2.dp)
+                            .padding(vertical = 1.dp, horizontal = 2.dp)
                     ) {
                         Text(
                             text = "Recent",
-                            fontSize = (14.5f * elemScale).sp,
+                            fontSize = (15f * elemScale).sp,
                             fontWeight = FontWeight.Bold,
                             color = p.ink
                         )
@@ -418,8 +396,8 @@ fun HomeTabContent(
                             }
                         }
                     } else {
-                        val recentThumbSize = (recentCardH * 0.36f).coerceIn(42.dp, 68.dp)
-                        val recentIconSize = (recentThumbSize * 0.50f).coerceIn(21.dp, 34.dp)
+                        val recentThumbSize = recentCardH * 0.36f
+                        val recentIconSize = recentThumbSize * 0.52f
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             val cardWidth = (maxWidth - 12.dp) / 2f
                             LazyRow(
@@ -445,7 +423,7 @@ fun HomeTabContent(
                                             verticalArrangement = Arrangement.SpaceBetween,
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .padding(12.dp)
+                                                .padding(13.dp)
                                         ) {
                                             FileThumbnailBadge(
                                                 item = item,
@@ -481,7 +459,7 @@ fun HomeTabContent(
                 }
             }
 
-            // 4. Pinned Folders Pill Bar + "+ Pin" button (proportional height)
+            // 4. Pinned Folders Pill Bar + "+ Pin" button (cleanly above floating nav pill)
             if (showPinned) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
