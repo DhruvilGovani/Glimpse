@@ -117,6 +117,7 @@ import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
+import com.glimpse.files.data.formatLargeFileThreshold
 import kotlin.math.roundToInt
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -582,7 +583,7 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
         ) { vm.zipDialogTarget = vm.currentPath to emptyList() },
         ToolTileSpec(
             "Large files",
-            "Over 50 MB",
+            "Over ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}",
             Icons.Rounded.Storage,
             Color(0xFFF0457F)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles)) },
@@ -1273,6 +1274,50 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     checked = s.computeFolderSizes,
                                     onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
                                 )
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SliderOptionColumn(
+                                        title = "Large files threshold",
+                                        valueLabel = formatLargeFileThreshold(s.largeFileMinMb),
+                                        value = s.largeFileMinMb.toFloat().coerceIn(25f, 1024f),
+                                        range = 25f..1024f,
+                                        onValueChange = { raw ->
+                                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(25, 1024)
+                                            vm.updateSettings(s.copy(largeFileMinMb = snapped))
+                                        }
+                                    )
+                                    val presets = listOf(25, 50, 100, 250, 500, 1024)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        presets.forEach { mb ->
+                                            val active = s.largeFileMinMb == mb
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (active) p.accentSoft else Color(0x22808080))
+                                                    .border(
+                                                        width = if (active) 1.2.dp else 1.dp,
+                                                        color = if (active) p.accent else Color.Transparent,
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable { vm.updateSettings(s.copy(largeFileMinMb = mb)) }
+                                                    .padding(vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (mb == 1024) "1 GB" else "${mb}M",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (active) p.accent else p.ink,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
 
                                 SwitchOptionRow(
                                     title = "Confirm before delete",

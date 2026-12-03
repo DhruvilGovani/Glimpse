@@ -54,12 +54,27 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,13 +89,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
+import com.glimpse.files.data.HomeShortcutKey
+import com.glimpse.files.data.formatLargeFileThreshold
 
 private data class ShortcutTileSpec(
-    val category: FileCategory?,
+    val shortcutKey: HomeShortcutKey,
     val label: String,
     val icon: ImageVector,
     val color: Color
 )
+
+private fun shortcutSpecFor(key: HomeShortcutKey): ShortcutTileSpec = when (key) {
+    HomeShortcutKey.Images -> ShortcutTileSpec(key, "Images", Icons.Rounded.Image, Color(0xFF17B88A))
+    HomeShortcutKey.Videos -> ShortcutTileSpec(key, "Videos", Icons.Rounded.VideoFile, Color(0xFFF0457F))
+    HomeShortcutKey.Apks -> ShortcutTileSpec(key, "APKs", Icons.Rounded.Android, Color(0xFF7B61FF))
+    HomeShortcutKey.Archives -> ShortcutTileSpec(key, "Archives", Icons.Rounded.Archive, Color(0xFFE8960F))
+    HomeShortcutKey.Downloads -> ShortcutTileSpec(key, "Downloads", Icons.Rounded.Download, Color(0xFF2A8CF0))
+    HomeShortcutKey.Documents -> ShortcutTileSpec(key, "Documents", Icons.Rounded.Description, Color(0xFF9B5DE5))
+    HomeShortcutKey.Audio -> ShortcutTileSpec(key, "Audio", Icons.Rounded.AudioFile, Color(0xFF12A8C4))
+    HomeShortcutKey.More -> ShortcutTileSpec(key, "More", Icons.Rounded.MoreHoriz, Color(0xFF6B7A90))
+    HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, "Recycle Bin", Icons.Rounded.Delete, Color(0xFFE8590C))
+    HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, "FTP server", Icons.Rounded.Wifi, Color(0xFF17B88A))
+    HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, "Large files", Icons.Rounded.Storage, Color(0xFFF0457F))
+    HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, "This week", Icons.Rounded.Schedule, Color(0xFF2A8CF0))
+    HomeShortcutKey.Compress -> ShortcutTileSpec(key, "Compress", Icons.Rounded.Folder, Color(0xFF7B61FF))
+    HomeShortcutKey.Recent -> ShortcutTileSpec(key, "Recent", Icons.Rounded.History, Color(0xFF38BDF8))
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -103,17 +137,15 @@ fun HomeTabContent(
         label = "storageBar"
     )
 
-    val shortcuts = remember {
-        listOf(
-            ShortcutTileSpec(FileCategory.Images, "Images", Icons.Rounded.Image, Color(0xFF17B88A)),
-            ShortcutTileSpec(FileCategory.Videos, "Videos", Icons.Rounded.VideoFile, Color(0xFFF0457F)),
-            ShortcutTileSpec(FileCategory.Apks, "APKs", Icons.Rounded.Android, Color(0xFF7B61FF)),
-            ShortcutTileSpec(FileCategory.Archives, "Archives", Icons.Rounded.Archive, Color(0xFFE8960F)),
-            ShortcutTileSpec(FileCategory.Downloads, "Downloads", Icons.Rounded.Download, Color(0xFF2A8CF0)),
-            ShortcutTileSpec(FileCategory.Documents, "Documents", Icons.Rounded.Description, Color(0xFF9B5DE5)),
-            ShortcutTileSpec(FileCategory.Audio, "Audio", Icons.Rounded.AudioFile, Color(0xFF12A8C4)),
-            ShortcutTileSpec(null, "More", Icons.Rounded.MoreHoriz, Color(0xFF6B7A90))
-        )
+    var showCustomizeShortcuts by remember { mutableStateOf(false) }
+    val activeShortcuts = remember(vm.settings.homeShortcuts) {
+        val resolved = vm.settings.homeShortcuts
+            .mapNotNull { HomeShortcutKey.fromKey(it) }
+            .distinct()
+            .take(8)
+        (resolved.ifEmpty {
+            HomeShortcutKey.DEFAULT_KEYS.mapNotNull { HomeShortcutKey.fromKey(it) }
+        }).map { shortcutSpecFor(it) }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -223,53 +255,116 @@ fun HomeTabContent(
                 }
             }
 
-            // 2. 4x2 Category Shortcuts Grid
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shortcuts.chunked(4).forEach { rowItems ->
+            // 2. Quick Categories Header + Rounded Glass Circle Shortcuts Grid (Max 8)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Quick Categories",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+
+                    val customInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .springPress(customInteraction, 0.94f)
+                            .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                            .clip(CircleShape)
+                            .border(1.dp, p.pillBorder, CircleShape)
+                            .clickable(interactionSource = customInteraction, indication = null) {
+                                vm.loadTrash()
+                                showCustomizeShortcuts = true
+                            }
+                    ) {
+                        FrostedGlassBackdrop(
+                            tintTop = p.pillFillTop,
+                            tintBottom = p.pillFillBottom,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Customize shortcuts",
+                                tint = p.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Customize",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.ink
+                            )
+                        }
+                    }
+                }
+
+                val circleSize = (shortcutTileH * 0.76f).coerceIn(54.dp, 64.dp)
+                activeShortcuts.chunked(4).forEach { rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         rowItems.forEach { spec ->
                             val tileInteraction = remember { MutableInteractionSource() }
-                            GlassCard(
-                                shape = RoundedCornerShape(20.dp),
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(shortcutTileH)
-                                    .springPress(tileInteraction, 0.93f)
+                                    .springPress(tileInteraction, 0.92f)
                                     .clickable(interactionSource = tileInteraction, indication = null) {
-                                        if (spec.category != null) {
-                                            vm.openOverlay(OverlayScreen.CategoryList(spec.category))
-                                        } else {
-                                            vm.openOverlay(OverlayScreen.MoreTools)
-                                        }
+                                        vm.openHomeShortcut(spec.shortcutKey)
                                     }
+                                    .padding(vertical = 2.dp)
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(4.dp)
+                                        .size(circleSize)
+                                        .shadow(8.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                                        .clip(CircleShape)
+                                        .border(1.dp, p.pillBorder, CircleShape)
                                 ) {
+                                    FrostedGlassBackdrop(
+                                        tintTop = p.pillFillTop,
+                                        tintBottom = p.pillFillBottom,
+                                        modifier = Modifier.matchParentSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(spec.color.copy(alpha = if (p.isDark) 0.18f else 0.14f))
+                                    )
                                     Icon(
                                         imageVector = spec.icon,
                                         contentDescription = spec.label,
                                         tint = spec.color,
-                                        modifier = Modifier.size(31.dp)
-                                    )
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(
-                                        text = spec.label,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = p.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.size(26.dp)
                                     )
                                 }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = spec.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
                             }
+                        }
+                        repeat(4 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -448,6 +543,199 @@ fun HomeTabContent(
                     }
                 }
             }
+            }
+        }
+
+        if (showCustomizeShortcuts) {
+            CustomizeShortcutsSheet(
+                vm = vm,
+                onDismiss = { showCustomizeShortcuts = false }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomizeShortcutsSheet(
+    vm: GlimpseViewModel,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selectedKeys = vm.settings.homeShortcuts
+
+    val orderedOptions = remember(selectedKeys) {
+        val active = selectedKeys.mapNotNull { HomeShortcutKey.fromKey(it) }
+        val inactive = HomeShortcutKey.entries.filterNot { it.key in selectedKeys }
+        active + inactive
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = p.overlayBg,
+        contentColor = p.ink
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Customize Shortcuts",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(p.accentSoft)
+                            .border(1.dp, p.accent, CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "${selectedKeys.size} / 8",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accent
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { vm.resetHomeShortcuts() }) {
+                        Text("Reset", fontSize = 13.sp, color = p.muted)
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Done", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                    }
+                }
+            }
+
+            Text(
+                text = "Select up to 8 shortcuts to display on Home. Use arrows to reorder.",
+                fontSize = 12.sp,
+                color = p.muted
+            )
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(430.dp)
+            ) {
+                items(orderedOptions, key = { it.key }) { itemKey ->
+                    val spec = shortcutSpecFor(itemKey)
+                    val activeIndex = selectedKeys.indexOf(itemKey.key)
+                    val isSelected = activeIndex >= 0
+
+                    val subtitle = when (itemKey) {
+                        HomeShortcutKey.LargeFiles -> "Files over ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}"
+                        HomeShortcutKey.RecycleBin -> "${vm.trashItems.size} item${if (vm.trashItems.size == 1) "" else "s"} in bin"
+                        HomeShortcutKey.FtpServer -> if (vm.ftpRunning) "Server running" else "Wireless Wi-Fi transfer"
+                        HomeShortcutKey.ThisWeek -> "Modified in the last 7 days"
+                        HomeShortcutKey.Compress -> "Create a .zip archive"
+                        HomeShortcutKey.More -> "All extra tools & utilities"
+                        else -> "Quick category shortcut"
+                    }
+
+                    GlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        selected = isSelected,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.toggleHomeShortcut(itemKey.key) }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(spec.color.copy(alpha = if (p.isDark) 0.22f else 0.16f))
+                                    .border(1.dp, spec.color.copy(alpha = 0.45f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = spec.icon,
+                                    contentDescription = spec.label,
+                                    tint = spec.color,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = spec.label,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 11.sp,
+                                    color = p.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (isSelected) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { vm.moveHomeShortcut(itemKey.key, -1) },
+                                        enabled = activeIndex > 0,
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                                            contentDescription = "Move up",
+                                            tint = if (activeIndex > 0) p.ink else p.muted.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { vm.moveHomeShortcut(itemKey.key, 1) },
+                                        enabled = activeIndex < selectedKeys.lastIndex,
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Move down",
+                                            tint = if (activeIndex < selectedKeys.lastIndex) p.ink else p.muted.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Switch(
+                                checked = isSelected,
+                                onCheckedChange = { vm.toggleHomeShortcut(itemKey.key) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -89,6 +89,21 @@ class FileRepository(private val ctx: Context) {
         } else {
             defaultPins
         }
+        val shortcutsJson = prefs.getString("home_shortcuts", null)
+        val shortcuts = if (shortcutsJson != null) {
+            try {
+                val arr = JSONArray(shortcutsJson)
+                val parsed = (0 until arr.length()).mapNotNull { i ->
+                    val k = arr.getString(i)
+                    if (HomeShortcutKey.fromKey(k) != null) k else null
+                }.distinct().take(8)
+                parsed.ifEmpty { HomeShortcutKey.DEFAULT_KEYS }
+            } catch (_: Exception) {
+                HomeShortcutKey.DEFAULT_KEYS
+            }
+        } else {
+            HomeShortcutKey.DEFAULT_KEYS
+        }
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
@@ -111,6 +126,8 @@ class FileRepository(private val ctx: Context) {
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
             lyricsFontScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.75f, 1.50f),
+            largeFileMinMb = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096),
+            homeShortcuts = shortcuts,
             binRetentionDays = prefs.getInt("bin", 14),
             ftpPort = prefs.getInt("port", 2121),
             ftpUser = prefs.getString("user", "admin") ?: "admin",
@@ -127,6 +144,8 @@ class FileRepository(private val ctx: Context) {
             segs.forEach { inner.put(it) }
             arr.put(inner)
         }
+        val shortcutsArr = JSONArray()
+        s.homeShortcuts.distinct().take(8).forEach { shortcutsArr.put(it) }
         prefs.edit()
             .putString("theme", s.theme.key)
             .putFloat("hue", s.accentHue)
@@ -149,6 +168,8 @@ class FileRepository(private val ctx: Context) {
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)
             .putFloat("lyrics_font_scale", s.lyricsFontScale)
+            .putInt("large_file_min_mb", s.largeFileMinMb.coerceIn(10, 4096))
+            .putString("home_shortcuts", shortcutsArr.toString())
             .putInt("bin", s.binRetentionDays)
             .putInt("port", s.ftpPort)
             .putString("user", s.ftpUser)
@@ -462,7 +483,10 @@ class FileRepository(private val ctx: Context) {
                     whereBuilder.append(" AND ${FileColumns.DATA} LIKE ?")
                     argsList.add("${rootPath}Download/%")
                 }
-                FileCategory.LargeFiles -> whereBuilder.append(" AND ${FileColumns.SIZE} > 52428800")
+                FileCategory.LargeFiles -> {
+                    val minLargeBytes = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096).toLong() * 1_048_576L
+                    whereBuilder.append(" AND ${FileColumns.SIZE} > $minLargeBytes")
+                }
                 FileCategory.ThisWeek -> whereBuilder.append(" AND ${FileColumns.DATE_MODIFIED} >= $weekSec")
                 FileCategory.Apks -> whereBuilder.append(" AND (LOWER(${FileColumns.DATA}) LIKE '%.apk' OR LOWER(${FileColumns.DATA}) LIKE '%.apks' OR LOWER(${FileColumns.DATA}) LIKE '%.xapk')")
                 FileCategory.Archives -> whereBuilder.append(" AND (LOWER(${FileColumns.DATA}) LIKE '%.zip' OR LOWER(${FileColumns.DATA}) LIKE '%.rar' OR LOWER(${FileColumns.DATA}) LIKE '%.7z' OR LOWER(${FileColumns.DATA}) LIKE '%.tar' OR LOWER(${FileColumns.DATA}) LIKE '%.gz')")

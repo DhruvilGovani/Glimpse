@@ -93,6 +93,39 @@ data class ClipboardState(
     val isMove: Boolean
 )
 
+
+enum class HomeShortcutKey(val key: String, val defaultLabel: String) {
+    Images("images", "Images"),
+    Videos("videos", "Videos"),
+    Apks("apks", "APKs"),
+    Archives("archives", "Archives"),
+    Downloads("downloads", "Downloads"),
+    Documents("documents", "Documents"),
+    Audio("audio", "Audio"),
+    More("more", "More"),
+    RecycleBin("bin", "Recycle Bin"),
+    FtpServer("ftp", "FTP server"),
+    LargeFiles("large", "Large files"),
+    ThisWeek("week", "This week"),
+    Compress("compress", "Compress"),
+    Recent("recent", "Recent");
+
+    companion object {
+        val DEFAULT_KEYS: List<String> = listOf(
+            Images.key, Videos.key, Apks.key, Archives.key,
+            Downloads.key, Documents.key, Audio.key, More.key
+        )
+
+        fun fromKey(k: String): HomeShortcutKey? = entries.firstOrNull { it.key == k }
+    }
+}
+
+fun formatLargeFileThreshold(mb: Int): String = when {
+    mb >= 1024 && mb % 1024 == 0 -> "${mb / 1024} GB"
+    mb >= 1024 -> String.format("%.1f GB", mb / 1024.0)
+    else -> "$mb MB"
+}
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.Auto,
     val accentHue: Float = 200f,
@@ -115,6 +148,8 @@ data class AppSettings(
     val sortMode: SortMode = SortMode.Newest,
     val isGridView: Boolean = false,
     val lyricsFontScale: Float = 1.0f,
+    val largeFileMinMb: Int = 50,
+    val homeShortcuts: List<String> = HomeShortcutKey.DEFAULT_KEYS,
     val binRetentionDays: Int = 14,
     val ftpPort: Int = 2121,
     val ftpUser: String = "admin",

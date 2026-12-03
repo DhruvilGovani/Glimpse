@@ -21,6 +21,7 @@ import com.glimpse.files.data.ClipboardState
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.FileRepository
+import com.glimpse.files.data.HomeShortcutKey
 import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.StorageInfo
@@ -357,6 +358,61 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val all = repo.listDirectory(path, settings.showHidden)
             pinPickerFolders = all.filter { it.isDir }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        }
+    }
+
+    // Home Quick Shortcuts customization (max 8)
+    fun toggleHomeShortcut(key: String) {
+        if (HomeShortcutKey.fromKey(key) == null) return
+        val current = settings.homeShortcuts.toMutableList()
+        if (key in current) {
+            if (current.size <= 1) {
+                showToast("Keep at least 1 shortcut on Home")
+                return
+            }
+            current.remove(key)
+        } else {
+            if (current.size >= 8) {
+                showToast("Maximum 8 shortcuts allowed on Home")
+                return
+            }
+            current.add(key)
+        }
+        updateSettings(settings.copy(homeShortcuts = current))
+    }
+
+    fun moveHomeShortcut(key: String, delta: Int) {
+        val current = settings.homeShortcuts.toMutableList()
+        val idx = current.indexOf(key)
+        val target = idx + delta
+        if (idx in current.indices && target in current.indices) {
+            val item = current.removeAt(idx)
+            current.add(target, item)
+            updateSettings(settings.copy(homeShortcuts = current))
+        }
+    }
+
+    fun resetHomeShortcuts() {
+        updateSettings(settings.copy(homeShortcuts = HomeShortcutKey.DEFAULT_KEYS))
+        showToast("Shortcuts reset to defaults")
+    }
+
+    fun openHomeShortcut(shortcut: HomeShortcutKey) {
+        when (shortcut) {
+            HomeShortcutKey.Images -> openOverlay(OverlayScreen.CategoryList(FileCategory.Images))
+            HomeShortcutKey.Videos -> openOverlay(OverlayScreen.CategoryList(FileCategory.Videos))
+            HomeShortcutKey.Apks -> openOverlay(OverlayScreen.CategoryList(FileCategory.Apks))
+            HomeShortcutKey.Archives -> openOverlay(OverlayScreen.CategoryList(FileCategory.Archives))
+            HomeShortcutKey.Downloads -> openOverlay(OverlayScreen.CategoryList(FileCategory.Downloads))
+            HomeShortcutKey.Documents -> openOverlay(OverlayScreen.CategoryList(FileCategory.Documents))
+            HomeShortcutKey.Audio -> openOverlay(OverlayScreen.CategoryList(FileCategory.Audio))
+            HomeShortcutKey.More -> openOverlay(OverlayScreen.MoreTools)
+            HomeShortcutKey.RecycleBin -> openOverlay(OverlayScreen.RecycleBin)
+            HomeShortcutKey.FtpServer -> openOverlay(OverlayScreen.FtpServer)
+            HomeShortcutKey.LargeFiles -> openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles))
+            HomeShortcutKey.ThisWeek -> openOverlay(OverlayScreen.CategoryList(FileCategory.ThisWeek))
+            HomeShortcutKey.Compress -> zipDialogTarget = currentPath to emptyList()
+            HomeShortcutKey.Recent -> openOverlay(OverlayScreen.CategoryList(FileCategory.Recent))
         }
     }
 
