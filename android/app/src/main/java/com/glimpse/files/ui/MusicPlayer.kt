@@ -43,29 +43,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlayCircleOutline
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -383,7 +360,7 @@ fun MusicPlayerOverlayScreen(
                                 }
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ArrowBack,
+                                imageVector = BrokenIcons.ArrowBack,
                                 contentDescription = if (playerPage != 0) "Back to player" else "Back",
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
@@ -559,7 +536,7 @@ private fun NowPlayingCoverSection(
                         )
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MusicNote,
+                        imageVector = BrokenIcons.MusicNote,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.34f),
                         modifier = Modifier.size(120.dp)
@@ -610,7 +587,7 @@ private fun NowPlayingCoverSection(
                         .clickable(onClick = onOpenMore)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreHoriz,
+                        imageVector = BrokenIcons.MoreHoriz,
                         contentDescription = "More options",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -654,7 +631,7 @@ private fun NowPlayingCoverSection(
                     )
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
+                        imageVector = BrokenIcons.ChevronRight,
                         contentDescription = "Open full lyrics",
                         tint = Color(0x99FFFFFF),
                         modifier = Modifier.size(18.dp)
@@ -667,7 +644,7 @@ private fun NowPlayingCoverSection(
                     )
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
+                        imageVector = BrokenIcons.ChevronRight,
                         contentDescription = "Add lyrics",
                         tint = Color(0x78FFFFFF),
                         modifier = Modifier.size(17.dp)
@@ -734,7 +711,7 @@ private fun FullLyricsSection(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
 
@@ -765,7 +742,7 @@ private fun FullLyricsSection(
                     .border(1.dp, Color(0x36FFFFFF), CircleShape)
                     .clickable(onClick = onOpenMore)
             ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(BrokenIcons.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
             }
         }
 
@@ -899,7 +876,7 @@ private fun FullLyricsSection(
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ChatBubbleOutline,
+                    imageVector = BrokenIcons.ChatBubbleOutline,
                     contentDescription = null,
                     tint = Color(0xCCFFFFFF),
                     modifier = Modifier.size(15.dp)
@@ -972,7 +949,7 @@ private fun QueueSection(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
 
@@ -1001,7 +978,7 @@ private fun QueueSection(
                     .border(1.dp, Color(0x36FFFFFF), CircleShape)
                     .clickable(onClick = onOpenMore)
             ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(BrokenIcons.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
             }
         }
 
@@ -1022,7 +999,7 @@ private fun QueueSection(
                     .clickable { vm.shuffleEnabled = !vm.shuffleEnabled }
                     .padding(horizontal = 13.dp, vertical = 7.dp)
             ) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(BrokenIcons.Shuffle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Text(
                     text = if (vm.shuffleEnabled) "Shuffle On" else "Shuffle Off",
                     fontSize = 12.sp,
@@ -1042,7 +1019,7 @@ private fun QueueSection(
                     .padding(horizontal = 13.dp, vertical = 7.dp)
             ) {
                 Icon(
-                    imageVector = if (vm.repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    imageVector = if (vm.repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
@@ -1105,7 +1082,7 @@ private fun QueueSection(
                     }
                     if (isCurrent) {
                         Icon(
-                            imageVector = Icons.Rounded.Equalizer,
+                            imageVector = BrokenIcons.Equalizer,
                             contentDescription = "Now playing",
                             tint = accentColor,
                             modifier = Modifier.size(20.dp)
@@ -1119,7 +1096,7 @@ private fun QueueSection(
                                 .clickable { vm.removeFromQueue(idx) }
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = BrokenIcons.Close,
                                 contentDescription = "Remove from queue",
                                 tint = Color(0x88FFFFFF),
                                 modifier = Modifier.size(16.dp)
@@ -1153,6 +1130,7 @@ private fun BottomTransportDeck(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
+    val m = LocalGlimpseMetrics.current
     val safeDuration = durationMs.coerceAtLeast(1L)
     val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val displayFraction = if (isScrubbing) scrubFraction else liveFraction
@@ -1263,7 +1241,7 @@ private fun BottomTransportDeck(
                     .clickable(interactionSource = prevInteraction, indication = null, onClick = onPrevious)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
+                    imageVector = BrokenIcons.SkipPrevious,
                     contentDescription = "Previous track",
                     tint = skipButtonTint,
                     modifier = Modifier.size(34.dp)
@@ -1281,8 +1259,8 @@ private fun BottomTransportDeck(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .width(74.dp)
-                    .height(68.dp)
+                    .width(74.dp * m.scale)
+                    .height(68.dp * m.scale)
                     .springPress(playInteraction, 0.90f)
                     .rotate(-16f)
                     .shadow(12.dp, pebbleShape, ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
@@ -1291,7 +1269,7 @@ private fun BottomTransportDeck(
                     .clickable(interactionSource = playInteraction, indication = null, onClick = onPlayPause)
             ) {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (isPlaying) BrokenIcons.Pause else BrokenIcons.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     tint = playButtonIcon,
                     modifier = Modifier
@@ -1310,7 +1288,7 @@ private fun BottomTransportDeck(
                     .clickable(interactionSource = nextInteraction, indication = null, onClick = onNext)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    imageVector = BrokenIcons.SkipNext,
                     contentDescription = "Next track",
                     tint = skipButtonTint,
                     modifier = Modifier.size(34.dp)
@@ -1325,21 +1303,21 @@ private fun BottomTransportDeck(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
-                .height(46.dp)
+                .height(46.dp * m.scale)
                 .clip(CircleShape)
                 .background(Color(0x20FFFFFF))
                 .border(1.dp, Color(0x36FFFFFF), CircleShape)
                 .padding(4.dp)
         ) {
             ModePillTab(
-                icon = Icons.Rounded.ChatBubbleOutline,
+                icon = BrokenIcons.ChatBubbleOutline,
                 contentDescription = "Lyrics",
                 active = playerPage == 1,
                 accentDot = accentDot,
                 onClick = onToggleLyricsPage
             )
             ModePillTab(
-                icon = Icons.Rounded.FormatListBulleted,
+                icon = BrokenIcons.FormatListBulleted,
                 contentDescription = "Queue",
                 active = playerPage == 2,
                 accentDot = accentDot,
@@ -1494,7 +1472,7 @@ private fun MusicPlayerMoreSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Icon(Icons.Rounded.PlayCircleOutline, contentDescription = null, tint = p.accent, modifier = Modifier.size(22.dp))
+                    Icon(BrokenIcons.PlayCircleOutline, contentDescription = null, tint = p.accent, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Background play", fontWeight = FontWeight.SemiBold, color = p.ink, fontSize = 14.sp)
@@ -1514,14 +1492,14 @@ private fun MusicPlayerMoreSheet(
             // 2. Sleep Timer & Speed/Pitch
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MoreMenuTile(
-                    icon = Icons.Rounded.Timer,
+                    icon = BrokenIcons.Timer,
                     title = "Sleep timer",
                     subtitle = sleepSubtitle,
                     onClick = onOpenSleepTimer,
                     modifier = Modifier.weight(1f)
                 )
                 MoreMenuTile(
-                    icon = Icons.Rounded.Speed,
+                    icon = BrokenIcons.Speed,
                     title = "Speed & pitch",
                     subtitle = String.format("%.2fx · %.2fx", vm.audioSpeed, vm.audioPitch),
                     onClick = onOpenSpeedPitch,
@@ -1533,7 +1511,7 @@ private fun MusicPlayerMoreSheet(
             val hasLyrics = details?.lyrics != null && details.lyrics.lines.isNotEmpty()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MoreMenuTile(
-                    icon = Icons.Rounded.Info,
+                    icon = BrokenIcons.Info,
                     title = "Metadata",
                     subtitle = details?.codecName ?: "Track info",
                     onClick = onOpenMetadata,
@@ -1541,7 +1519,7 @@ private fun MusicPlayerMoreSheet(
                 )
                 if (!hasLyrics) {
                     MoreMenuTile(
-                        icon = Icons.Rounded.ChatBubbleOutline,
+                        icon = BrokenIcons.ChatBubbleOutline,
                         title = "Load .lrc",
                         subtitle = "Pick file",
                         onClick = onPickLrc,
@@ -1566,13 +1544,13 @@ private fun MusicPlayerMoreSheet(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassCircleButton(
-                            icon = Icons.Rounded.Remove,
+                            icon = BrokenIcons.Remove,
                             contentDescription = "Delay lyrics 0.1s",
                             size = 36.dp,
                             onClick = { vm.adjustLyricsOffset(-100L) }
                         )
                         GlassCircleButton(
-                            icon = Icons.Rounded.Add,
+                            icon = BrokenIcons.Add,
                             contentDescription = "Advance lyrics 0.1s",
                             size = 36.dp,
                             onClick = { vm.adjustLyricsOffset(100L) }
@@ -1584,14 +1562,14 @@ private fun MusicPlayerMoreSheet(
             // 5. Repeat Mode & Share Audio
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MoreMenuTile(
-                    icon = if (vm.repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    icon = if (vm.repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
                     title = "Loop mode",
                     subtitle = vm.repeatMode.label,
                     onClick = { vm.cycleRepeatMode() },
                     modifier = Modifier.weight(1f)
                 )
                 MoreMenuTile(
-                    icon = Icons.Rounded.Share,
+                    icon = BrokenIcons.Share,
                     title = "Share audio",
                     subtitle = track?.let { formatBytes(it.size) }.orEmpty(),
                     onClick = {
@@ -1853,7 +1831,7 @@ fun MiniMusicPlayerBar(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
+                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -1876,19 +1854,19 @@ fun MiniMusicPlayerBar(
             }
 
             GlassCircleButton(
-                icon = if (vm.isAudioPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                icon = if (vm.isAudioPlaying) BrokenIcons.Pause else BrokenIcons.PlayArrow,
                 contentDescription = if (vm.isAudioPlaying) "Pause" else "Play",
                 size = 36.dp,
                 onClick = { vm.toggleAudioPlayPause() }
             )
             GlassCircleButton(
-                icon = Icons.Rounded.SkipNext,
+                icon = BrokenIcons.SkipNext,
                 contentDescription = "Next",
                 size = 36.dp,
                 onClick = { vm.skipToNextTrack() }
             )
             GlassCircleButton(
-                icon = Icons.Rounded.Close,
+                icon = BrokenIcons.Close,
                 contentDescription = "Stop playback",
                 size = 34.dp,
                 onClick = { vm.stopAndReleaseAudio() }

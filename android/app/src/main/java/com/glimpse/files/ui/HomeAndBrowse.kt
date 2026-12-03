@@ -36,32 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VideoFile
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,20 +74,20 @@ private data class ShortcutTileSpec(
 )
 
 private fun shortcutSpecFor(key: HomeShortcutKey): ShortcutTileSpec = when (key) {
-    HomeShortcutKey.Images -> ShortcutTileSpec(key, "Images", Icons.Rounded.Image, Color(0xFF17B88A))
-    HomeShortcutKey.Videos -> ShortcutTileSpec(key, "Videos", Icons.Rounded.VideoFile, Color(0xFFF0457F))
-    HomeShortcutKey.Apks -> ShortcutTileSpec(key, "APKs", Icons.Rounded.Android, Color(0xFF7B61FF))
-    HomeShortcutKey.Archives -> ShortcutTileSpec(key, "Archives", Icons.Rounded.Archive, Color(0xFFE8960F))
-    HomeShortcutKey.Downloads -> ShortcutTileSpec(key, "Downloads", Icons.Rounded.Download, Color(0xFF2A8CF0))
-    HomeShortcutKey.Documents -> ShortcutTileSpec(key, "Documents", Icons.Rounded.Description, Color(0xFF9B5DE5))
-    HomeShortcutKey.Audio -> ShortcutTileSpec(key, "Audio", Icons.Rounded.AudioFile, Color(0xFF12A8C4))
-    HomeShortcutKey.More -> ShortcutTileSpec(key, "More", Icons.Rounded.MoreHoriz, Color(0xFF6B7A90))
-    HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, "Recycle Bin", Icons.Rounded.Delete, Color(0xFFE8590C))
-    HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, "FTP server", Icons.Rounded.Wifi, Color(0xFF17B88A))
-    HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, "Large files", Icons.Rounded.Storage, Color(0xFFF0457F))
-    HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, "This week", Icons.Rounded.Schedule, Color(0xFF2A8CF0))
-    HomeShortcutKey.Compress -> ShortcutTileSpec(key, "Compress", Icons.Rounded.Folder, Color(0xFF7B61FF))
-    HomeShortcutKey.Recent -> ShortcutTileSpec(key, "Recent", Icons.Rounded.History, Color(0xFF38BDF8))
+    HomeShortcutKey.Images -> ShortcutTileSpec(key, "Images", BrokenIcons.Image, Color(0xFF17B88A))
+    HomeShortcutKey.Videos -> ShortcutTileSpec(key, "Videos", BrokenIcons.VideoFile, Color(0xFFF0457F))
+    HomeShortcutKey.Apks -> ShortcutTileSpec(key, "APKs", BrokenIcons.Android, Color(0xFF7B61FF))
+    HomeShortcutKey.Archives -> ShortcutTileSpec(key, "Archives", BrokenIcons.Archive, Color(0xFFE8960F))
+    HomeShortcutKey.Downloads -> ShortcutTileSpec(key, "Downloads", BrokenIcons.Download, Color(0xFF2A8CF0))
+    HomeShortcutKey.Documents -> ShortcutTileSpec(key, "Documents", BrokenIcons.Description, Color(0xFF9B5DE5))
+    HomeShortcutKey.Audio -> ShortcutTileSpec(key, "Audio", BrokenIcons.AudioFile, Color(0xFF12A8C4))
+    HomeShortcutKey.More -> ShortcutTileSpec(key, "More", BrokenIcons.MoreHoriz, Color(0xFF6B7A90))
+    HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, "Recycle Bin", BrokenIcons.Delete, Color(0xFFE8590C))
+    HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, "FTP server", BrokenIcons.Wifi, Color(0xFF17B88A))
+    HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, "Large files", BrokenIcons.Storage, Color(0xFFF0457F))
+    HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, "This week", BrokenIcons.Schedule, Color(0xFF2A8CF0))
+    HomeShortcutKey.Compress -> ShortcutTileSpec(key, "Compress", BrokenIcons.Folder, Color(0xFF7B61FF))
+    HomeShortcutKey.Recent -> ShortcutTileSpec(key, "Recent", BrokenIcons.History, Color(0xFF38BDF8))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -123,6 +97,7 @@ fun HomeTabContent(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val info = vm.storageInfo
     val usedGb = info?.let { it.usedBytes / 1_000_000_000.0 } ?: 0.0
     val freeGb = info?.let { it.freeBytes / 1_000_000_000.0 } ?: 0.0
@@ -149,21 +124,55 @@ fun HomeTabContent(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Proportional sizing calibrated for compact & tall phones without distorting card aspect ratios
-        val availH = (maxHeight - 86.dp).coerceAtLeast(440.dp)
-        val storageH = (availH * 0.24f).coerceIn(132.dp, 160.dp)
-        val shortcutTileH = (availH * 0.132f).coerceIn(70.dp, 88.dp)
-        val recentCardH = (availH * 0.228f).coerceIn(124.dp, 152.dp)
-        val sectionGap = (availH * 0.022f).coerceIn(10.dp, 16.dp)
+        // Fixed spacings between elements; element heights scale proportionally to exact screen space
+        val showRecent = vm.settings.showRecentCarousel
+        val showPinned = vm.settings.showPinnedBar
+        val rowCount = ((activeShortcuts.size + 3) / 4).coerceIn(1, 2)
+
+        val fixedSectionGap = 10.dp
+        val topPad = 4.dp
+        val bottomNavReserve = (58.dp * m.scale) + 26.dp
+
+        val sectionCount = 2 + (if (showRecent) 1 else 0) + (if (showPinned) 1 else 0)
+        val totalSectionGaps = fixedSectionGap * (sectionCount - 1)
+
+        // Fixed label/header heights inside sections (gaps stay fixed, circles/cards zoom proportionally)
+        val shortcutsHeaderH = 26.dp
+        val shortcutLabelH = 14.dp
+        val shortcutCircleToLabelGap = 4.dp
+        val shortcutRowGap = 6.dp
+        val shortcutsFixedOverhead = shortcutsHeaderH + 6.dp +
+            (shortcutLabelH + shortcutCircleToLabelGap) * rowCount +
+            shortcutRowGap * (rowCount - 1).coerceAtLeast(0)
+
+        val recentFixedOverhead = if (showRecent) (20.dp + 6.dp) else 0.dp
+
+        val usableH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(320.dp)
+        val flexH = (usableH - totalSectionGaps - shortcutsFixedOverhead - recentFixedOverhead).coerceAtLeast(220.dp)
+
+        // Proportional element weights (compact shortcut area, full viewport fit with zero empty space)
+        val wStorage = 0.35f
+        val wShortcuts = 0.095f * rowCount // 0.19f for 2 rows -> compact circles (~46-54dp on 1080x2400)
+        val wRecent = if (showRecent) 0.37f else 0f
+        val wPinned = if (showPinned) 0.09f else 0f
+        val wTotal = (wStorage + wShortcuts + wRecent + wPinned).coerceAtLeast(0.1f)
+
+        val storageH = (flexH * (wStorage / wTotal)).coerceAtLeast(112.dp)
+        val circleSize = (flexH * (0.095f / wTotal)).coerceAtLeast(40.dp)
+        val recentCardH = if (showRecent) (flexH * (wRecent / wTotal)).coerceAtLeast(108.dp) else 0.dp
+        val pinPillH = if (showPinned) (flexH * (wPinned / wTotal)).coerceAtLeast(36.dp) else 0.dp
+
+        val elemScale = (storageH / 160.dp).coerceIn(0.84f, 1.45f)
+        val isSplitScreenCompact = maxHeight < 460.dp
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(sectionGap),
+            verticalArrangement = Arrangement.spacedBy(fixedSectionGap),
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp)
+                .then(if (isSplitScreenCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(start = 16.dp, end = 16.dp, top = topPad, bottom = bottomNavReserve)
         ) {
-            // 1. Storage Card
+            // 1. Storage Card (proportional height)
             val storageInteraction = remember { MutableInteractionSource() }
             GlassCard(
                 shape = RoundedCornerShape(22.dp),
@@ -178,25 +187,25 @@ fun HomeTabContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 15.dp)
+                        .padding(horizontal = 18.dp, vertical = 13.dp)
                 ) {
                     Column(
                         verticalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         Column {
-                            Text("Internal storage", fontSize = 12.sp, color = p.muted)
+                            Text("Internal storage", fontSize = (12f * elemScale).sp, color = p.muted)
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = String.format("%.1f GB used", usedGb),
-                                fontSize = 27.sp,
+                                fontSize = (26f * elemScale).sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp,
                                 color = p.ink
                             )
                             Text(
                                 text = String.format("%.1f GB free of %d GB", freeGb, totalGb),
-                                fontSize = 12.sp,
+                                fontSize = (12f * elemScale).sp,
                                 color = p.muted
                             )
                         }
@@ -204,8 +213,8 @@ fun HomeTabContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(end = 56.dp)
-                                .height(14.dp)
+                                .padding(end = (44.dp * elemScale) + 12.dp)
+                                .height(13.dp * elemScale)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(Color(0x36808080))
                         ) {
@@ -226,12 +235,13 @@ fun HomeTabContent(
                         }
                     }
 
+                    val pieBtnSize = 44.dp * elemScale
                     val pieInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .size(44.dp)
+                            .size(pieBtnSize)
                             .springPress(pieInteraction, 0.90f)
                             .shadow(8.dp, RoundedCornerShape(15.dp), ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(RoundedCornerShape(15.dp))
@@ -246,25 +256,27 @@ fun HomeTabContent(
                             modifier = Modifier.matchParentSize()
                         )
                         Icon(
-                            imageVector = Icons.Rounded.PieChart,
+                            imageVector = BrokenIcons.PieChart,
                             contentDescription = "Storage analytics",
                             tint = p.accent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(22.dp * elemScale)
                         )
                     }
                 }
             }
 
-            // 2. Quick Categories Header + Rounded Glass Circle Shortcuts Grid (Max 8)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 2. Quick Categories Header + Compact Rounded Glass Circle Shortcuts (Max 8)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(shortcutsHeaderH)
                 ) {
                     Text(
                         text = "Quick Categories",
-                        fontSize = 15.sp,
+                        fontSize = (14.5f * elemScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
                     )
@@ -289,17 +301,17 @@ fun HomeTabContent(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
+                                imageVector = BrokenIcons.Tune,
                                 contentDescription = "Customize shortcuts",
                                 tint = p.accent,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp * elemScale)
                             )
                             Text(
                                 text = "Customize",
-                                fontSize = 12.sp,
+                                fontSize = (11.5f * elemScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = p.ink
                             )
@@ -307,7 +319,7 @@ fun HomeTabContent(
                     }
                 }
 
-                val circleSize = (shortcutTileH * 0.76f).coerceIn(54.dp, 64.dp)
+                val circleIconSize = (circleSize * 0.48f).coerceAtLeast(20.dp)
                 activeShortcuts.chunked(4).forEach { rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -324,13 +336,12 @@ fun HomeTabContent(
                                     .clickable(interactionSource = tileInteraction, indication = null) {
                                         vm.openHomeShortcut(spec.shortcutKey)
                                     }
-                                    .padding(vertical = 2.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(circleSize)
-                                        .shadow(8.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                                        .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                                         .clip(CircleShape)
                                         .border(1.dp, p.pillBorder, CircleShape)
                                 ) {
@@ -342,19 +353,20 @@ fun HomeTabContent(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(spec.color.copy(alpha = if (p.isDark) 0.18f else 0.14f))
+                                            .background(spec.color.copy(alpha = if (p.isDark) 0.16f else 0.12f))
                                     )
                                     Icon(
                                         imageVector = spec.icon,
                                         contentDescription = spec.label,
                                         tint = spec.color,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(circleIconSize)
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(shortcutCircleToLabelGap))
                                 Text(
                                     text = spec.label,
-                                    fontSize = 12.sp,
+                                    fontSize = (11.5f * elemScale).sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = p.ink,
                                     maxLines = 1,
@@ -370,92 +382,96 @@ fun HomeTabContent(
                 }
             }
 
-            // 3. Recent Header + Edge-to-Edge 2-Card Carousel
-            if (vm.settings.showRecentCarousel) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
-                        .padding(vertical = 2.dp, horizontal = 2.dp)
-                ) {
-                    Text(
-                        text = "Recent",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = p.ink
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "View all recent",
-                        tint = p.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                if (vm.recentFiles.isEmpty()) {
-                    GlassCard(
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.fillMaxWidth().height(recentCardH)
+            // 3. Recent Header + Edge-to-Edge 2-Card Carousel (proportional height)
+            if (showRecent) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
+                            .padding(horizontal = 2.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Text("No recent files found.", color = p.muted, fontSize = 13.sp)
-                        }
+                        Text(
+                            text = "Recent",
+                            fontSize = (14.5f * elemScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = BrokenIcons.ChevronRight,
+                            contentDescription = "View all recent",
+                            tint = p.muted,
+                            modifier = Modifier.size(17.dp * elemScale)
+                        )
                     }
-                } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val cardWidth = (maxWidth - 12.dp) / 2f
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+
+                    if (vm.recentFiles.isEmpty()) {
+                        GlassCard(
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier.fillMaxWidth().height(recentCardH)
                         ) {
-                            items(vm.recentFiles, key = { it.fullRelativePath }) { item ->
-                                val cardInteraction = remember { MutableInteractionSource() }
-                                GlassCard(
-                                    shape = RoundedCornerShape(22.dp),
-                                    modifier = Modifier
-                                        .width(cardWidth)
-                                        .height(recentCardH)
-                                        .springPress(cardInteraction, 0.96f)
-                                        .combinedClickable(
-                                            interactionSource = cardInteraction,
-                                            indication = null,
-                                            onClick = { vm.openOrToggle(item, vm.recentFiles) },
-                                            onLongClick = { vm.actionTarget = item }
-                                        )
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.SpaceBetween,
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text("No recent files found.", color = p.muted, fontSize = 13.sp)
+                            }
+                        }
+                    } else {
+                        val recentThumbSize = (recentCardH * 0.36f).coerceIn(42.dp, 68.dp)
+                        val recentIconSize = (recentThumbSize * 0.50f).coerceIn(21.dp, 34.dp)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val cardWidth = (maxWidth - 12.dp) / 2f
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(vm.recentFiles, key = { it.fullRelativePath }) { item ->
+                                    val cardInteraction = remember { MutableInteractionSource() }
+                                    GlassCard(
+                                        shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(13.dp)
+                                            .width(cardWidth)
+                                            .height(recentCardH)
+                                            .springPress(cardInteraction, 0.96f)
+                                            .combinedClickable(
+                                                interactionSource = cardInteraction,
+                                                indication = null,
+                                                onClick = { vm.openOrToggle(item, vm.recentFiles) },
+                                                onLongClick = { vm.actionTarget = item }
+                                            )
                                     ) {
-                                        FileThumbnailBadge(
-                                            item = item,
-                                            vm = vm,
-                                            modifier = Modifier.size(50.dp),
-                                            cornerRadius = 15.dp,
-                                            iconSize = 25.dp
-                                        )
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Text(
-                                                text = item.displayName(p.showFileExtensions),
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = p.ink,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                        Column(
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(12.dp)
+                                        ) {
+                                            FileThumbnailBadge(
+                                                item = item,
+                                                vm = vm,
+                                                modifier = Modifier.size(recentThumbSize),
+                                                cornerRadius = 15.dp,
+                                                iconSize = recentIconSize
                                             )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = "${formatRelativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
-                                                fontSize = 12.sp,
-                                                color = p.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Text(
+                                                    text = item.displayName(p.showFileExtensions),
+                                                    fontSize = (13.5f * elemScale).sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = p.ink,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${formatRelativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
+                                                    fontSize = (11.5f * elemScale).sp,
+                                                    color = p.muted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -465,84 +481,88 @@ fun HomeTabContent(
                 }
             }
 
-            }
-
-            // 4. Pinned Folders Pill Bar + "+ Pin" button
-            if (vm.settings.showPinnedBar) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(vm.settings.pinnedFolders, key = { it.joinToString("/") }) { segs ->
-                    val label = segs.lastOrNull() ?: "Internal"
-                    val pinInteraction = remember { MutableInteractionSource() }
-                    GlassCard(
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .springPress(pinInteraction, 0.94f)
-                            .combinedClickable(
-                                interactionSource = pinInteraction,
-                                indication = null,
-                                onClick = { vm.openPinnedFolder(segs) },
-                                onLongClick = { vm.togglePinFolder(segs) }
-                            )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
+            // 4. Pinned Folders Pill Bar + "+ Pin" button (proportional height)
+            if (showPinned) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(vm.settings.pinnedFolders, key = { it.joinToString("/") }) { segs ->
+                        val label = segs.lastOrNull() ?: "Internal"
+                        val pinInteraction = remember { MutableInteractionSource() }
+                        GlassCard(
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .height(pinPillH)
+                                .springPress(pinInteraction, 0.94f)
+                                .combinedClickable(
+                                    interactionSource = pinInteraction,
+                                    indication = null,
+                                    onClick = { vm.openPinnedFolder(segs) },
+                                    onLongClick = { vm.togglePinFolder(segs) }
+                                )
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Folder,
-                                contentDescription = label,
-                                tint = p.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = label,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = p.ink,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 13.dp)
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Folder,
+                                    contentDescription = label,
+                                    tint = p.accent,
+                                    modifier = Modifier.size(17.dp * elemScale)
+                                )
+                                Text(
+                                    text = label,
+                                    fontSize = (12.5f * elemScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "__add_pin__") {
+                        val addPinInteraction = remember { MutableInteractionSource() }
+                        GlassCard(
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .height(pinPillH)
+                                .springPress(addPinInteraction, 0.94f)
+                                .clickable(
+                                    interactionSource = addPinInteraction,
+                                    indication = null,
+                                    onClick = { vm.openPinPicker() }
+                                )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 13.dp)
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Add,
+                                    contentDescription = "Pin folder",
+                                    tint = p.accent,
+                                    modifier = Modifier.size(17.dp * elemScale)
+                                )
+                                Text(
+                                    text = "Pin",
+                                    fontSize = (12.5f * elemScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.accent,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
-
-                item(key = "__add_pin__") {
-                    val addPinInteraction = remember { MutableInteractionSource() }
-                    GlassCard(
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .springPress(addPinInteraction, 0.94f)
-                            .clickable(
-                                interactionSource = addPinInteraction,
-                                indication = null,
-                                onClick = { vm.openPinPicker() }
-                            )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Pin folder",
-                                tint = p.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Pin",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = p.accent,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
             }
         }
 
@@ -562,6 +582,7 @@ private fun CustomizeShortcutsSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedKeys = vm.settings.homeShortcuts
 
@@ -630,12 +651,13 @@ private fun CustomizeShortcutsSheet(
                 color = p.muted
             )
 
+            val listHeight = (m.screenHeightDp * 0.50f).dp
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(430.dp)
+                    .height(listHeight)
             ) {
                 items(orderedOptions, key = { it.key }) { itemKey ->
                     val spec = shortcutSpecFor(itemKey)
@@ -669,16 +691,16 @@ private fun CustomizeShortcutsSheet(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(42.dp * m.scale)
                                     .clip(CircleShape)
-                                    .background(spec.color.copy(alpha = if (p.isDark) 0.22f else 0.16f))
+                                    .background(spec.color.copy(alpha = if (p.isDark) 0.20f else 0.14f))
                                     .border(1.dp, spec.color.copy(alpha = 0.45f), CircleShape)
                             ) {
                                 Icon(
                                     imageVector = spec.icon,
                                     contentDescription = spec.label,
                                     tint = spec.color,
-                                    modifier = Modifier.size(21.dp)
+                                    modifier = Modifier.size(21.dp * m.scale)
                                 )
                             }
 
@@ -705,25 +727,25 @@ private fun CustomizeShortcutsSheet(
                                     IconButton(
                                         onClick = { vm.moveHomeShortcut(itemKey.key, -1) },
                                         enabled = activeIndex > 0,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(30.dp * m.scale)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                                            imageVector = BrokenIcons.KeyboardArrowUp,
                                             contentDescription = "Move up",
                                             tint = if (activeIndex > 0) p.ink else p.muted.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(19.dp * m.scale)
                                         )
                                     }
                                     IconButton(
                                         onClick = { vm.moveHomeShortcut(itemKey.key, 1) },
                                         enabled = activeIndex < selectedKeys.lastIndex,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(30.dp * m.scale)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            imageVector = BrokenIcons.KeyboardArrowDown,
                                             contentDescription = "Move down",
                                             tint = if (activeIndex < selectedKeys.lastIndex) p.ink else p.muted.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(19.dp * m.scale)
                                         )
                                     }
                                 }
@@ -765,7 +787,7 @@ fun BrowseTabContent(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     GlassCircleButton(
-                        icon = Icons.Rounded.Close,
+                        icon = BrokenIcons.Close,
                         contentDescription = "Cancel selection",
                         size = 36.dp,
                         onClick = { vm.clearSelection() }
@@ -813,7 +835,7 @@ fun BrowseTabContent(
                             val isLast = index == vm.currentPath.lastIndex
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
+                                    imageVector = BrokenIcons.ChevronRight,
                                     contentDescription = null,
                                     tint = p.muted,
                                     modifier = Modifier.size(18.dp)
@@ -933,8 +955,9 @@ fun FloatingLiquidNavPill(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val pillWidth by animateDpAsState(
-        targetValue = if (isSelecting) 340.dp else 224.dp,
+        targetValue = (if (isSelecting) 340.dp else 224.dp) * m.wScale,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -945,7 +968,7 @@ fun FloatingLiquidNavPill(
     Box(
         modifier = modifier
             .width(pillWidth)
-            .height(58.dp)
+            .height(58.dp * m.scale)
             .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
             .border(1.dp, p.pillBorder, CircleShape)
@@ -962,11 +985,11 @@ fun FloatingLiquidNavPill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxSize()
             ) {
-                NavActionBtn(Icons.Rounded.ContentCopy, "Copy", p.ink, onCopy, Modifier.weight(1f))
-                NavActionBtn(Icons.Rounded.DriveFileMove, "Move", p.ink, onMove, Modifier.weight(1f))
-                NavActionBtn(Icons.Rounded.Archive, "Zip", p.ink, onZip, Modifier.weight(1f))
-                NavActionBtn(Icons.Rounded.Share, "Share", p.ink, onShare, Modifier.weight(1f))
-                NavActionBtn(Icons.Rounded.Delete, "Delete", Color(0xFFE5484D), onDelete, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.ContentCopy, "Copy", p.ink, onCopy, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.DriveFileMove, "Move", p.ink, onMove, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Archive, "Zip", p.ink, onZip, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Share, "Share", p.ink, onShare, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Delete, "Delete", Color(0xFFE5484D), onDelete, Modifier.weight(1f))
             }
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -998,14 +1021,14 @@ fun FloatingLiquidNavPill(
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavTabBtn(
-                        icon = Icons.Rounded.Home,
+                        icon = BrokenIcons.Home,
                         label = "Home",
                         ink = p.ink,
                         onClick = { onSelectTab(0) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     NavTabBtn(
-                        icon = Icons.Rounded.Folder,
+                        icon = BrokenIcons.Folder,
                         label = "Browse",
                         ink = p.ink,
                         onClick = { onSelectTab(1) },

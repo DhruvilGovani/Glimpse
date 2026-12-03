@@ -38,10 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.glimpse.files.ui.BrokenIcons
 import com.glimpse.files.ui.BrowseTabContent
+import com.glimpse.files.ui.LocalGlimpseMetrics
 import com.glimpse.files.ui.CategoryOverlayScreen
 import com.glimpse.files.ui.CompressZipDialog
 import com.glimpse.files.ui.ConfirmDeleteDialog
@@ -165,6 +163,7 @@ fun GlimpseAppRoot(
     onRequestAccess: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val isSelecting = vm.selectedKeys.isNotEmpty()
     val topOverlay = vm.overlays.lastOrNull()
 
@@ -202,7 +201,7 @@ fun GlimpseAppRoot(
             ) {
                 Text(
                     text = "Glimpse",
-                    fontSize = 24.sp,
+                    fontSize = (24f * m.fontScale).sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp,
                     color = p.ink
@@ -211,18 +210,18 @@ fun GlimpseAppRoot(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (vm.activeTab == 1) {
                         GlassCircleButton(
-                            icon = Icons.Rounded.Add,
+                            icon = BrokenIcons.Add,
                             contentDescription = "New folder or file",
                             onClick = { vm.showCreateDialog = true }
                         )
                     }
                     GlassCircleButton(
-                        icon = Icons.Rounded.Search,
+                        icon = BrokenIcons.Search,
                         contentDescription = "Search",
                         onClick = { vm.openOverlay(OverlayScreen.Search) }
                     )
                     GlassCircleButton(
-                        icon = Icons.Rounded.Settings,
+                        icon = BrokenIcons.Settings,
                         contentDescription = "Settings",
                         onClick = { vm.openOverlay(OverlayScreen.Settings) }
                     )

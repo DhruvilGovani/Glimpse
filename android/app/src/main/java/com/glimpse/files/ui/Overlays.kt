@@ -39,18 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -97,16 +85,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Slider
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -152,7 +130,7 @@ fun OverlayShell(
         ) {
             if (isSelecting) {
                 GlassCircleButton(
-                    icon = Icons.Rounded.Close,
+                    icon = BrokenIcons.Close,
                     contentDescription = "Cancel selection",
                     size = 40.dp,
                     onClick = { vm.clearSelection() }
@@ -177,7 +155,7 @@ fun OverlayShell(
                 }
             } else {
                 GlassCircleButton(
-                    icon = Icons.Rounded.ArrowBack,
+                    icon = BrokenIcons.ArrowBack,
                     contentDescription = "Back",
                     size = 40.dp,
                     onClick = onBack
@@ -307,7 +285,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                 ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = p.muted)
+                    Icon(BrokenIcons.Search, contentDescription = null, tint = p.muted)
                     Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = vm.searchQuery,
@@ -320,7 +298,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                     )
                     if (vm.searchQuery.isNotEmpty()) {
                         IconButton(onClick = { vm.onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = p.muted)
+                            Icon(BrokenIcons.Close, contentDescription = "Clear", tint = p.muted)
                         }
                     }
                 }
@@ -436,7 +414,7 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .padding(vertical = 10.dp)
-                    .size(240.dp)
+                    .size(240.dp * LocalGlimpseMetrics.current.scale)
             ) {
                 Canvas(
                     modifier = Modifier
@@ -560,37 +538,37 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
         ToolTileSpec(
             "Recycle Bin",
             "$binCount item${if (binCount == 1) "" else "s"}",
-            Icons.Rounded.Delete,
+            BrokenIcons.Delete,
             Color(0xFFE8590C)
         ) { vm.openOverlay(OverlayScreen.RecycleBin) },
         ToolTileSpec(
             "FTP server",
             if (vm.ftpRunning) "Running" else "Stopped",
-            Icons.Rounded.Wifi,
+            BrokenIcons.Wifi,
             Color(0xFF17B88A)
         ) { vm.openOverlay(OverlayScreen.FtpServer) },
         ToolTileSpec(
             "Archives",
             "Inspect and extract",
-            Icons.Rounded.Archive,
+            BrokenIcons.Archive,
             Color(0xFFE8960F)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Archives)) },
         ToolTileSpec(
             "Compress",
             "Create .zip archive",
-            Icons.Rounded.Folder,
+            BrokenIcons.Folder,
             Color(0xFF7B61FF)
         ) { vm.zipDialogTarget = vm.currentPath to emptyList() },
         ToolTileSpec(
             "Large files",
             "Over ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}",
-            Icons.Rounded.Storage,
+            BrokenIcons.Storage,
             Color(0xFFF0457F)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles)) },
         ToolTileSpec(
             "This week",
             "Changed in 7 days",
-            Icons.Rounded.Schedule,
+            BrokenIcons.Schedule,
             Color(0xFF2A8CF0)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.ThisWeek)) }
     )
@@ -669,7 +647,7 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                                         .background(p.accent.copy(alpha = 0.20f))
                                 ) {
                                     Icon(
-                                        imageVector = if (item.isDir) Icons.Rounded.Folder else Icons.Rounded.Delete,
+                                        imageVector = if (item.isDir) BrokenIcons.Folder else BrokenIcons.Delete,
                                         contentDescription = null,
                                         tint = p.accent
                                     )
@@ -689,13 +667,13 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                                     )
                                 }
                                 GlassCircleButton(
-                                    icon = Icons.Rounded.Restore,
+                                    icon = BrokenIcons.Restore,
                                     contentDescription = "Restore",
                                     size = 38.dp,
                                     onClick = { vm.restoreTrashItem(item) }
                                 )
                                 GlassCircleButton(
-                                    icon = Icons.Rounded.Close,
+                                    icon = BrokenIcons.Close,
                                     contentDescription = "Delete forever",
                                     size = 38.dp,
                                     tint = Color(0xFFE5484D),
@@ -878,37 +856,37 @@ private enum class SettingsSection(
     Appearance(
         title = "Appearance & Glassmorphism",
         subtitle = "Theme, wallpaper, glass blur, accent & lyrics font",
-        icon = Icons.Rounded.Palette,
+        icon = BrokenIcons.Palette,
         accentColor = Color(0xFF38BDF8)
     ),
     Layout(
         title = "Layout & Navigation",
         subtitle = "Start screen, grid columns, density & home bars",
-        icon = Icons.Rounded.GridView,
+        icon = BrokenIcons.GridView,
         accentColor = Color(0xFF818CF8)
     ),
     Behavior(
         title = "Storage & Behavior",
         subtitle = "Hidden files, extensions, folder sizes & Recycle Bin",
-        icon = Icons.Rounded.Folder,
+        icon = BrokenIcons.Folder,
         accentColor = Color(0xFF29D3A3)
     ),
     PowerTools(
         title = "Power Tools & FTP",
         subtitle = "FTP server port, credentials & default extract folder",
-        icon = Icons.Rounded.Wifi,
+        icon = BrokenIcons.Wifi,
         accentColor = Color(0xFFFFB84D)
     ),
     Advanced(
         title = "Advanced & Maintenance",
         subtitle = "Storage permission, thumbnail cache & factory reset",
-        icon = Icons.Rounded.Build,
+        icon = BrokenIcons.Build,
         accentColor = Color(0xFFFF5D8F)
     ),
     AppAndDeveloper(
         title = "App & Developer",
         subtitle = "Glimpse version, build info & Dhruvil Govani",
-        icon = Icons.Rounded.Info,
+        icon = BrokenIcons.Info,
         accentColor = Color(0xFFB57BFF)
     )
 }
@@ -1016,7 +994,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         )
                                     }
                                     Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
+                                        imageVector = BrokenIcons.ChevronRight,
                                         contentDescription = null,
                                         tint = p.muted,
                                         modifier = Modifier.size(20.dp)
@@ -1072,7 +1050,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                 .clickable { imagePicker.launch("image/*") }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
-                                            Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
+                                            Icon(BrokenIcons.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
                                             Text("Choose photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
                                         }
                                     }
@@ -1496,7 +1474,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(78.dp)
+                        .size(78.dp * LocalGlimpseMetrics.current.scale)
                         .clip(RoundedCornerShape(22.dp))
                         .border(1.2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
                 ) {
@@ -1590,7 +1568,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             .padding(horizontal = 13.dp, vertical = 6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Verified,
+                            imageVector = BrokenIcons.Verified,
                             contentDescription = null,
                             tint = p.accent,
                             modifier = Modifier.size(15.dp)
@@ -1651,7 +1629,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(50.dp * LocalGlimpseMetrics.current.scale)
                             .clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
@@ -1687,7 +1665,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
 
                 // Social & Code Handles
                 DeveloperHandleTile(
-                    icon = Icons.Rounded.Code,
+                    icon = BrokenIcons.Code,
                     platform = "GitHub",
                     handle = "DhruvilGovani",
                     accentColor = Color(0xFF818CF8),
@@ -1695,7 +1673,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 )
 
                 DeveloperHandleTile(
-                    icon = Icons.Rounded.Send,
+                    icon = BrokenIcons.Send,
                     platform = "Telegram",
                     handle = "@DhruvilGovani",
                     accentColor = Color(0xFF29B6F6),
@@ -1703,7 +1681,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 )
 
                 DeveloperHandleTile(
-                    icon = Icons.Rounded.AlternateEmail,
+                    icon = BrokenIcons.AlternateEmail,
                     platform = "Instagram",
                     handle = "@pvtt_dhruvil",
                     accentColor = Color(0xFFF06292),
@@ -1752,7 +1730,7 @@ private fun AboutDetailRow(
         if (onClick != null) {
             Spacer(Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.Rounded.OpenInNew,
+                imageVector = BrokenIcons.OpenInNew,
                 contentDescription = null,
                 tint = valueColor ?: p.accent,
                 modifier = Modifier.size(14.dp)
@@ -1813,7 +1791,7 @@ private fun DeveloperHandleTile(
             )
         }
         Icon(
-            imageVector = Icons.Rounded.OpenInNew,
+            imageVector = BrokenIcons.OpenInNew,
             contentDescription = "Open $platform",
             tint = p.muted,
             modifier = Modifier.size(17.dp)
@@ -1851,7 +1829,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (entry.isDir) Icons.Rounded.Folder else Icons.Rounded.Archive,
+                                    imageVector = if (entry.isDir) BrokenIcons.Folder else BrokenIcons.Archive,
                                     contentDescription = null,
                                     tint = p.accent
                                 )
@@ -2005,7 +1983,7 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                     .clickable { vm.popOverlay() }
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
+                    imageVector = BrokenIcons.ArrowBack,
                     contentDescription = "Back",
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)

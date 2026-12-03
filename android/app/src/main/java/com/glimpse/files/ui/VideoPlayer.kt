@@ -50,30 +50,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.BrightnessMedium
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -133,6 +109,7 @@ fun VideoPlayerOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -734,9 +711,9 @@ fun VideoPlayerOverlayScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     val icon = when {
-                        msg.startsWith("Brightness") -> Icons.Rounded.BrightnessMedium
-                        msg.startsWith("Volume") -> Icons.Rounded.VolumeUp
-                        else -> Icons.Rounded.FitScreen
+                        msg.startsWith("Brightness") -> BrokenIcons.BrightnessMedium
+                        msg.startsWith("Volume") -> BrokenIcons.VolumeUp
+                        else -> BrokenIcons.FitScreen
                     }
                     Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Text(
@@ -770,7 +747,7 @@ fun VideoPlayerOverlayScreen(
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
                     Icon(
-                        imageVector = if (label.startsWith("-")) Icons.Rounded.Replay10 else Icons.Rounded.Forward10,
+                        imageVector = if (label.startsWith("-")) BrokenIcons.Replay10 else BrokenIcons.Forward10,
                         contentDescription = label,
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
@@ -811,7 +788,7 @@ fun VideoPlayerOverlayScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Lock,
+                    imageVector = BrokenIcons.Lock,
                     contentDescription = "Unlock screen",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
@@ -864,7 +841,7 @@ fun VideoPlayerOverlayScreen(
                             .clickable { vm.popOverlay() }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            imageVector = BrokenIcons.KeyboardArrowDown,
                             contentDescription = "Close video player",
                             tint = Color.White,
                             modifier = Modifier.size(30.dp)
@@ -930,7 +907,7 @@ fun VideoPlayerOverlayScreen(
                             }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Settings,
+                            imageVector = BrokenIcons.Settings,
                             contentDescription = "Playback settings",
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)
@@ -956,7 +933,7 @@ fun VideoPlayerOverlayScreen(
                             }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
+                            imageVector = BrokenIcons.SkipPrevious,
                             contentDescription = "Previous video",
                             tint = Color.White,
                             modifier = Modifier.size(34.dp)
@@ -967,7 +944,7 @@ fun VideoPlayerOverlayScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(76.dp * m.scale)
                             .springPress(playInteraction, 0.90f)
                             .clip(CircleShape)
                             .background(Color(0x6616181E))
@@ -977,7 +954,7 @@ fun VideoPlayerOverlayScreen(
                             }
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (isPlaying) BrokenIcons.Pause else BrokenIcons.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(38.dp)
@@ -996,7 +973,7 @@ fun VideoPlayerOverlayScreen(
                             }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SkipNext,
+                            imageVector = BrokenIcons.SkipNext,
                             contentDescription = "Next video",
                             tint = Color.White,
                             modifier = Modifier.size(34.dp)
@@ -1064,7 +1041,7 @@ fun VideoPlayerOverlayScreen(
                         ) {
                             // 1. Lock UI button (shifted from top-right to beside Screen Orientation)
                             BottomHudIconButton(
-                                icon = Icons.Rounded.LockOpen,
+                                icon = BrokenIcons.LockOpen,
                                 contentDescription = "Lock UI",
                                 onClick = {
                                     showSettingsMenu = false
@@ -1076,7 +1053,7 @@ fun VideoPlayerOverlayScreen(
 
                             // 2. Screen Orientation toggle
                             BottomHudIconButton(
-                                icon = Icons.Rounded.ScreenRotation,
+                                icon = BrokenIcons.ScreenRotation,
                                 contentDescription = "Rotate screen",
                                 onClick = {
                                     val act = activity
@@ -1094,7 +1071,7 @@ fun VideoPlayerOverlayScreen(
 
                             // 3. Fit / Fill / Stretch toggle
                             BottomHudIconButton(
-                                icon = Icons.Rounded.FitScreen,
+                                icon = BrokenIcons.FitScreen,
                                 contentDescription = "Aspect ratio",
                                 onClick = {
                                     aspectMode = when (aspectMode) {
@@ -1319,21 +1296,21 @@ private fun RightSideSettingsPopup(
             SettingsPopupPage.Main -> {
                 // 4 Chips: Audio, Subtitles, Repeat, Speed
                 SettingsPopupChip(
-                    icon = Icons.Rounded.Audiotrack,
+                    icon = BrokenIcons.Audiotrack,
                     title = "Audio",
                     value = audioLabel,
                     showChevron = true,
                     onClick = onOpenAudioSubmenu
                 )
                 SettingsPopupChip(
-                    icon = Icons.Rounded.Subtitles,
+                    icon = BrokenIcons.Subtitles,
                     title = "Subtitles",
                     value = subtitleLabel,
                     showChevron = true,
                     onClick = onOpenSubtitlesSubmenu
                 )
                 SettingsPopupChip(
-                    icon = if (repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    icon = if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
                     title = "Repeat",
                     value = when (repeatMode) {
                         RepeatMode.Off -> "Off"
@@ -1345,7 +1322,7 @@ private fun RightSideSettingsPopup(
                     onClick = onCycleRepeat
                 )
                 SettingsPopupChip(
-                    icon = Icons.Rounded.Speed,
+                    icon = BrokenIcons.Speed,
                     title = "Speed",
                     value = String.format("%.2gx", speed),
                     highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
@@ -1417,7 +1394,7 @@ private fun RightSideSettingsPopup(
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
+                            imageVector = BrokenIcons.FolderOpen,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(16.dp)
@@ -1484,7 +1461,7 @@ private fun SettingsPopupChip(
         )
         if (showChevron) {
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = BrokenIcons.ChevronRight,
                 contentDescription = null,
                 tint = Color(0x99FFFFFF),
                 modifier = Modifier.size(16.dp)
@@ -1508,7 +1485,7 @@ private fun PopupSubmenuHeader(
             .padding(vertical = 3.dp, horizontal = 2.dp)
     ) {
         Icon(
-            imageVector = Icons.Rounded.ArrowBack,
+            imageVector = BrokenIcons.ArrowBack,
             contentDescription = "Back",
             tint = Color.White,
             modifier = Modifier.size(17.dp)
@@ -1550,7 +1527,7 @@ private fun PopupSelectionRow(
         )
         if (selected) {
             Icon(
-                imageVector = Icons.Rounded.Check,
+                imageVector = BrokenIcons.Check,
                 contentDescription = "Selected",
                 tint = accentColor,
                 modifier = Modifier.size(16.dp)

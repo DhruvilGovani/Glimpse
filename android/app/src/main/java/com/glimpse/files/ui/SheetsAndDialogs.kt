@@ -13,16 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,7 +58,7 @@ fun FileActionBottomSheet(
     val isArchive = item.ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2")
 
     val actions = buildList {
-        add(SheetActionSpec(Icons.Rounded.ContentCopy, "Copy") {
+        add(SheetActionSpec(BrokenIcons.ContentCopy, "Copy") {
             onDismiss()
             vm.clipboard = ClipboardState(listOf(item), item.pathSegments, isMove = false)
             if (vm.overlays.isNotEmpty()) {
@@ -77,7 +67,7 @@ fun FileActionBottomSheet(
             }
             vm.showToast("Copied. Open a folder and tap Paste.")
         })
-        add(SheetActionSpec(Icons.Rounded.DriveFileMove, "Move") {
+        add(SheetActionSpec(BrokenIcons.DriveFileMove, "Move") {
             onDismiss()
             vm.clipboard = ClipboardState(listOf(item), item.pathSegments, isMove = true)
             if (vm.overlays.isNotEmpty()) {
@@ -86,33 +76,33 @@ fun FileActionBottomSheet(
             }
             vm.showToast("Ready to move. Open a folder and tap Paste.")
         })
-        add(SheetActionSpec(Icons.Rounded.Edit, "Rename") {
+        add(SheetActionSpec(BrokenIcons.Edit, "Rename") {
             onDismiss()
             vm.renameTarget = item
         })
         if (item.isDir) {
             val targetSegs = item.pathSegments + item.name
             val isPinned = vm.settings.pinnedFolders.any { it == targetSegs }
-            add(SheetActionSpec(Icons.Rounded.PushPin, if (isPinned) "Unpin" else "Pin to Home") {
+            add(SheetActionSpec(BrokenIcons.PushPin, if (isPinned) "Unpin" else "Pin to Home") {
                 onDismiss()
                 vm.togglePinFolder(targetSegs)
             })
         } else {
-            add(SheetActionSpec(Icons.Rounded.Share, "Share") {
+            add(SheetActionSpec(BrokenIcons.Share, "Share") {
                 onDismiss()
                 vm.shareItems(listOf(item))
             })
         }
-        add(SheetActionSpec(Icons.Rounded.Delete, "Delete", Color(0xFFE5484D)) {
+        add(SheetActionSpec(BrokenIcons.Delete, "Delete", Color(0xFFE5484D)) {
             onDismiss()
             vm.requestDeleteItems(listOf(item))
         })
         if (isArchive) {
-            add(SheetActionSpec(Icons.Rounded.Archive, "Inspect") {
+            add(SheetActionSpec(BrokenIcons.Archive, "Inspect") {
                 onDismiss()
                 vm.openOverlay(OverlayScreen.ZipInspector(item))
             })
-            add(SheetActionSpec(Icons.Rounded.Download, "Extract") {
+            add(SheetActionSpec(BrokenIcons.Download, "Extract") {
                 onDismiss()
                 vm.extractArchive(item, extractHere = false)
             })
@@ -411,7 +401,7 @@ fun PinFolderPickerDialog(
                 } else {
                     androidx.compose.foundation.lazy.LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.height(260.dp)
+                        modifier = Modifier.height((LocalGlimpseMetrics.current.screenHeightDp * 0.32f).dp)
                     ) {
                         items(vm.pinPickerFolders.size) { idx ->
                             val folder = vm.pinPickerFolders[idx]
@@ -428,7 +418,7 @@ fun PinFolderPickerDialog(
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Folder,
+                                    imageVector = BrokenIcons.Folder,
                                     contentDescription = null,
                                     tint = p.accent,
                                     modifier = Modifier.size(20.dp)

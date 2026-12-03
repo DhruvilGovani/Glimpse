@@ -31,21 +31,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.VideoFile
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -129,6 +114,18 @@ data class GlimpsePalette(
     val wallpaper: WallpaperStyle,
     val customWallpaper: ImageBitmap? = null
 )
+
+
+data class GlimpseMetrics(
+    val wScale: Float = 1f,
+    val hScale: Float = 1f,
+    val scale: Float = 1f,
+    val fontScale: Float = 1f,
+    val screenWidthDp: Float = 392f,
+    val screenHeightDp: Float = 850f
+)
+
+val LocalGlimpseMetrics = staticCompositionLocalOf { GlimpseMetrics() }
 
 val LocalGlimpsePalette = staticCompositionLocalOf {
     buildGlimpsePalette(isDark = true, hue = 200f)
@@ -243,6 +240,23 @@ fun GlimpseTheme(
     customWallpaper: Bitmap? = null,
     content: @Composable () -> Unit
 ) {
+    val config = LocalConfiguration.current
+    val metrics = remember(config.screenWidthDp, config.screenHeightDp) {
+        val sw = config.screenWidthDp.coerceAtLeast(320).toFloat()
+        val sh = config.screenHeightDp.coerceAtLeast(560).toFloat()
+        val ws = (sw / 392f).coerceIn(0.82f, 1.55f)
+        val hs = (sh / 850f).coerceIn(0.82f, 1.55f)
+        val s = minOf(ws, hs)
+        val fs = (0.85f + 0.15f * s).coerceIn(0.88f, 1.25f)
+        GlimpseMetrics(
+            wScale = ws,
+            hScale = hs,
+            scale = s,
+            fontScale = fs,
+            screenWidthDp = sw,
+            screenHeightDp = sh
+        )
+    }
     val systemDark = isSystemInDarkTheme()
     val isDark = when (settings.theme) {
         ThemeMode.Auto -> systemDark
@@ -296,7 +310,10 @@ fun GlimpseTheme(
             onSurface = palette.ink
         )
     }
-    CompositionLocalProvider(LocalGlimpsePalette provides palette) {
+    CompositionLocalProvider(
+        LocalGlimpsePalette provides palette,
+        LocalGlimpseMetrics provides metrics
+    ) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }
@@ -502,11 +519,13 @@ fun GlassCircleButton(
     tint: Color? = null
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val scaledSize = size * m.scale
     val interaction = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(size)
+            .size(scaledSize)
             .springPress(interaction, 0.92f)
             .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
@@ -522,7 +541,7 @@ fun GlassCircleButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint ?: p.ink,
-            modifier = Modifier.size(if (size >= 46.dp) 23.dp else 20.dp)
+            modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
         )
     }
 }
@@ -535,23 +554,23 @@ data class FileVisualSpec(
 
 fun fileVisualSpec(item: FileItem, accent: Color): FileVisualSpec {
     if (item.isDir) {
-        return FileVisualSpec(accent, Icons.Rounded.Folder, false)
+        return FileVisualSpec(accent, BrokenIcons.Folder, false)
     }
     return when (item.ext) {
         "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" ->
-            FileVisualSpec(Color(0xFF17B88A), Icons.Rounded.Image, true)
+            FileVisualSpec(Color(0xFF17B88A), BrokenIcons.Image, true)
         "mp4", "mkv", "avi", "mov", "webm", "3gp" ->
-            FileVisualSpec(Color(0xFFF0457F), Icons.Rounded.VideoFile, true)
+            FileVisualSpec(Color(0xFFF0457F), BrokenIcons.VideoFile, true)
         "apk", "apks", "xapk" ->
-            FileVisualSpec(Color(0xFF7B61FF), Icons.Rounded.Android, item.ext == "apk")
+            FileVisualSpec(Color(0xFF7B61FF), BrokenIcons.Android, item.ext == "apk")
         "zip", "rar", "7z", "tar", "gz", "bz2" ->
-            FileVisualSpec(Color(0xFFE8960F), Icons.Rounded.Archive, false)
+            FileVisualSpec(Color(0xFFE8960F), BrokenIcons.Archive, false)
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "epub" ->
-            FileVisualSpec(Color(0xFF9B5DE5), Icons.Rounded.Description, false)
+            FileVisualSpec(Color(0xFF9B5DE5), BrokenIcons.Description, false)
         "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus" ->
-            FileVisualSpec(Color(0xFF12A8C4), Icons.Rounded.AudioFile, true)
+            FileVisualSpec(Color(0xFF12A8C4), BrokenIcons.AudioFile, true)
         else ->
-            FileVisualSpec(Color(0xFF6B7A90), Icons.Rounded.InsertDriveFile, false)
+            FileVisualSpec(Color(0xFF6B7A90), BrokenIcons.InsertDriveFile, false)
     }
 }
 
@@ -678,17 +697,18 @@ fun FilterAndViewBar(
             }
         }
 
+        val m = LocalGlimpseMetrics.current
         val toggleInteraction = remember { MutableInteractionSource() }
         GlassCard(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
-                .size(40.dp)
+                .size(40.dp * m.scale)
                 .springPress(toggleInteraction, 0.92f)
                 .clickable(interactionSource = toggleInteraction, indication = null, onClick = onToggleView)
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
-                    imageVector = if (isGridView) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                    imageVector = if (isGridView) BrokenIcons.ViewList else BrokenIcons.GridView,
                     contentDescription = "Switch view",
                     tint = p.accent,
                     modifier = Modifier.size(20.dp)
@@ -711,9 +731,10 @@ fun FileListItemRow(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val interaction = remember { MutableInteractionSource() }
     val vPad = if (p.compactRows) 6.dp else 10.dp
-    val badgeSize = if (p.compactRows) 38.dp else 44.dp
+    val badgeSize = (if (p.compactRows) 38.dp else 44.dp) * m.scale
     GlassCard(
         selected = isSelected,
         modifier = modifier
@@ -769,7 +790,7 @@ fun FileListItemRow(
             } else {
                 IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreHoriz,
+                        imageVector = BrokenIcons.MoreHoriz,
                         contentDescription = "Options for ${item.name}",
                         tint = p.muted
                     )
@@ -792,6 +813,7 @@ fun FileGridItemCard(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val interaction = remember { MutableInteractionSource() }
     GlassCard(
         shape = RoundedCornerShape(22.dp),
@@ -812,7 +834,7 @@ fun FileGridItemCard(
                 .fillMaxWidth()
                 .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 13.dp)
         ) {
-            Box(modifier = Modifier.fillMaxWidth().height(152.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().height(152.dp * m.wScale)) {
                 FileThumbnailBadge(
                     item = item,
                     vm = vm,
@@ -832,13 +854,13 @@ fun FileGridItemCard(
                 ) {
                     if (isSelecting) {
                         if (isSelected) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(BrokenIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         } else {
                             Box(Modifier.size(16.dp).border(1.8.dp, Color.White.copy(alpha = 0.85f), CircleShape))
                         }
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
+                            imageVector = BrokenIcons.MoreHoriz,
                             contentDescription = "Options",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
@@ -876,16 +898,17 @@ fun FileGridItemCard(
 @Composable
 fun SelectionCircle(checked: Boolean) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(26.dp)
+            .size(26.dp * m.scale)
             .clip(CircleShape)
             .background(if (checked) p.accent else Color.Transparent)
             .border(2.dp, if (checked) p.accent else p.muted, CircleShape)
     ) {
         if (checked) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(BrokenIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
     }
 }
