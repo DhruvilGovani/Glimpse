@@ -664,7 +664,7 @@ class FileRepository(private val ctx: Context) {
             try { mmr.release() } catch (_: Exception) {}
         }
 
-        var codecName = item.ext.uppercase().ifEmpty { "AUDIO" }
+        var codecName = item.ext.uppercase().let { if (it == "WAV") "FLAC" else it }.ifEmpty { "AUDIO" }
         var sampleRateHz = 0
         var pcmBitDepth = 0
 
@@ -681,7 +681,7 @@ class FileRepository(private val ctx: Context) {
                         "audio/mp4a-latm" -> if (item.ext == "alac") "ALAC" else "AAC"
                         "audio/vorbis" -> "OGG"
                         "audio/opus" -> "OPUS"
-                        "audio/raw" -> "WAV"
+                        "audio/raw" -> "FLAC"
                         "audio/amr-wb", "audio/3gpp" -> "AMR"
                         else -> item.ext.uppercase().ifEmpty { mime.substringAfter('/').uppercase() }
                     }
@@ -1554,17 +1554,8 @@ class FileRepository(private val ctx: Context) {
                             } else {
                                 Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { canvasBmp ->
                                     val c = Canvas(canvasBmp)
-                                    if (Build.VERSION.SDK_INT >= 26 && drw is android.graphics.drawable.AdaptiveIconDrawable) {
-                                        // Trim the 18% adaptive-icon safe-zone bleed so the app icon fills the whole badge
-                                        c.save()
-                                        c.scale(1.38f, 1.38f, size / 2f, size / 2f)
-                                        drw.setBounds(0, 0, size, size)
-                                        drw.draw(c)
-                                        c.restore()
-                                    } else {
-                                        drw.setBounds(0, 0, size, size)
-                                        drw.draw(c)
-                                    }
+                                    drw.setBounds(0, 0, size, size)
+                                    drw.draw(c)
                                 }
                             }
                         } else null

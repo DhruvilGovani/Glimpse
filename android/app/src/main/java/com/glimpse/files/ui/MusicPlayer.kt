@@ -47,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -80,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,9 +97,11 @@ import com.glimpse.files.data.RepeatMode
 import kotlin.math.roundToInt
 
 private data class AlbumPlayerPalette(
-    val topBg: Color,
-    val midBg: Color,
-    val bottomBg: Color,
+    val baseBg: Color,
+    val meshColor1: Color,
+    val meshColor2: Color,
+    val meshColor3: Color,
+    val meshColor4: Color,
     val playButtonFill: Color,
     val playButtonIcon: Color,
     val skipButtonTint: Color,
@@ -105,13 +109,20 @@ private data class AlbumPlayerPalette(
     val cardTint: Color
 )
 
+private fun hueDistance(h1: Float, h2: Float): Float {
+    val diff = kotlin.math.abs(((h1 - h2) % 360f + 360f) % 360f)
+    return if (diff > 180f) 360f - diff else diff
+}
+
 private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlayerPalette {
     if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
         val h = ((fallbackHue % 360f) + 360f) % 360f
         return AlbumPlayerPalette(
-            topBg = Color.hsv(h, 0.34f, 0.25f),
-            midBg = Color.hsv(h, 0.30f, 0.28f),
-            bottomBg = Color.hsv(h, 0.28f, 0.17f),
+            baseBg = Color.hsv(h, 0.34f, 0.13f),
+            meshColor1 = Color.hsv(h, 0.58f, 0.34f),
+            meshColor2 = Color.hsv((h + 42f) % 360f, 0.54f, 0.30f),
+            meshColor3 = Color.hsv((h + 315f) % 360f, 0.52f, 0.28f),
+            meshColor4 = Color.hsv((h + 185f) % 360f, 0.45f, 0.25f),
             playButtonFill = Color.hsv(h, 0.14f, 0.91f),
             playButtonIcon = Color(0xFF181A17),
             skipButtonTint = Color.hsv(h, 0.10f, 0.88f),
@@ -125,10 +136,21 @@ private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlaye
     val stepX = (w / 24).coerceAtLeast(1)
     val stepY = (h / 24).coerceAtLeast(1)
 
+    // Accumulate 4 spatial quadrants + vibrant hue buckets for a true multi-color mesh
+    val quadR = DoubleArray(4)
+    val quadG = DoubleArray(4)
+    val quadB = DoubleArray(4)
+    val quadW = DoubleArray(4)
+
     var sumR = 0.0
     var sumG = 0.0
     var sumB = 0.0
     var totalWeight = 0.0
+
+    val bucketScore = DoubleArray(12)
+    val bucketHueSum = DoubleArray(12)
+    val bucketSatSum = DoubleArray(12)
+    val bucketWeight = DoubleArray(12)
 
     var bestSatR = 0.0
     var bestSatG = 0.0
@@ -138,26 +160,43 @@ private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlaye
     val hsv = FloatArray(3)
     var y = 0
     while (y < h) {
-        // Weight the lower half higher so the cover-to-background transition blends seamlessly
-        val weight = if (y > h * 0.55f) 3.0 else 1.0
+        val isBottom = y >= h / 2
+        val weight = if (y > h * 0.55f) 2.2 else 1.0
         var x = 0
         while (x < w) {
+            val isRight = x >= w / 2
+            val qIdx = (if (isBottom) 2 else 0) + (if (isRight) 1 else 0)
+
             val px = bitmap.getPixel(x, y)
             val r = ((px shr 16) and 0xFF) / 255.0
             val g = ((px shr 8) and 0xFF) / 255.0
             val b = (px and 0xFF) / 255.0
+
+            quadR[qIdx] += r
+            quadG[qIdx] += g
+            quadB[qIdx] += b
+            quadW[qIdx] += 1.0
+
             sumR += r * weight
             sumG += g * weight
             sumB += b * weight
             totalWeight += weight
 
             android.graphics.Color.colorToHSV(px, hsv)
-            val satScore = hsv[1].toDouble() * (1.0 - kotlin.math.abs(hsv[2] - 0.52))
+            val satScore = hsv[1].toDouble() * (1.0 - kotlin.math.abs(hsv[2] - 0.50))
             if (satScore > bestSatScore) {
                 bestSatScore = satScore
                 bestSatR = r
                 bestSatG = g
                 bestSatB = b
+            }
+            if (hsv[1] > 0.14f && hsv[2] > 0.12f) {
+                val bIdx = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+                val wBucket = hsv[1].toDouble() * hsv[2].toDouble()
+                bucketScore[bIdx] += wBucket
+                bucketHueSum[bIdx] += hsv[0].toDouble() * wBucket
+                bucketSatSum[bIdx] += hsv[1].toDouble() * wBucket
+                bucketWeight[bIdx] += wBucket
             }
             x += stepX
         }
@@ -179,11 +218,51 @@ private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlaye
     val domHue = avgHsv[0]
     val domSat = avgHsv[1]
 
-    val topBg = Color.hsv(domHue, (domSat * 0.62f).coerceIn(0.08f, 0.44f), 0.25f)
-    val midBg = Color.hsv(domHue, (domSat * 0.56f).coerceIn(0.08f, 0.42f), 0.31f)
-    val bottomBg = Color.hsv(domHue, (domSat * 0.48f).coerceIn(0.06f, 0.34f), 0.18f)
+    // Convert each quadrant into a deep, rich mesh tone
+    fun quadrantMeshColor(q: Int, valBoost: Float, hueShiftFallback: Float): Color {
+        val qw = quadW[q].coerceAtLeast(1.0)
+        val qHsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV(
+            ((quadR[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
+            ((quadG[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
+            ((quadB[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
+            qHsv
+        )
+        val hVal = if (qHsv[1] > 0.08f) qHsv[0] else (domHue + hueShiftFallback + 360f) % 360f
+        val sVal = (qHsv[1] * 0.78f + 0.14f).coerceIn(0.18f, 0.68f)
+        return Color.hsv(hVal, sVal, valBoost)
+    }
 
-    // Soft light organic pebble fill matching the cover's dominant color (like #DCE0D1 in 19314.jpg)
+    // Pick top distinct vibrant hues from cover buckets to enrich the color mesh
+    val rankedBuckets = (0 until 12)
+        .filter { bucketWeight[it] > 0.0 }
+        .sortedByDescending { bucketScore[it] }
+
+    val pickedHues = ArrayList<Float>()
+    for (bIdx in rankedBuckets) {
+        val hCand = (bucketHueSum[bIdx] / bucketWeight[bIdx]).toFloat()
+        if (pickedHues.none { hueDistance(it, hCand) < 32f }) {
+            pickedHues.add(hCand)
+            if (pickedHues.size >= 3) break
+        }
+    }
+
+    val qTopLeft = quadrantMeshColor(0, 0.34f, 0f)
+    val qTopRight = quadrantMeshColor(1, 0.32f, 38f)
+    val qBotLeft = if (pickedHues.isNotEmpty()) {
+        Color.hsv(pickedHues[0], (domSat * 0.72f + 0.24f).coerceIn(0.26f, 0.68f), 0.34f)
+    } else {
+        quadrantMeshColor(2, 0.32f, 325f)
+    }
+    val qBotRight = if (pickedHues.size >= 2) {
+        Color.hsv(pickedHues[1], (domSat * 0.68f + 0.22f).coerceIn(0.24f, 0.64f), 0.31f)
+    } else {
+        quadrantMeshColor(3, 0.29f, 175f)
+    }
+
+    val baseBg = Color.hsv(domHue, (domSat * 0.45f).coerceIn(0.10f, 0.36f), 0.13f)
+
+    // Soft light organic pebble fill matching the cover's dominant color
     val playFill = Color.hsv(domHue, (domSat * 0.24f).coerceIn(0.05f, 0.20f), 0.90f)
     val skipTint = Color.hsv(domHue, (domSat * 0.14f).coerceIn(0.03f, 0.14f), 0.88f)
     val accentColor = if (bestSatScore > 0.15) {
@@ -197,9 +276,11 @@ private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlaye
     }
 
     return AlbumPlayerPalette(
-        topBg = topBg,
-        midBg = midBg,
-        bottomBg = bottomBg,
+        baseBg = baseBg,
+        meshColor1 = qTopLeft,
+        meshColor2 = qTopRight,
+        meshColor3 = qBotLeft,
+        meshColor4 = qBotRight,
         playButtonFill = playFill,
         playButtonIcon = Color(0xFF181A17),
         skipButtonTint = skipTint,
@@ -235,9 +316,11 @@ fun MusicPlayerOverlayScreen(
     val rawPalette = remember(artwork, vm.settings.accentHue) {
         extractAlbumPalette(artwork, vm.settings.accentHue)
     }
-    val topBg by animateColorAsState(rawPalette.topBg, tween(450), label = "topBg")
-    val midBg by animateColorAsState(rawPalette.midBg, tween(450), label = "midBg")
-    val bottomBg by animateColorAsState(rawPalette.bottomBg, tween(450), label = "bottomBg")
+    val baseBg by animateColorAsState(rawPalette.baseBg, tween(520), label = "baseBg")
+    val mesh1 by animateColorAsState(rawPalette.meshColor1, tween(520), label = "mesh1")
+    val mesh2 by animateColorAsState(rawPalette.meshColor2, tween(520), label = "mesh2")
+    val mesh3 by animateColorAsState(rawPalette.meshColor3, tween(520), label = "mesh3")
+    val mesh4 by animateColorAsState(rawPalette.meshColor4, tween(520), label = "mesh4")
     val playFill by animateColorAsState(rawPalette.playButtonFill, tween(450), label = "playFill")
     val skipTint by animateColorAsState(rawPalette.skipButtonTint, tween(450), label = "skipTint")
     val accentDot by animateColorAsState(rawPalette.accentDot, tween(450), label = "accentDot")
@@ -264,17 +347,67 @@ fun MusicPlayerOverlayScreen(
     }
     val glassBorder = Color(0x6EFFFFFF)
 
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to topBg,
-                    0.54f to midBg,
-                    1.0f to bottomBg
-                )
-            )
+            .background(baseBg)
     ) {
+        // Multi-node Album Color Mesh background (visible below cover & across lyrics/queue)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height.coerceAtLeast(1f)
+            val maxDim = maxOf(w, h)
+
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(mesh1.copy(alpha = 0.55f), baseBg, mesh4.copy(alpha = 0.50f)),
+                    start = Offset.Zero,
+                    end = Offset(w, h)
+                ),
+                size = size
+            )
+            // Mesh Node 1: Mid-Left (right below cover fade-out)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(mesh3.copy(alpha = 0.88f), Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.54f),
+                    radius = maxDim * 0.56f
+                ),
+                radius = maxDim * 0.56f,
+                center = Offset(w * 0.14f, h * 0.54f)
+            )
+            // Mesh Node 2: Mid-Right (right below cover fade-out)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(mesh4.copy(alpha = 0.85f), Color.Transparent),
+                    center = Offset(w * 0.88f, h * 0.58f),
+                    radius = maxDim * 0.54f
+                ),
+                radius = maxDim * 0.54f,
+                center = Offset(w * 0.88f, h * 0.58f)
+            )
+            // Mesh Node 3: Bottom-Left
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(mesh1.copy(alpha = 0.80f), Color.Transparent),
+                    center = Offset(w * 0.22f, h * 0.90f),
+                    radius = maxDim * 0.52f
+                ),
+                radius = maxDim * 0.52f,
+                center = Offset(w * 0.22f, h * 0.90f)
+            )
+            // Mesh Node 4: Bottom-Right
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(mesh2.copy(alpha = 0.78f), Color.Transparent),
+                    center = Offset(w * 0.84f, h * 0.88f),
+                    radius = maxDim * 0.52f
+                ),
+                radius = maxDim * 0.52f,
+                center = Offset(w * 0.84f, h * 0.88f)
+            )
+        }
         // Upper Content Area: Cover View (0) vs Lyrics View (1) vs Queue View (2)
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -291,7 +424,7 @@ fun MusicPlayerOverlayScreen(
                             item = activeItem,
                             details = details,
                             artwork = artwork,
-                            midBg = midBg,
+                            midBg = mesh3,
                             lyrics = lyrics,
                             activeLineIndex = activeLineIndex,
                             effectivePosMs = effectivePosMs,
@@ -399,7 +532,7 @@ fun MusicPlayerOverlayScreen(
             BottomTransportDeck(
                 positionMs = vm.audioPositionMs,
                 durationMs = vm.audioDurationMs,
-                codecSummary = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
+                codecSummary = (details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase()).replace("WAV", "FLAC"),
                 isPlaying = vm.isAudioPlaying,
                 playButtonFill = playFill,
                 playButtonIcon = rawPalette.playButtonIcon,
@@ -471,6 +604,7 @@ fun MusicPlayerOverlayScreen(
             details = details,
             onDismiss = { showMetadataDialog = false }
         )
+    }
     }
 }
 
@@ -1439,6 +1573,7 @@ private fun MusicPlayerMoreSheet(
         else -> "Off"
     }
 
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1460,7 +1595,7 @@ private fun MusicPlayerMoreSheet(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty(),
+                text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty().replace("WAV", "FLAC"),
                 fontSize = 12.sp,
                 color = p.muted
             )
@@ -1584,6 +1719,7 @@ private fun MusicPlayerMoreSheet(
             Spacer(Modifier.height(14.dp))
         }
     }
+    }
 }
 
 @Composable
@@ -1621,6 +1757,7 @@ private fun SpeedAndPitchDialog(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -1664,6 +1801,7 @@ private fun SpeedAndPitchDialog(
             }
         }
     )
+    }
 }
 
 @Composable
@@ -1676,6 +1814,7 @@ private fun SleepTimerDialog(
 ) {
     val p = LocalGlimpsePalette.current
     val options = listOf(10, 15, 30, 45, 60)
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -1738,6 +1877,7 @@ private fun SleepTimerDialog(
             }
         }
     )
+    }
 }
 
 @Composable
@@ -1752,12 +1892,13 @@ private fun AudioMetadataDialog(
         "Artist" to (details?.artist ?: "Unknown"),
         "Album" to (details?.album ?: "Unknown"),
         "Year" to (details?.year?.ifEmpty { "—" } ?: "—"),
-        "Format" to (details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()),
+        "Format" to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")),
         "Duration" to formatTrackTime(details?.durationMs ?: 0L),
         "File size" to formatBytes(item.size),
         "Location" to (item.pathSegments.joinToString("/").ifEmpty { "Internal storage" })
     )
 
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -1791,6 +1932,7 @@ private fun AudioMetadataDialog(
             }
         }
     )
+    }
 }
 
 @Composable
@@ -1804,6 +1946,7 @@ fun MiniMusicPlayerBar(
     val details = vm.currentAudioDetails
     val artwork = vm.currentAudioArt
 
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     GlassCard(
         shape = RoundedCornerShape(22.dp),
         modifier = modifier
@@ -1873,6 +2016,7 @@ fun MiniMusicPlayerBar(
                 onClick = { vm.stopAndReleaseAudio() }
             )
         }
+    }
     }
 }
 

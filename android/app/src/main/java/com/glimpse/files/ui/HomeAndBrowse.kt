@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -124,25 +127,47 @@ fun HomeTabContent(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Fixed spacings between elements; card & circle sizes scale proportionally to screen height
+        // Fixed spacings between elements; element heights distribute exact remaining height above nav pill
         val showRecent = vm.settings.showRecentCarousel
         val showPinned = vm.settings.showPinnedBar
         val rowCount = ((activeShortcuts.size + 3) / 4).coerceIn(1, 2)
 
-        val fixedSectionGap = 14.dp
+        val fixedSectionGap = 10.dp
         val topPad = 4.dp
+        val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val navPillH = 58.dp * m.scale
-        val bottomNavReserve = navPillH + 22.dp
+        val bottomNavReserve = navBarInset + navPillH + 24.dp
 
-        val availH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(360.dp)
+        val sectionCount = 2 + (if (showRecent) 1 else 0) + (if (showPinned) 1 else 0)
+        val totalSectionGaps = fixedSectionGap * (sectionCount - 1)
 
-        // Proportional heights calibrated so shortcuts get ample breathing room and pinned folders sit right above nav bar
-        val storageH = availH * 0.240f
-        val circleSize = availH * 0.088f
-        val recentCardH = availH * 0.230f
-        val pinPillH = availH * 0.068f
+        // Exact fixed overhead inside sections (headers, row gaps, label lines)
+        val shortcutsHeaderH = 26.dp
+        val shortcutsInnerGap = 10.dp
+        val circleToLabelGap = 5.dp
+        val labelLineH = 14.dp
+        val shortcutsFixedOverhead = shortcutsHeaderH +
+            (shortcutsInnerGap * rowCount) +
+            ((circleToLabelGap + labelLineH) * rowCount)
 
-        val elemScale = (availH / 630.dp).coerceIn(0.84f, 1.45f)
+        val recentFixedOverhead = if (showRecent) (20.dp + 8.dp) else 0.dp
+
+        val usableH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(300.dp)
+        val flexH = (usableH - totalSectionGaps - shortcutsFixedOverhead - recentFixedOverhead).coerceAtLeast(180.dp)
+
+        // Proportional weights summing to 1.0f so Pinned Folders sit cleanly above the nav pill on any screen
+        val wStorage = 0.345f
+        val wShortcuts = 0.112f * rowCount
+        val wRecent = if (showRecent) 0.333f else 0f
+        val wPinned = if (showPinned) 0.098f else 0f
+        val wTotal = (wStorage + wShortcuts + wRecent + wPinned).coerceAtLeast(0.1f)
+
+        val storageH = (flexH * (wStorage / wTotal)).coerceAtLeast(112.dp)
+        val circleSize = (flexH * (0.112f / wTotal)).coerceAtLeast(42.dp)
+        val recentCardH = if (showRecent) (flexH * (wRecent / wTotal)).coerceAtLeast(108.dp) else 0.dp
+        val pinPillH = if (showPinned) (flexH * (wPinned / wTotal)).coerceAtLeast(36.dp) else 0.dp
+
+        val elemScale = (storageH / 160.dp).coerceIn(0.84f, 1.45f)
         val isSplitScreenCompact = maxHeight < 460.dp
 
         Column(
@@ -246,7 +271,7 @@ fun HomeTabContent(
             }
 
             // 2. Quick Categories Header + Rounded Glass Circle Shortcuts
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -340,7 +365,7 @@ fun HomeTabContent(
                                         modifier = Modifier.size(circleIconSize)
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(5.dp))
                                 Text(
                                     text = spec.label,
                                     fontSize = (11.5f * elemScale).sp,
