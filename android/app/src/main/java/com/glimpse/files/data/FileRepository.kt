@@ -1110,6 +1110,7 @@ class FileRepository(private val ctx: Context) {
         val lineTagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
         val wordTagRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
         val metaTagRegex = Regex("""^\[[a-zA-Z]{2,}:.*]$""")
+        val instrumentalMarkerRegex = Regex("""^(?:[♪♫♬♩•·.…\-~_\s]+|\(?\[?instrumental]?\)?)$""", RegexOption.IGNORE_CASE)
 
         fun parseTimestampMs(m: MatchResult): Long {
             val min = m.groupValues[1].toLongOrNull() ?: 0L
@@ -1124,7 +1125,7 @@ class FileRepository(private val ctx: Context) {
             return min * 60_000L + sec * 1000L + ms
         }
 
-        data class RawTimedLine(val startMs: Long, val body: String)
+        data class RawTimedLine(val startMs: Long, val body: String, val isExplicitBreak: Boolean)
         val timedEntries = ArrayList<RawTimedLine>()
         val plainLines = ArrayList<String>()
         var explicitWordSync = false
@@ -1140,13 +1141,15 @@ class FileRepository(private val ctx: Context) {
                 continue
             }
             val lyricBody = lineTagRegex.replace(trimmed, "").trim()
-            if (lyricBody.isEmpty()) continue
+            val cleanNoWordTags = wordTagRegex.replace(lyricBody, "").trim()
+            val isBreak = cleanNoWordTags.isEmpty() || instrumentalMarkerRegex.matches(cleanNoWordTags)
             for (m in matches) {
-                timedEntries.add(RawTimedLine(parseTimestampMs(m), lyricBody))
+                timedEntries.add(RawTimedLine(parseTimestampMs(m), if (isBreak) "" else lyricBody, isBreak))
             }
         }
 
-        if (timedEntries.isEmpty()) {
+        val hasRealTimedText = timedEntries.any { !it.isExplicitBreak }
+        if (!hasRealTimedText) {
             if (plainLines.isEmpty()) return null
             val lines = plainLines.map { text ->
                 val tokens = text.split(Regex("""\s+""")).filter { it.isNotEmpty() }
@@ -1166,13 +1169,49 @@ class FileRepository(private val ctx: Context) {
         }
 
         val sorted = timedEntries.sortedBy { it.startMs }
-        val builtLines = ArrayList<LyricLine>(sorted.size)
+        val builtLines = ArrayList<LyricLine>(sorted.size + 6)
+
+        // 1. Intro instrumental break if first vocal line starts >= 4.5s into the track
+        val firstNonBreak = sorted.firstOrNull { !it.isExplicitBreak }
+        if (firstNonBreak != null && firstNonBreak.startMs >= 4500L) {
+            builtLines.add(
+                LyricLine(
+                    startMs = 0L,
+                    endMs = firstNonBreak.startMs,
+                    text = "",
+                    words = emptyList(),
+                    isInstrumental = true
+                )
+            )
+        }
 
         for (idx in sorted.indices) {
             val entry = sorted[idx]
             val lineStart = entry.startMs
-            val lineEnd = if (idx + 1 < sorted.size) {
-                maxOf(lineStart + 250L, sorted[idx + 1].startMs)
+            val nextStart = sorted.getOrNull(idx + 1)?.startMs
+
+            if (entry.isExplicitBreak) {
+                // Explicit blank timestamp or instrumental marker in LRC
+                val nextReal = sorted.drop(idx + 1).firstOrNull { !it.isExplicitBreak }
+                if (nextReal != null) {
+                    val breakEnd = nextReal.startMs
+                    if (breakEnd - lineStart >= 2800L && builtLines.lastOrNull()?.isInstrumental != true) {
+                        builtLines.add(
+                            LyricLine(
+                                startMs = lineStart,
+                                endMs = breakEnd,
+                                text = "",
+                                words = emptyList(),
+                                isInstrumental = true
+                            )
+                        )
+                    }
+                }
+                continue
+            }
+
+            val rawLineEnd = if (nextStart != null) {
+                maxOf(lineStart + 250L, nextStart)
             } else {
                 lineStart + 5000L
             }
@@ -1186,12 +1225,13 @@ class FileRepository(private val ctx: Context) {
                     val wStart = parseTimestampMs(wm)
                     val textStart = wm.range.last + 1
                     val textEnd = if (wi + 1 < wordMatches.size) wordMatches[wi + 1].range.first else entry.body.length
+                    val chunk = entry.body.substring(textStart, textEnd).trim()
                     val wEnd = if (wi + 1 < wordMatches.size) {
                         maxOf(wStart + 60L, parseTimestampMs(wordMatches[wi + 1]))
                     } else {
-                        maxOf(wStart + 120L, lineEnd)
+                        val estLastWordDur = (450L + chunk.length * 90L).coerceIn(500L, 2400L)
+                        minOf(maxOf(wStart + 120L, rawLineEnd), wStart + estLastWordDur)
                     }
-                    val chunk = entry.body.substring(textStart, textEnd).trim()
                     if (chunk.isNotEmpty()) {
                         val subWords = chunk.split(Regex("""\s+""")).filter { it.isNotEmpty() }
                         val subSpan = (wEnd - wStart).coerceAtLeast(1L)
@@ -1203,23 +1243,47 @@ class FileRepository(private val ctx: Context) {
                     }
                 }
                 val cleanDisplay = wordTagRegex.replace(entry.body, "").replace(Regex("""\s+"""), " ").trim()
+                val lastWordEnd = words.lastOrNull()?.endMs ?: rawLineEnd
+                val nextEntryIsBreak = sorted.getOrNull(idx + 1)?.isExplicitBreak == true
+                val gapAfterWords = if (nextStart != null) nextStart - lastWordEnd else 0L
+                val shouldInsertBreak = !nextEntryIsBreak && nextStart != null && gapAfterWords >= 4500L
+                val finalEnd = if (shouldInsertBreak) minOf(rawLineEnd, lastWordEnd + 450L) else rawLineEnd
+
                 builtLines.add(
                     LyricLine(
                         startMs = lineStart,
-                        endMs = lineEnd,
+                        endMs = finalEnd,
                         text = cleanDisplay,
-                        words = words.ifEmpty { listOf(LyricWord(cleanDisplay, lineStart, lineEnd)) }
+                        words = words.ifEmpty { listOf(LyricWord(cleanDisplay, lineStart, finalEnd)) },
+                        isInstrumental = false
                     )
                 )
+
+                if (shouldInsertBreak && nextStart != null && nextStart - finalEnd >= 3500L) {
+                    builtLines.add(
+                        LyricLine(
+                            startMs = finalEnd,
+                            endMs = nextStart,
+                            text = "",
+                            words = emptyList(),
+                            isInstrumental = true
+                        )
+                    )
+                }
             } else {
+                val nextEntryIsBreak = sorted.getOrNull(idx + 1)?.isExplicitBreak == true
+                val estSingDur = (1800L + entry.body.length * 95L).coerceIn(2800L, 6200L)
+                val shouldInsertBreak = !nextEntryIsBreak && nextStart != null && (nextStart - lineStart) >= (estSingDur + 4800L)
+                val finalEnd = if (shouldInsertBreak) lineStart + estSingDur else rawLineEnd
+
                 val tokens = entry.body.split(Regex("""\s+""")).filter { it.isNotEmpty() }
                 val totalChars = tokens.sumOf { it.length }.coerceAtLeast(1)
-                val lineDur = (lineEnd - lineStart).coerceAtLeast(250L)
+                val lineDur = (finalEnd - lineStart).coerceAtLeast(250L)
                 var cursorMs = lineStart
                 val words = tokens.mapIndexed { ti, tok ->
                     val wStart = cursorMs
                     val wDur = if (ti == tokens.lastIndex) {
-                        (lineEnd - wStart).coerceAtLeast(60L)
+                        (finalEnd - wStart).coerceAtLeast(60L)
                     } else {
                         ((lineDur * tok.length) / totalChars).coerceAtLeast(40L)
                     }
@@ -1229,11 +1293,24 @@ class FileRepository(private val ctx: Context) {
                 builtLines.add(
                     LyricLine(
                         startMs = lineStart,
-                        endMs = lineEnd,
+                        endMs = finalEnd,
                         text = entry.body,
-                        words = words
+                        words = words,
+                        isInstrumental = false
                     )
                 )
+
+                if (shouldInsertBreak && nextStart != null) {
+                    builtLines.add(
+                        LyricLine(
+                            startMs = finalEnd,
+                            endMs = nextStart,
+                            text = "",
+                            words = emptyList(),
+                            isInstrumental = true
+                        )
+                    )
+                }
             }
         }
 
@@ -1245,7 +1322,6 @@ class FileRepository(private val ctx: Context) {
             sourceLabel = "$baseSourceLabel · $syncTag"
         )
     }
-
 
     suspend fun loadVideoDetails(item: FileItem): VideoDetails = withContext(Dispatchers.IO) {
         val f = File(resolveDir(item.pathSegments), item.name)

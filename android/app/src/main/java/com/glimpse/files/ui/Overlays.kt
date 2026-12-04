@@ -1459,7 +1459,8 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     vm.updateSettings(s.copy(romanizeMode = mode))
                     showRomanizeSheet = false
                 },
-                onDismiss = { showRomanizeSheet = false }
+                onDismiss = { showRomanizeSheet = false },
+                useMusicPlayerFont = false
             )
         }
     }

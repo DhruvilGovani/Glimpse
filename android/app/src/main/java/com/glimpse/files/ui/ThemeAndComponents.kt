@@ -34,9 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.glimpse.files.R
@@ -226,6 +229,14 @@ fun buildGlimpsePalette(
 }
 
 
+val AppFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold)
+)
+
 val GlimpseFontFamily = FontFamily(
     Font(R.font.poppins_regular, FontWeight.Normal),
     Font(R.font.poppins_medium, FontWeight.Medium),
@@ -233,6 +244,29 @@ val GlimpseFontFamily = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold),
     Font(R.font.poppins_extrabold, FontWeight.ExtraBold)
 )
+
+private val BaseMaterialTypography = Typography()
+
+private fun buildTypographyWithFont(family: FontFamily): Typography = Typography(
+    displayLarge = BaseMaterialTypography.displayLarge.copy(fontFamily = family),
+    displayMedium = BaseMaterialTypography.displayMedium.copy(fontFamily = family),
+    displaySmall = BaseMaterialTypography.displaySmall.copy(fontFamily = family),
+    headlineLarge = BaseMaterialTypography.headlineLarge.copy(fontFamily = family),
+    headlineMedium = BaseMaterialTypography.headlineMedium.copy(fontFamily = family),
+    headlineSmall = BaseMaterialTypography.headlineSmall.copy(fontFamily = family),
+    titleLarge = BaseMaterialTypography.titleLarge.copy(fontFamily = family),
+    titleMedium = BaseMaterialTypography.titleMedium.copy(fontFamily = family),
+    titleSmall = BaseMaterialTypography.titleSmall.copy(fontFamily = family),
+    bodyLarge = BaseMaterialTypography.bodyLarge.copy(fontFamily = family),
+    bodyMedium = BaseMaterialTypography.bodyMedium.copy(fontFamily = family),
+    bodySmall = BaseMaterialTypography.bodySmall.copy(fontFamily = family),
+    labelLarge = BaseMaterialTypography.labelLarge.copy(fontFamily = family),
+    labelMedium = BaseMaterialTypography.labelMedium.copy(fontFamily = family),
+    labelSmall = BaseMaterialTypography.labelSmall.copy(fontFamily = family)
+)
+
+val AppTypography = buildTypographyWithFont(AppFontFamily)
+val MusicPlayerTypography = buildTypographyWithFont(GlimpseFontFamily)
 
 @Composable
 fun GlimpseTheme(
@@ -314,7 +348,11 @@ fun GlimpseTheme(
         LocalGlimpsePalette provides palette,
         LocalGlimpseMetrics provides metrics
     ) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = AppTypography) {
+            ProvideTextStyle(value = TextStyle(fontFamily = AppFontFamily)) {
+                content()
+            }
+        }
     }
 }
 

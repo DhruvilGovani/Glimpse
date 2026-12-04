@@ -60,7 +60,7 @@ object LyricsRomanizer {
     }
 
     fun romanizeLineWords(line: LyricLine, mode: RomanizeMode): LyricLine {
-        if (!mode.isEnabled) return line
+        if (!mode.isEnabled || line.isInstrumental) return line
         val hasNonLatin = containsNonLatinScript(line.text)
         if (!hasNonLatin && !mode.includeEnglish) return line
 

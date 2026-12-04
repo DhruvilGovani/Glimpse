@@ -181,7 +181,8 @@ data class LyricLine(
     val startMs: Long,
     val endMs: Long,
     val text: String,
-    val words: List<LyricWord>
+    val words: List<LyricWord>,
+    val isInstrumental: Boolean = false
 )
 
 data class ParsedLyrics(

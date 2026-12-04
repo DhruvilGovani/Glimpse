@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
@@ -100,6 +101,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -436,7 +438,7 @@ fun MusicPlayerOverlayScreen(
         }
     }
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -612,7 +614,7 @@ fun MusicPlayerOverlayScreen(
                                         .background(accentDot)
                                 )
                                 Text(
-                                    text = "BG Play",
+                                    text = "BG",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White
@@ -864,7 +866,25 @@ private fun NowPlayingCoverSection(
                     .clickable(onClick = onOpenLyrics)
                     .padding(top = 2.dp, bottom = 2.dp)
             ) {
-                if (previewLine != null) {
+                if (previewLine != null && previewLine.isInstrumental) {
+                    val breakDur = (previewLine.endMs - previewLine.startMs).coerceAtLeast(1L)
+                    val breakProg = ((effectivePosMs - previewLine.startMs).toFloat() / breakDur.toFloat()).coerceIn(0f, 1f)
+                    InstrumentalBreakDots(
+                        progress = breakProg,
+                        isActive = true,
+                        isPast = false,
+                        dotSize = 7.dp,
+                        spacing = 3.dp,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = BrokenIcons.ChevronRight,
+                        contentDescription = "Open full lyrics",
+                        tint = Color(0x99FFFFFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else if (previewLine != null) {
                     val isSyncedLine = lyrics?.isSynced == true
                     val annotatedPreview = buildWordSyncedAnnotatedString(
                         line = previewLine,
@@ -1116,6 +1136,32 @@ private fun FullLyricsSection(
                 itemsIndexed(lyrics.lines) { idx, line ->
                     val isActive = lyrics.isSynced && idx == activeLineIndex
                     val isPast = lyrics.isSynced && activeLineIndex >= 0 && idx < activeLineIndex
+
+                    if (line.isInstrumental) {
+                        val breakDur = (line.endMs - line.startMs).coerceAtLeast(1L)
+                        val breakProg = if (isActive) {
+                            ((effectivePosMs - line.startMs).toFloat() / breakDur.toFloat()).coerceIn(0f, 1f)
+                        } else if (isPast) 1f else 0f
+
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = lyrics.isSynced) {
+                                    onSeekToMs(line.startMs)
+                                }
+                                .padding(vertical = (8f * clampedScale).dp)
+                        ) {
+                            InstrumentalBreakDots(
+                                progress = breakProg,
+                                isActive = isActive,
+                                isPast = isPast,
+                                dotSize = (10.5f * clampedScale).dp,
+                                spacing = (6f * clampedScale).dp
+                            )
+                        }
+                    } else {
                     val displayLine = remember(line, romanizeMode) {
                         if (romanizeMode.isInstead) LyricsRomanizer.romanizeLineWords(line, romanizeMode)
                         else line
@@ -1174,6 +1220,7 @@ private fun FullLyricsSection(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1768,7 +1815,7 @@ private fun MusicPlayerMoreSheet(
         else -> "Off"
     }
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1959,7 +2006,7 @@ private fun SpeedAndPitchDialog(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -2016,7 +2063,7 @@ private fun SleepTimerDialog(
 ) {
     val p = LocalGlimpsePalette.current
     val options = listOf(10, 15, 30, 45, 60)
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -2100,7 +2147,7 @@ private fun AudioMetadataDialog(
         "Location" to (item.pathSegments.joinToString("/").ifEmpty { "Internal storage" })
     )
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
@@ -2361,7 +2408,7 @@ fun MiniMusicTitleBadge(
     val details = vm.currentAudioDetails
     val titleText = details?.title ?: track.name.substringBeforeLast('.', track.name)
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    MusicPlayerFontScope {
         GlassCard(
             shape = CircleShape,
             modifier = modifier.height(58.dp * m.scale)
@@ -2403,12 +2450,13 @@ fun formatTrackTime(ms: Long): String {
 fun RomanizeLyricsBottomSheet(
     currentMode: RomanizeMode,
     onSelectMode: (RomanizeMode) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    useMusicPlayerFont: Boolean = true
 ) {
     val p = LocalGlimpsePalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+    val sheetContent: @Composable () -> Unit = {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
@@ -2474,4 +2522,86 @@ fun RomanizeLyricsBottomSheet(
             }
         }
     }
+
+    if (useMusicPlayerFont) {
+        MusicPlayerFontScope { sheetContent() }
+    } else {
+        sheetContent()
+    }
 }
+
+@Composable
+private fun MusicPlayerFontScope(
+    content: @Composable () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        typography = MusicPlayerTypography
+    ) {
+        ProvideTextStyle(
+            value = TextStyle(fontFamily = GlimpseFontFamily),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun InstrumentalBreakDots(
+    progress: Float,
+    isActive: Boolean,
+    isPast: Boolean,
+    dotSize: Dp,
+    spacing: Dp,
+    modifier: Modifier = Modifier
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        modifier = modifier
+    ) {
+        for (i in 0..2) {
+            val segStart = i / 3f
+            val segEnd = (i + 1) / 3f
+            val dotProgress = if (isActive) {
+                ((clamped - segStart) / (segEnd - segStart)).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val dotAlpha = when {
+                isActive -> 0.30f + 0.70f * dotProgress
+                isPast -> 0.24f
+                else -> 0.36f
+            }
+            val dotScale = if (isActive) (0.84f + 0.26f * dotProgress) else 0.90f
+
+            Canvas(
+                modifier = Modifier.size(dotSize * 1.65f)
+            ) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val baseRadius = (dotSize.toPx() / 2f) * dotScale
+                if (isActive && dotProgress > 0.08f) {
+                    val glowRadius = baseRadius * 2.15f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.45f * dotProgress),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = glowRadius
+                        ),
+                        radius = glowRadius,
+                        center = center
+                    )
+                }
+                drawCircle(
+                    color = Color.White.copy(alpha = dotAlpha),
+                    radius = baseRadius,
+                    center = center
+                )
+            }
+        }
+    }
+}
+
