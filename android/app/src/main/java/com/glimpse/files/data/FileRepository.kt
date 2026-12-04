@@ -71,6 +71,7 @@ class FileRepository(private val ctx: Context) {
 
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
+        val romKey = prefs.getString("romanize_mode", RomanizeMode.Off.key) ?: RomanizeMode.Off.key
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
         val cornerKey = prefs.getString("corner_style", CornerStyle.Balanced.key) ?: CornerStyle.Balanced.key
@@ -126,6 +127,7 @@ class FileRepository(private val ctx: Context) {
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
             isGridView = prefs.getBoolean("grid", false),
             lyricsFontScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.75f, 1.50f),
+            romanizeMode = RomanizeMode.fromKey(romKey),
             largeFileMinMb = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096),
             homeShortcuts = shortcuts,
             binRetentionDays = prefs.getInt("bin", 14),

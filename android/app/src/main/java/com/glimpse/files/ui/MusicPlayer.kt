@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -92,8 +94,10 @@ import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.LyricLine
+import com.glimpse.files.data.LyricsRomanizer
 import com.glimpse.files.data.ParsedLyrics
 import com.glimpse.files.data.RepeatMode
+import com.glimpse.files.data.RomanizeMode
 import kotlin.math.roundToInt
 
 private data class AlbumPlayerPalette(
@@ -301,6 +305,7 @@ fun MusicPlayerOverlayScreen(
     // 0 = Cover Art view (19311.png), 1 = Full Lyrics view (19312.png), 2 = Queue view
     var playerPage by remember { mutableIntStateOf(0) }
     var showMoreSheet by remember { mutableStateOf(false) }
+    var showRomanizeSheet by remember { mutableStateOf(false) }
     var showSpeedPitchDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMetadataDialog by remember { mutableStateOf(false) }
@@ -428,6 +433,7 @@ fun MusicPlayerOverlayScreen(
                             lyrics = lyrics,
                             activeLineIndex = activeLineIndex,
                             effectivePosMs = effectivePosMs,
+                            romanizeMode = vm.settings.romanizeMode,
                             onOpenMore = { showMoreSheet = true },
                             onOpenLyrics = { playerPage = 1 }
                         )
@@ -440,6 +446,7 @@ fun MusicPlayerOverlayScreen(
                             effectivePosMs = effectivePosMs,
                             lyricsOffsetMs = vm.lyricsOffsetMs,
                             fontScale = vm.settings.lyricsFontScale,
+                            romanizeMode = vm.settings.romanizeMode,
                             onSeekToMs = { targetMs ->
                                 vm.seekAudioTo((targetMs - vm.lyricsOffsetMs).coerceAtLeast(0L))
                             },
@@ -554,6 +561,10 @@ fun MusicPlayerOverlayScreen(
             vm = vm,
             details = details,
             onDismiss = { showMoreSheet = false },
+            onOpenRomanize = {
+                showMoreSheet = false
+                showRomanizeSheet = true
+            },
             onOpenSpeedPitch = {
                 showMoreSheet = false
                 showSpeedPitchDialog = true
@@ -570,6 +581,17 @@ fun MusicPlayerOverlayScreen(
                 showMoreSheet = false
                 lrcPicker.launch(arrayOf("*/*"))
             }
+        )
+    }
+
+    if (showRomanizeSheet) {
+        RomanizeLyricsBottomSheet(
+            currentMode = vm.settings.romanizeMode,
+            onSelectMode = { mode ->
+                vm.updateSettings(vm.settings.copy(romanizeMode = mode))
+                showRomanizeSheet = false
+            },
+            onDismiss = { showRomanizeSheet = false }
         )
     }
 
@@ -617,6 +639,7 @@ private fun NowPlayingCoverSection(
     lyrics: ParsedLyrics?,
     activeLineIndex: Int,
     effectivePosMs: Long,
+    romanizeMode: RomanizeMode,
     onOpenMore: () -> Unit,
     onOpenLyrics: () -> Unit
 ) {
@@ -731,11 +754,16 @@ private fun NowPlayingCoverSection(
 
             Spacer(Modifier.height(10.dp))
 
-            // Single active lyric line with word-to-word highlight + '>' chevron directly above progress bar
-            val previewLine = when {
+            // Single active lyric line with word-to-word highlight + space-aware tail reveal + '>' chevron
+            val rawPreviewLine = when {
                 lyrics == null || lyrics.lines.isEmpty() -> null
                 lyrics.isSynced && activeLineIndex in lyrics.lines.indices -> lyrics.lines[activeLineIndex]
                 else -> lyrics.lines.firstOrNull()
+            }
+            val previewLine = remember(rawPreviewLine, romanizeMode) {
+                if (rawPreviewLine == null) null
+                else if (romanizeMode.isInstead) LyricsRomanizer.romanizeLineWords(rawPreviewLine, romanizeMode)
+                else rawPreviewLine
             }
 
             Row(
@@ -747,22 +775,71 @@ private fun NowPlayingCoverSection(
                     .padding(top = 2.dp, bottom = 2.dp)
             ) {
                 if (previewLine != null) {
+                    val isSyncedLine = lyrics?.isSynced == true
                     val annotatedPreview = buildWordSyncedAnnotatedString(
                         line = previewLine,
                         effectivePosMs = effectivePosMs,
-                        isSynced = lyrics?.isSynced == true,
+                        isSynced = isSyncedLine,
                         isActiveLine = true,
                         glow = true
                     )
-                    Text(
-                        text = annotatedPreview,
-                        fontSize = 15.sp,
-                        fontFamily = GlimpseFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
+                    val lineDuration = (previewLine.endMs - previewLine.startMs).coerceAtLeast(1L)
+                    val lineProgress = if (isSyncedLine) {
+                        ((effectivePosMs - previewLine.startMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+
+                    val hScrollState = rememberScrollState()
+                    LaunchedEffect(previewLine.startMs, previewLine.text) {
+                        hScrollState.scrollTo(0)
+                    }
+                    LaunchedEffect(lineProgress, hScrollState.maxValue, isSyncedLine) {
+                        val maxScroll = hScrollState.maxValue
+                        if (maxScroll > 0) {
+                            if (isSyncedLine) {
+                                // Show start of line initially; once space runs out (>32% progress),
+                                // smoothly slide to reveal the end/backwards portion of the line.
+                                val revealFrac = ((lineProgress - 0.32f) / 0.58f).coerceIn(0f, 1f)
+                                hScrollState.scrollTo((maxScroll * revealFrac).roundToInt())
+                            } else {
+                                kotlinx.coroutines.delay(900L)
+                                hScrollState.animateScrollTo(maxScroll, tween(2200))
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val maxS = hScrollState.maxValue
+                                if (maxS > 0) {
+                                    val curS = hScrollState.value
+                                    val leftStop = if (curS > 2) 0.05f else 0.0f
+                                    val rightStop = if (curS < maxS - 2) 0.94f else 1.0f
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            0.0f to if (leftStop > 0f) Color.Transparent else Color.Black,
+                                            leftStop to Color.Black,
+                                            rightStop to Color.Black,
+                                            1.0f to if (rightStop < 1f) Color.Transparent else Color.Black
+                                        ),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                            }
+                            .horizontalScroll(hScrollState, enabled = false)
+                    ) {
+                        Text(
+                            text = annotatedPreview,
+                            fontSize = 15.sp,
+                            fontFamily = GlimpseFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = BrokenIcons.ChevronRight,
@@ -799,6 +876,7 @@ private fun FullLyricsSection(
     effectivePosMs: Long,
     lyricsOffsetMs: Long,
     fontScale: Float,
+    romanizeMode: RomanizeMode,
     onSeekToMs: (Long) -> Unit,
     onPickLrc: () -> Unit,
     onOpenMore: () -> Unit
@@ -948,31 +1026,35 @@ private fun FullLyricsSection(
                 itemsIndexed(lyrics.lines) { idx, line ->
                     val isActive = lyrics.isSynced && idx == activeLineIndex
                     val isPast = lyrics.isSynced && activeLineIndex >= 0 && idx < activeLineIndex
+                    val displayLine = remember(line, romanizeMode) {
+                        if (romanizeMode.isInstead) LyricsRomanizer.romanizeLineWords(line, romanizeMode)
+                        else line
+                    }
+                    val subRomanText = remember(line.text, romanizeMode) {
+                        if (romanizeMode.isUnderLine) LyricsRomanizer.romanizeLine(line.text, romanizeMode)
+                        else null
+                    }
                     val styledText = if (isActive) {
                         buildWordSyncedAnnotatedString(
-                            line = line,
+                            line = displayLine,
                             effectivePosMs = effectivePosMs,
                             isSynced = true,
                             isActiveLine = true,
                             glow = true
                         )
                     } else {
-                        AnnotatedString(line.text)
+                        AnnotatedString(displayLine.text)
                     }
 
-                    Text(
-                        text = styledText,
-                        fontSize = if (isActive) activeFontSp else inactiveFontSp,
-                        lineHeight = if (isActive) activeLineHeightSp else inactiveLineHeightSp,
-                        letterSpacing = (-0.2).sp,
-                        fontFamily = GlimpseFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        color = when {
-                            isActive -> Color.White
-                            isPast -> Color(0x52FFFFFF)
-                            lyrics.isSynced -> Color(0x66FFFFFF)
-                            else -> Color(0xD8FFFFFF)
-                        },
+                    val primaryColor = when {
+                        isActive -> Color.White
+                        isPast -> Color(0x52FFFFFF)
+                        lyrics.isSynced -> Color(0x66FFFFFF)
+                        else -> Color(0xD8FFFFFF)
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
@@ -980,7 +1062,29 @@ private fun FullLyricsSection(
                                 onSeekToMs(line.startMs)
                             }
                             .padding(vertical = 2.dp)
-                    )
+                    ) {
+                        Text(
+                            text = styledText,
+                            fontSize = if (isActive) activeFontSp else inactiveFontSp,
+                            lineHeight = if (isActive) activeLineHeightSp else inactiveLineHeightSp,
+                            letterSpacing = (-0.2).sp,
+                            fontFamily = GlimpseFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            color = primaryColor,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (subRomanText != null) {
+                            Text(
+                                text = subRomanText,
+                                fontSize = ((if (isActive) 16.5f else 15f) * clampedScale).sp,
+                                lineHeight = ((if (isActive) 22f else 20f) * clampedScale).sp,
+                                fontFamily = GlimpseFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                color = if (isActive) Color(0xD8FFFFFF) else Color(0x52FFFFFF),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1432,10 +1536,10 @@ private fun BottomTransportDeck(
 
         Spacer(Modifier.height(22.dp))
 
-        // 4. Bottom Lyrics & Playlist/Queue Mode Switcher Pill (sleeker width, slightly taller)
+        // 4. Bottom Lyrics & Playlist/Queue Mode Switcher Pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .height(54.dp * m.scale)
                 .clip(CircleShape)
@@ -1473,7 +1577,7 @@ private fun ModePillTab(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .width(48.dp * m.scale)
+            .width(58.dp * m.scale)
             .fillMaxHeight()
             .clip(CircleShape)
             .background(if (active) Color(0x2EFFFFFF) else Color.Transparent)
@@ -1555,6 +1659,7 @@ private fun MusicPlayerMoreSheet(
     vm: GlimpseViewModel,
     details: AudioTrackDetails?,
     onDismiss: () -> Unit,
+    onOpenRomanize: () -> Unit,
     onOpenSpeedPitch: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenMetadata: () -> Unit,
@@ -1643,9 +1748,16 @@ private fun MusicPlayerMoreSheet(
                 )
             }
 
-            // 3. Metadata (plus Load .lrc only when there are no lyrics)
+            // 3. Romanize lyrics & Metadata (plus Load .lrc when no lyrics)
             val hasLyrics = details?.lyrics != null && details.lyrics.lines.isNotEmpty()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MoreMenuTile(
+                    icon = BrokenIcons.ChatBubbleOutline,
+                    title = "Romanize lyrics",
+                    subtitle = vm.settings.romanizeMode.label,
+                    onClick = onOpenRomanize,
+                    modifier = Modifier.weight(1f)
+                )
                 MoreMenuTile(
                     icon = BrokenIcons.Info,
                     title = "Metadata",
@@ -1653,15 +1765,15 @@ private fun MusicPlayerMoreSheet(
                     onClick = onOpenMetadata,
                     modifier = Modifier.weight(1f)
                 )
-                if (!hasLyrics) {
-                    MoreMenuTile(
-                        icon = BrokenIcons.ChatBubbleOutline,
-                        title = "Load .lrc",
-                        subtitle = "Pick file",
-                        onClick = onPickLrc,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            }
+            if (!hasLyrics) {
+                MoreMenuTile(
+                    icon = BrokenIcons.Add,
+                    title = "Load .lrc",
+                    subtitle = "Pick external lyrics file",
+                    onClick = onPickLrc,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // 4. Lyrics Sync Offset Stepper
@@ -2029,5 +2141,83 @@ fun formatTrackTime(ms: Long): String {
         String.format("%d:%02d:%02d", hrs, mins, secs)
     } else {
         String.format("%d:%02d", mins, secs)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RomanizeLyricsBottomSheet(
+    currentMode: RomanizeMode,
+    onSelectMode: (RomanizeMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = p.overlayBg,
+            contentColor = p.ink
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = "Romanize lyrics",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+                    Icon(
+                        imageVector = BrokenIcons.Info,
+                        contentDescription = "Transliterates Hindi and other scripts into Latin letters",
+                        tint = p.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                RomanizeMode.entries.forEach { mode ->
+                    val selected = mode == currentMode
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) p.accentSoft else Color.Transparent)
+                            .clickable { onSelectMode(mode) }
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = mode.label,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) p.accent else p.ink,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = BrokenIcons.Check,
+                                contentDescription = "Selected",
+                                tint = p.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }

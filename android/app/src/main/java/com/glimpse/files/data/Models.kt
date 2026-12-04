@@ -148,6 +148,7 @@ data class AppSettings(
     val sortMode: SortMode = SortMode.Newest,
     val isGridView: Boolean = false,
     val lyricsFontScale: Float = 1.0f,
+    val romanizeMode: RomanizeMode = RomanizeMode.Off,
     val largeFileMinMb: Int = 50,
     val homeShortcuts: List<String> = HomeShortcutKey.DEFAULT_KEYS,
     val binRetentionDays: Int = 14,

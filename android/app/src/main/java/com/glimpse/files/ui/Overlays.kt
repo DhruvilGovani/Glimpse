@@ -93,6 +93,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
+import com.glimpse.files.data.RomanizeMode
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
 import com.glimpse.files.data.formatLargeFileThreshold
@@ -896,6 +897,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val s = vm.settings
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var showRomanizeSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSection != null) {
         activeSection = null
@@ -1170,6 +1172,32 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     range = 0.75f..1.50f,
                                     onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
                                 )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showRomanizeSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Romanize lyrics", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = s.romanizeMode.label,
+                                            fontSize = 12.sp,
+                                            color = p.accent
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = "Choose romanize mode",
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1422,6 +1450,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     AppAndDeveloperMenu(vm = vm)
                 }
             }
+        }
+
+        if (showRomanizeSheet) {
+            RomanizeLyricsBottomSheet(
+                currentMode = s.romanizeMode,
+                onSelectMode = { mode ->
+                    vm.updateSettings(s.copy(romanizeMode = mode))
+                    showRomanizeSheet = false
+                },
+                onDismiss = { showRomanizeSheet = false }
+            )
         }
     }
 }
