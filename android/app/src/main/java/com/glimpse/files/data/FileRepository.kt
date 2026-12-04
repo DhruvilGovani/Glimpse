@@ -1554,8 +1554,17 @@ class FileRepository(private val ctx: Context) {
                             } else {
                                 Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { canvasBmp ->
                                     val c = Canvas(canvasBmp)
-                                    drw.setBounds(0, 0, size, size)
-                                    drw.draw(c)
+                                    if (Build.VERSION.SDK_INT >= 26 && drw is android.graphics.drawable.AdaptiveIconDrawable) {
+                                        // Trim the 18% adaptive-icon safe-zone bleed so the app icon fills the whole badge
+                                        c.save()
+                                        c.scale(1.38f, 1.38f, size / 2f, size / 2f)
+                                        drw.setBounds(0, 0, size, size)
+                                        drw.draw(c)
+                                        c.restore()
+                                    } else {
+                                        drw.setBounds(0, 0, size, size)
+                                        drw.draw(c)
+                                    }
                                 }
                             }
                         } else null

@@ -617,21 +617,20 @@ fun FileThumbnailBadge(
         }
     }
 
+    val currentBmp = bitmap
+    val hasLoadedApkBmp = item.ext == "apk" && currentBmp != null && !currentBmp.isRecycled
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(shape)
-            .background(bgBrush)
+            .then(if (hasLoadedApkBmp) Modifier else Modifier.background(bgBrush))
     ) {
-        val currentBmp = bitmap
         if (currentBmp != null && !currentBmp.isRecycled) {
             Image(
                 bitmap = currentBmp.asImageBitmap(),
                 contentDescription = null,
-                contentScale = if (item.ext == "apk") ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(if (item.ext == "apk") 6.dp else 0.dp)
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             val iconTint = if (item.ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp", "mp4", "mkv", "avi", "mov", "webm", "3gp")) {

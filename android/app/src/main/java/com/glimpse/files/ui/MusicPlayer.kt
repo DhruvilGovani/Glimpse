@@ -1298,12 +1298,12 @@ private fun BottomTransportDeck(
 
         Spacer(Modifier.height(22.dp))
 
-        // 4. Bottom Lyrics & Playlist/Queue Mode Switcher Pill (19311.png & 19312.png)
+        // 4. Bottom Lyrics & Playlist/Queue Mode Switcher Pill (sleeker width, slightly taller)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier
-                .height(46.dp * m.scale)
+                .height(54.dp * m.scale)
                 .clip(CircleShape)
                 .background(Color(0x20FFFFFF))
                 .border(1.dp, Color(0x36FFFFFF), CircleShape)
@@ -1335,10 +1335,11 @@ private fun ModePillTab(
     accentDot: Color,
     onClick: () -> Unit
 ) {
+    val m = LocalGlimpseMetrics.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .width(62.dp)
+            .width(48.dp * m.scale)
             .fillMaxHeight()
             .clip(CircleShape)
             .background(if (active) Color(0x2EFFFFFF) else Color.Transparent)

@@ -129,19 +129,18 @@ fun HomeTabContent(
         val showPinned = vm.settings.showPinnedBar
         val rowCount = ((activeShortcuts.size + 3) / 4).coerceIn(1, 2)
 
-        val fixedSectionGap = 12.dp
+        val fixedSectionGap = 14.dp
         val topPad = 4.dp
         val navPillH = 58.dp * m.scale
-        val bottomNavReserve = navPillH + 26.dp
+        val bottomNavReserve = navPillH + 22.dp
 
         val availH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(360.dp)
 
-        // Exact proportions matching 19461.png & user's red-box layout guide:
-        // Storage ~23% of availH, Circle ~7.5% of availH, Recent Card ~22% of availH, Pin Pill ~6.6% of availH
-        val storageH = availH * 0.232f
-        val circleSize = availH * 0.075f
-        val recentCardH = availH * 0.220f
-        val pinPillH = availH * 0.066f
+        // Proportional heights calibrated so shortcuts get ample breathing room and pinned folders sit right above nav bar
+        val storageH = availH * 0.240f
+        val circleSize = availH * 0.088f
+        val recentCardH = availH * 0.230f
+        val pinPillH = availH * 0.068f
 
         val elemScale = (availH / 630.dp).coerceIn(0.84f, 1.45f)
         val isSplitScreenCompact = maxHeight < 460.dp
@@ -246,8 +245,8 @@ fun HomeTabContent(
                 }
             }
 
-            // 2. Quick Categories Header + Compact Rounded Glass Circle Shortcuts (matching red box 2)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 2. Quick Categories Header + Rounded Glass Circle Shortcuts
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -341,7 +340,7 @@ fun HomeTabContent(
                                         modifier = Modifier.size(circleIconSize)
                                     )
                                 }
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = spec.label,
                                     fontSize = (11.5f * elemScale).sp,
