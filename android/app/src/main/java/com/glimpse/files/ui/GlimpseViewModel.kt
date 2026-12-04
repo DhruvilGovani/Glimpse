@@ -709,8 +709,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         playQueueIndex(nextIdx)
     }
 
-    fun skipToPreviousTrack() {
-        if (audioPositionMs > 3000L) {
+    fun skipToPreviousTrack(forcePrevious: Boolean = false) {
+        if (!forcePrevious && audioPositionMs > 3000L) {
             seekAudioTo(0L)
             return
         }

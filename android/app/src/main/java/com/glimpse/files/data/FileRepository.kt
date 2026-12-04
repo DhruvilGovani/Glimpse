@@ -170,6 +170,7 @@ class FileRepository(private val ctx: Context) {
             .putString("sort", s.sortMode.key)
             .putBoolean("grid", s.isGridView)
             .putFloat("lyrics_font_scale", s.lyricsFontScale)
+            .putString("romanize_mode", s.romanizeMode.key)
             .putInt("large_file_min_mb", s.largeFileMinMb.coerceIn(10, 4096))
             .putString("home_shortcuts", shortcutsArr.toString())
             .putInt("bin", s.binRetentionDays)

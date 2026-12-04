@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -365,10 +366,81 @@ fun MusicPlayerOverlayScreen(
     }
     val glassBorder = Color(0x6EFFFFFF)
 
+    var rawPullDownY by remember { mutableFloatStateOf(0f) }
+    var isPullingDown by remember { mutableStateOf(false) }
+    val displayPullDownY by animateFloatAsState(
+        targetValue = if (isPullingDown) rawPullDownY else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "playerPullDownY"
+    )
+
+    val minimizeToMiniPlayer: () -> Unit = {
+        rawPullDownY = 0f
+        isPullingDown = false
+        vm.toggleBackgroundPlay(true)
+        vm.popOverlay()
+    }
+
+    val pullDownModifier = Modifier.pointerInput(Unit) {
+        val triggerPx = 88.dp.toPx()
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var totalDx = 0f
+            var totalDy = 0f
+            var lockedDown = false
+            var cancelled = false
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                    ?: event.changes.firstOrNull()
+                    ?: break
+                if (!change.pressed) break
+                if (change.isConsumed && !lockedDown) {
+                    cancelled = true
+                    break
+                }
+                val delta = change.position - change.previousPosition
+                totalDx += delta.x
+                totalDy += delta.y
+
+                if (!lockedDown) {
+                    if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) >= kotlin.math.abs(totalDy)) {
+                        cancelled = true
+                        break
+                    }
+                    if (totalDy < -touchSlop) {
+                        cancelled = true
+                        break
+                    }
+                    if (totalDy > touchSlop && totalDy > kotlin.math.abs(totalDx) * 1.25f) {
+                        lockedDown = true
+                        isPullingDown = true
+                    }
+                }
+                if (lockedDown) {
+                    change.consume()
+                    rawPullDownY = totalDy.coerceIn(0f, 360f)
+                }
+            }
+
+            if (lockedDown) {
+                val shouldMinimize = !cancelled && totalDy >= triggerPx
+                isPullingDown = false
+                rawPullDownY = 0f
+                if (shouldMinimize) {
+                    minimizeToMiniPlayer()
+                }
+            }
+        }
+    }
+
     ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .offset { IntOffset(0, (displayPullDownY * 0.65f).roundToInt()) }
             .background(baseBg)
     ) {
         // Multi-node Album Color Mesh background (visible below cover & across lyrics/queue)
@@ -438,18 +510,20 @@ fun MusicPlayerOverlayScreen(
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     when (page) {
-                        0 -> NowPlayingCoverSection(
-                            item = activeItem,
-                            details = details,
-                            artwork = artwork,
-                            midBg = mesh3,
-                            lyrics = lyrics,
-                            activeLineIndex = activeLineIndex,
-                            effectivePosMs = effectivePosMs,
-                            romanizeMode = vm.settings.romanizeMode,
-                            onOpenMore = { showMoreSheet = true },
-                            onOpenLyrics = { playerPage = 1 }
-                        )
+                        0 -> Box(modifier = Modifier.fillMaxSize().then(pullDownModifier)) {
+                            NowPlayingCoverSection(
+                                item = activeItem,
+                                details = details,
+                                artwork = artwork,
+                                midBg = mesh3,
+                                lyrics = lyrics,
+                                activeLineIndex = activeLineIndex,
+                                effectivePosMs = effectivePosMs,
+                                romanizeMode = vm.settings.romanizeMode,
+                                onOpenMore = { showMoreSheet = true },
+                                onOpenLyrics = { playerPage = 1 }
+                            )
+                        }
                         1 -> FullLyricsSection(
                             item = activeItem,
                             details = details,
@@ -476,10 +550,11 @@ fun MusicPlayerOverlayScreen(
                     }
                 }
 
-                // Top-centered subtle sheet handle + Top-left unblurred glass Back button (matching ImagePreviewer)
+                // Top-centered subtle sheet handle + Top-left unblurred glass Back button (pull down to minimize)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(pullDownModifier)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
@@ -548,7 +623,8 @@ fun MusicPlayerOverlayScreen(
                 }
             }
 
-            // Shared Bottom Transport & Mode Switcher Deck (19311.png + 19312.png + 19314.jpg)
+            // Shared Bottom Transport & Mode Switcher Deck (pull down anywhere here also minimizes)
+            Box(modifier = Modifier.fillMaxWidth().then(pullDownModifier)) {
             BottomTransportDeck(
                 positionMs = vm.audioPositionMs,
                 durationMs = vm.audioDurationMs,
@@ -566,6 +642,7 @@ fun MusicPlayerOverlayScreen(
                 onToggleLyricsPage = { playerPage = if (playerPage == 1) 0 else 1 },
                 onToggleQueuePage = { playerPage = if (playerPage == 2) 0 else 2 }
             )
+            }
         }
     }
 
@@ -2164,14 +2241,25 @@ fun MiniMusicPlayerDisc(
                     dragOffsetY = 0f
 
                     if (isDragging) {
+                        val absDx = kotlin.math.abs(finalDx)
+                        val absDy = kotlin.math.abs(finalDy)
                         when {
-                            finalDy > swipeThresholdPx -> {
-                                // Swiped down -> dismiss / stop playback
-                                vm.stopAndReleaseAudio()
+                            absDx > absDy && absDx > swipeThresholdPx -> {
+                                // Horizontal swipe -> Previous (right) / Next (left) song in queue
+                                if (finalDx < 0f) {
+                                    vm.skipToNextTrack()
+                                } else {
+                                    vm.skipToPreviousTrack(forcePrevious = true)
+                                }
                             }
-                            finalDy < -swipeThresholdPx || kotlin.math.abs(finalDx) > swipeThresholdPx -> {
-                                // Swiped up or across -> open main Music Player
-                                onOpenPlayer()
+                            absDy > swipeThresholdPx -> {
+                                if (finalDy > 0f) {
+                                    // Swiped down -> dismiss / stop playback
+                                    vm.stopAndReleaseAudio()
+                                } else {
+                                    // Swiped up -> open main Music Player
+                                    onOpenPlayer()
+                                }
                             }
                         }
                     } else if (!holdTriggered) {

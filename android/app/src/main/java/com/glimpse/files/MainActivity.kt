@@ -29,6 +29,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,19 +302,36 @@ fun GlimpseAppRoot(
             exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
                 slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 14 }
         ) {
-            when (val screen = topOverlay) {
-                is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
-                OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
-                OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
-                OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
-                OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
-                OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
-                OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
-                is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
-                is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
-                is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
-                is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
-                null -> Unit
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Full-screen touch barrier behind overlay content so empty-space taps never leak to Home/Browse
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                do {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach { it.consume() }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                )
+                when (val screen = topOverlay) {
+                    is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
+                    OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
+                    OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
+                    OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
+                    OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
+                    OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
+                    OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
+                    is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
+                    is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
+                    is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
+                    is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
+                    null -> Unit
+                }
             }
         }
 
