@@ -19,6 +19,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -75,7 +82,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,8 +98,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.LyricLine
@@ -100,7 +113,7 @@ import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.RomanizeMode
 import kotlin.math.roundToInt
 
-private data class AlbumPlayerPalette(
+internal data class AlbumPlayerPalette(
     val baseBg: Color,
     val meshColor1: Color,
     val meshColor2: Color,
@@ -118,7 +131,7 @@ private fun hueDistance(h1: Float, h2: Float): Float {
     return if (diff > 180f) 360f - diff else diff
 }
 
-private fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlayerPalette {
+internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlayerPalette {
     if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
         val h = ((fallbackHue % 360f) + 360f) % 360f
         return AlbumPlayerPalette(
@@ -2048,87 +2061,240 @@ private fun AudioMetadataDialog(
 }
 
 @Composable
-fun MiniMusicPlayerBar(
+fun MiniMusicPlayerDisc(
     vm: GlimpseViewModel,
+    isHoldingTitle: Boolean,
+    onHoldingChange: (Boolean) -> Unit,
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
     val track = vm.currentAudioTrack ?: return
-    val details = vm.currentAudioDetails
     val artwork = vm.currentAudioArt
+    val scope = rememberCoroutineScope()
 
-    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
-    GlassCard(
-        shape = RoundedCornerShape(22.dp),
+    val rawPalette = remember(artwork, vm.settings.accentHue) {
+        extractAlbumPalette(artwork, vm.settings.accentHue)
+    }
+    val progressRingColor by animateColorAsState(
+        targetValue = rawPalette.playButtonFill,
+        animationSpec = tween(400),
+        label = "miniRingColor"
+    )
+
+    val safeDuration = vm.audioDurationMs.coerceAtLeast(1L)
+    val progress = (vm.audioPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+    val discSize = 58.dp * m.scale
+    val ringStrokeDp = 3.dp * m.scale
+    val innerPadDp = 4.5.dp * m.scale
+
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenPlayer)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(p.accentSoft)
-            ) {
-                if (artwork != null && !artwork.isRecycled) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
+            .offset {
+                IntOffset(
+                    x = (dragOffsetX * 0.35f).roundToInt(),
+                    y = (dragOffsetY * 0.45f).roundToInt()
+                )
+            }
+            .size(discSize)
+            .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .clip(CircleShape)
+            .background(rawPalette.baseBg)
+            .pointerInput(track.fullRelativePath) {
+                val swipeThresholdPx = 24.dp.toPx()
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var isDragging = false
+                    var holdTriggered = false
+
+                    val holdJob = scope.launch {
+                        delay(200L)
+                        if (!isDragging) {
+                            holdTriggered = true
+                            onHoldingChange(true)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) {
+                                break
+                            }
+                            val delta = change.position - change.previousPosition
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (!isDragging && kotlin.math.hypot(totalDx, totalDy) > touchSlop) {
+                                isDragging = true
+                                holdJob.cancel()
+                                if (holdTriggered) {
+                                    holdTriggered = false
+                                    onHoldingChange(false)
+                                }
+                            }
+                            if (isDragging) {
+                                change.consume()
+                                dragOffsetX = totalDx.coerceIn(-140f, 140f)
+                                dragOffsetY = totalDy.coerceIn(-140f, 140f)
+                            }
+                        }
+                    } finally {
+                        holdJob.cancel()
+                        if (holdTriggered) {
+                            onHoldingChange(false)
+                        }
+                    }
+
+                    val finalDx = totalDx
+                    val finalDy = totalDy
+                    dragOffsetX = 0f
+                    dragOffsetY = 0f
+
+                    if (isDragging) {
+                        when {
+                            finalDy > swipeThresholdPx -> {
+                                // Swiped down -> dismiss / stop playback
+                                vm.stopAndReleaseAudio()
+                            }
+                            finalDy < -swipeThresholdPx || kotlin.math.abs(finalDx) > swipeThresholdPx -> {
+                                // Swiped up or across -> open main Music Player
+                                onOpenPlayer()
+                            }
+                        }
+                    } else if (!holdTriggered) {
+                        // Quick tap -> toggle Play / Pause
+                        vm.toggleAudioPlayPause()
+                    }
                 }
             }
+    ) {
+        // 1. Circular Album Cover Art (or fallback icon)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadDp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(rawPalette.meshColor1, rawPalette.meshColor3)
+                    )
+                )
+        ) {
+            if (artwork != null && !artwork.isRecycled) {
+                Image(
+                    bitmap = artwork.asImageBitmap(),
+                    contentDescription = track.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = BrokenIcons.MusicNote,
+                    contentDescription = null,
+                    tint = progressRingColor,
+                    modifier = Modifier.size(22.dp * m.scale)
+                )
+            }
 
-            Column(modifier = Modifier.weight(1f)) {
+            // Subtle paused indicator overlay so state is clear at a glance
+            if (!vm.isAudioPlaying) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.38f))
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.PlayArrow,
+                        contentDescription = "Paused",
+                        tint = progressRingColor,
+                        modifier = Modifier.size(20.dp * m.scale)
+                    )
+                }
+            }
+        }
+
+        // 2. Live Progress Outline Ring in Cover's Dominant Play/Pause Color
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = ringStrokeDp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            )
+            // Subtle background track ring
+            drawArc(
+                color = Color.White.copy(alpha = 0.22f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            // Live playback progress arc
+            if (progress > 0f) {
+                drawArc(
+                    color = progressRingColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MiniMusicTitleBadge(
+    vm: GlimpseViewModel,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val track = vm.currentAudioTrack ?: return
+    val details = vm.currentAudioDetails
+    val titleText = details?.title ?: track.name.substringBeforeLast('.', track.name)
+
+    ProvideTextStyle(value = TextStyle(fontFamily = GlimpseFontFamily)) {
+        GlassCard(
+            shape = CircleShape,
+            modifier = modifier.height(58.dp * m.scale)
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(horizontal = 18.dp)
+            ) {
                 Text(
-                    text = details?.title ?: track.name.substringBeforeLast('.', track.name),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = titleText,
+                    fontSize = (15f * m.fontScale).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.3).sp,
                     color = p.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = details?.artist ?: "Playing in background",
-                    fontSize = 11.sp,
-                    color = p.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
-
-            GlassCircleButton(
-                icon = if (vm.isAudioPlaying) BrokenIcons.Pause else BrokenIcons.PlayArrow,
-                contentDescription = if (vm.isAudioPlaying) "Pause" else "Play",
-                size = 36.dp,
-                onClick = { vm.toggleAudioPlayPause() }
-            )
-            GlassCircleButton(
-                icon = BrokenIcons.SkipNext,
-                contentDescription = "Next",
-                size = 36.dp,
-                onClick = { vm.skipToNextTrack() }
-            )
-            GlassCircleButton(
-                icon = BrokenIcons.Close,
-                contentDescription = "Stop playback",
-                size = 34.dp,
-                onClick = { vm.stopAndReleaseAudio() }
-            )
         }
-    }
     }
 }
 

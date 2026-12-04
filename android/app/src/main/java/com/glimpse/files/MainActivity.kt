@@ -16,11 +16,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -41,6 +45,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +75,8 @@ import com.glimpse.files.ui.HomeTabContent
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
-import com.glimpse.files.ui.MiniMusicPlayerBar
+import com.glimpse.files.ui.MiniMusicPlayerDisc
+import com.glimpse.files.ui.MiniMusicTitleBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
 import com.glimpse.files.ui.MusicPlayerOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
@@ -306,65 +315,96 @@ fun GlimpseAppRoot(
             }
         }
 
-        // Floating Liquid-Glass Nav Pill / Multi-Select Action Bar
+        // Floating Liquid-Glass Nav Pill + Circular Background Mini-Player Disc
         val showNavPill = vm.hasAccess && (topOverlay == null || isSelecting)
+        val showMiniDisc = vm.bgPlayEnabled && vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
+        var isHoldingMiniDisc by remember { mutableStateOf(false) }
+
+        if (!showMiniDisc && isHoldingMiniDisc) {
+            isHoldingMiniDisc = false
+        }
+
         AnimatedVisibility(
-            visible = showNavPill,
+            visible = showNavPill || showMiniDisc,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
         ) {
-            FloatingLiquidNavPill(
-                activeTab = vm.activeTab,
-                isSelecting = isSelecting,
-                onSelectTab = { tab ->
-                    vm.clearSelection()
-                    vm.activeTab = tab
-                    if (tab == 1) vm.loadBrowse(vm.currentPath)
-                },
-                onCopy = { vm.copySelected() },
-                onMove = { vm.moveSelected() },
-                onZip = {
-                    val items = vm.selectedKeys.values.toList()
-                    vm.clearSelection()
-                    val paths = items.map { it.pathSegments }.distinct()
-                    if (paths.size != 1) {
-                        vm.showToast("Select items from one folder to zip together")
-                    } else {
-                        vm.zipDialogTarget = paths.first() to items.map { it.name }
+            Box(contentAlignment = Alignment.Center) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnimatedVisibility(
+                        visible = showNavPill,
+                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                    ) {
+                        FloatingLiquidNavPill(
+                            activeTab = vm.activeTab,
+                            isSelecting = isSelecting,
+                            onSelectTab = { tab ->
+                                vm.clearSelection()
+                                vm.activeTab = tab
+                                if (tab == 1) vm.loadBrowse(vm.currentPath)
+                            },
+                            onCopy = { vm.copySelected() },
+                            onMove = { vm.moveSelected() },
+                            onZip = {
+                                val items = vm.selectedKeys.values.toList()
+                                vm.clearSelection()
+                                val paths = items.map { it.pathSegments }.distinct()
+                                if (paths.size != 1) {
+                                    vm.showToast("Select items from one folder to zip together")
+                                } else {
+                                    vm.zipDialogTarget = paths.first() to items.map { it.name }
+                                }
+                            },
+                            onShare = { vm.shareItems(vm.selectedKeys.values.toList()) },
+                            onDelete = { vm.requestDeleteItems(vm.selectedKeys.values.toList()) }
+                        )
                     }
-                },
-                onShare = { vm.shareItems(vm.selectedKeys.values.toList()) },
-                onDelete = { vm.requestDeleteItems(vm.selectedKeys.values.toList()) }
-            )
-        }
 
-        // Background Mini Music Player Bar (shown when Background Play is ON and player is minimized)
-        val showMiniPlayer = vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
-        AnimatedVisibility(
-            visible = showMiniPlayer,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(
-                    bottom = if (showNavPill) 84.dp else 16.dp,
-                    start = 16.dp,
-                    end = 16.dp
-                )
-        ) {
-            MiniMusicPlayerBar(
-                vm = vm,
-                onOpenPlayer = {
-                    vm.currentAudioTrack?.let { tr ->
-                        vm.openOverlay(OverlayScreen.MusicPlayer(tr))
+                    AnimatedVisibility(
+                        visible = showMiniDisc,
+                        enter = fadeIn() + scaleIn(initialScale = 0.82f) + expandHorizontally(expandFrom = Alignment.Start),
+                        exit = fadeOut() + scaleOut(targetScale = 0.82f) + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                    ) {
+                        MiniMusicPlayerDisc(
+                            vm = vm,
+                            isHoldingTitle = isHoldingMiniDisc,
+                            onHoldingChange = { isHoldingMiniDisc = it },
+                            onOpenPlayer = {
+                                vm.currentAudioTrack?.let { tr ->
+                                    vm.openOverlay(OverlayScreen.MusicPlayer(tr))
+                                }
+                            }
+                        )
                     }
                 }
-            )
+
+                // Song title pill appearing on the left side of the circular cover disc while held
+                AnimatedVisibility(
+                    visible = showMiniDisc && isHoldingMiniDisc,
+                    enter = fadeIn(androidx.compose.animation.core.tween(140)) +
+                        scaleIn(initialScale = 0.94f) +
+                        slideInHorizontally { it / 4 },
+                    exit = fadeOut(androidx.compose.animation.core.tween(140)) +
+                        scaleOut(targetScale = 0.94f) +
+                        slideOutHorizontally { it / 4 },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = (58.dp * m.scale) + 12.dp)
+                ) {
+                    MiniMusicTitleBadge(
+                        vm = vm,
+                        modifier = Modifier.width(224.dp * m.wScale)
+                    )
+                }
+            }
         }
 
         // Toast Pill
