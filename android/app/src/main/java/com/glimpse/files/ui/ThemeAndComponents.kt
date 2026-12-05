@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,8 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -71,9 +75,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -127,6 +133,14 @@ data class GlimpseMetrics(
     val screenWidthDp: Float = 392f,
     val screenHeightDp: Float = 850f
 )
+
+data class WallpaperRootBounds(
+    val originOnScreen: Offset = Offset.Zero,
+    val sizePx: Size = Size.Zero
+)
+
+val LocalWallpaperRootBounds = staticCompositionLocalOf { WallpaperRootBounds() }
+val LocalInsideGlassSheet = staticCompositionLocalOf { false }
 
 val LocalGlimpseMetrics = staticCompositionLocalOf { GlimpseMetrics() }
 
@@ -435,21 +449,31 @@ fun FrostedGlassBackdrop(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val screenSizePx = remember(config.screenWidthDp, config.screenHeightDp, density) {
-        with(density) {
-            Size(config.screenWidthDp.dp.toPx(), config.screenHeightDp.dp.toPx())
-        }
+    val rootBounds = LocalWallpaperRootBounds.current
+    val view = LocalView.current
+    val dm = LocalContext.current.resources.displayMetrics
+    val fallbackSize = remember(dm.widthPixels, dm.heightPixels) {
+        Size(dm.widthPixels.toFloat().coerceAtLeast(1f), dm.heightPixels.toFloat().coerceAtLeast(1f))
     }
-    var offsetInRoot by remember { mutableStateOf(Offset.Zero) }
+    val wallSizePx = if (rootBounds.sizePx.width > 1f && rootBounds.sizePx.height > 1f) {
+        rootBounds.sizePx
+    } else {
+        fallbackSize
+    }
+    var offsetRelativeToWall by remember { mutableStateOf(Offset.Zero) }
 
     Box(
         modifier = modifier.onGloballyPositioned { coords ->
-            offsetInRoot = coords.positionInRoot()
+            val winLoc = IntArray(2)
+            view.getLocationOnScreen(winLoc)
+            val posInWin = coords.positionInWindow()
+            offsetRelativeToWall = Offset(
+                x = winLoc[0].toFloat() + posInWin.x - rootBounds.originOnScreen.x,
+                y = winLoc[1].toFloat() + posInWin.y - rootBounds.originOnScreen.y
+            )
         }
     ) {
-        // Real-time GPU blurred wallpaper layer aligned to this card's exact screen coordinates
+        // Real-time GPU blurred wallpaper layer aligned to exact physical screen coordinates
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -462,9 +486,9 @@ fun FrostedGlassBackdrop(
                 )
         ) {
             withTransform({
-                translate(left = -offsetInRoot.x, top = -offsetInRoot.y)
+                translate(left = -offsetRelativeToWall.x, top = -offsetRelativeToWall.y)
             }) {
-                drawLiquidWallpaper(p, screenSizePx)
+                drawLiquidWallpaper(p, wallSizePx)
             }
         }
 
@@ -524,26 +548,98 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val insideSheet = LocalInsideGlassSheet.current
     val resolvedShape = shape ?: RoundedCornerShape(p.cardRadiusDp.dp)
     val tintTop = if (selected) p.accentSoft else p.cardFill
     val tintBottom = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else p.cardFillBottom
     val borderColor = if (selected) p.accent else p.cardBorder
     val borderWidth = if (selected) 1.5.dp else 1.dp
-    Box(
-        modifier = modifier
-            .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = resolvedShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
-            .clip(resolvedShape)
-            .border(borderWidth, borderColor, resolvedShape)
-    ) {
-        FrostedGlassBackdrop(
-            tintTop = tintTop,
-            tintBottom = tintBottom,
-            modifier = Modifier.matchParentSize()
-        )
+
+    if (insideSheet) {
+        val innerTop = if (selected) p.accentSoft else Color.White.copy(alpha = if (p.isDark) 0.13f else 0.62f)
+        val innerBot = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else Color.White.copy(alpha = if (p.isDark) 0.06f else 0.36f)
         Box(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
+            modifier = modifier
+                .clip(resolvedShape)
+                .background(Brush.verticalGradient(listOf(innerTop, innerBot)))
+                .border(borderWidth, borderColor, resolvedShape)
+        ) {
+            Box(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = resolvedShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                .clip(resolvedShape)
+                .border(borderWidth, borderColor, resolvedShape)
+        ) {
+            FrostedGlassBackdrop(
+                tintTop = tintTop,
+                tintBottom = tintBottom,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FrostedGlassBottomSheet(
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val tintTop = if (p.isDark) p.bg1.copy(alpha = 0.64f) else Color.White.copy(alpha = 0.76f)
+    val tintBottom = if (p.isDark) p.bg1.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.88f)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        shape = sheetShape,
+        containerColor = Color.Transparent,
+        contentColor = p.ink,
+        scrimColor = Color.Black.copy(alpha = 0.42f),
+        dragHandle = null
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .border(1.dp, p.cardBorder, sheetShape)
+        ) {
+            FrostedGlassBackdrop(
+                tintTop = tintTop,
+                tintBottom = tintBottom,
+                modifier = Modifier.matchParentSize()
+            )
+            CompositionLocalProvider(LocalInsideGlassSheet provides true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 12.dp, bottom = 8.dp)
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(p.muted.copy(alpha = 0.48f))
+                    )
+                    content()
+                }
+            }
+        }
     }
 }
 
@@ -558,29 +654,51 @@ fun GlassCircleButton(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val insideSheet = LocalInsideGlassSheet.current
     val scaledSize = size * m.scale
     val interaction = remember { MutableInteractionSource() }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(scaledSize)
-            .springPress(interaction, 0.92f)
-            .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
-            .clip(CircleShape)
-            .border(1.dp, p.pillBorder, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-    ) {
-        FrostedGlassBackdrop(
-            tintTop = p.pillFillTop,
-            tintBottom = p.pillFillBottom,
-            modifier = Modifier.matchParentSize()
-        )
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint ?: p.ink,
-            modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
-        )
+
+    if (insideSheet) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(scaledSize)
+                .springPress(interaction, 0.92f)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.62f))
+                .border(1.dp, p.cardBorder, CircleShape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint ?: p.ink,
+                modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+            )
+        }
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(scaledSize)
+                .springPress(interaction, 0.92f)
+                .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                .clip(CircleShape)
+                .border(1.dp, p.pillBorder, CircleShape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        ) {
+            FrostedGlassBackdrop(
+                tintTop = p.pillFillTop,
+                tintBottom = p.pillFillBottom,
+                modifier = Modifier.matchParentSize()
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint ?: p.ink,
+                modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+            )
+        }
     }
 }
 

@@ -24,7 +24,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -51,19 +53,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +74,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -438,6 +440,14 @@ fun MusicPlayerOverlayScreen(
         }
     }
 
+    val p = LocalGlimpsePalette.current
+    val hasPlayerSheetOpen = showMoreSheet || showRomanizeSheet
+    val playerBlurDp by animateDpAsState(
+        targetValue = if (hasPlayerSheetOpen) p.blurRadius.coerceIn(14f, 28f).dp else 0.dp,
+        animationSpec = tween(220),
+        label = "playerSheetBlur"
+    )
+
     MusicPlayerFontScope {
     Box(
         modifier = Modifier
@@ -445,6 +455,18 @@ fun MusicPlayerOverlayScreen(
             .offset { IntOffset(0, (displayPullDownY * 0.65f).roundToInt()) }
             .background(baseBg)
     ) {
+        // Live Music Player Layer (blurs seamlessly when More / Romanize sheet opens so the player IS the sheet backdrop)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (playerBlurDp > 0.5.dp) {
+                        Modifier.blur(playerBlurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         // Multi-node Album Color Mesh background (visible below cover & across lyrics/queue)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width.coerceAtLeast(1f)
@@ -646,51 +668,70 @@ fun MusicPlayerOverlayScreen(
             )
             }
         }
-    }
+        }
 
-    if (showMoreSheet) {
-        MusicPlayerMoreSheet(
-            vm = vm,
-            details = details,
-            onDismiss = { showMoreSheet = false },
-            onOpenRomanize = {
-                showMoreSheet = false
-                showRomanizeSheet = true
-            },
-            onOpenSpeedPitch = {
-                showMoreSheet = false
-                showSpeedPitchDialog = true
-            },
-            onOpenSleepTimer = {
-                showMoreSheet = false
-                showSleepTimerDialog = true
-            },
-            onOpenMetadata = {
-                showMoreSheet = false
-                showMetadataDialog = true
-            },
-            onPickLrc = {
-                showMoreSheet = false
-                lrcPicker.launch(arrayOf("*/*"))
-            }
-        )
-    }
+        // In-Player Frosted More Menu (blurred Music Player itself serves as live background)
+        PlayerGlassBottomSheet(
+            visible = showMoreSheet,
+            tintTop = mesh3.copy(alpha = 0.34f),
+            tintBottom = baseBg.copy(alpha = 0.62f),
+            onDismiss = { showMoreSheet = false }
+        ) {
+            MusicPlayerMoreSheetContent(
+                vm = vm,
+                details = details,
+                accentColor = playFill,
+                onDismiss = { showMoreSheet = false },
+                onOpenRomanize = {
+                    showMoreSheet = false
+                    showRomanizeSheet = true
+                },
+                onOpenSpeedPitch = {
+                    showMoreSheet = false
+                    showSpeedPitchDialog = true
+                },
+                onOpenSleepTimer = {
+                    showMoreSheet = false
+                    showSleepTimerDialog = true
+                },
+                onOpenMetadata = {
+                    showMoreSheet = false
+                    showMetadataDialog = true
+                },
+                onPickLrc = {
+                    showMoreSheet = false
+                    lrcPicker.launch(arrayOf("*/*"))
+                }
+            )
+        }
 
-    if (showRomanizeSheet) {
-        RomanizeLyricsBottomSheet(
-            currentMode = vm.settings.romanizeMode,
-            onSelectMode = { mode ->
-                vm.updateSettings(vm.settings.copy(romanizeMode = mode))
-                showRomanizeSheet = false
-            },
+        // In-Player Frosted Romanize Sheet (blurred Music Player itself serves as live background)
+        PlayerGlassBottomSheet(
+            visible = showRomanizeSheet,
+            tintTop = mesh3.copy(alpha = 0.34f),
+            tintBottom = baseBg.copy(alpha = 0.62f),
             onDismiss = { showRomanizeSheet = false }
-        )
+        ) {
+            RomanizeOptionsContent(
+                currentMode = vm.settings.romanizeMode,
+                inkColor = Color.White,
+                mutedColor = Color(0xB8FFFFFF),
+                accentColor = playFill,
+                selectedBg = Color.White.copy(alpha = 0.16f),
+                onSelectMode = { mode ->
+                    vm.updateSettings(vm.settings.copy(romanizeMode = mode))
+                    showRomanizeSheet = false
+                }
+            )
+        }
     }
 
     if (showSpeedPitchDialog) {
         SpeedAndPitchDialog(
             speed = vm.audioSpeed,
             pitch = vm.audioPitch,
+            bgColor = baseBg,
+            accentColor = playFill,
             onChange = { spd, pit -> vm.setAudioSpeedAndPitch(spd, pit) },
             onDismiss = { showSpeedPitchDialog = false }
         )
@@ -700,6 +741,8 @@ fun MusicPlayerOverlayScreen(
         SleepTimerDialog(
             remainingSec = vm.sleepTimerRemainingSec,
             stopAfterTrack = vm.stopAfterCurrentTrack,
+            bgColor = baseBg,
+            accentColor = playFill,
             onSelectMinutes = { mins ->
                 vm.setSleepTimerMinutes(mins)
                 showSleepTimerDialog = false
@@ -716,6 +759,8 @@ fun MusicPlayerOverlayScreen(
         AudioMetadataDialog(
             item = activeItem,
             details = details,
+            bgColor = baseBg,
+            accentColor = playFill,
             onDismiss = { showMetadataDialog = false }
         )
     }
@@ -810,7 +855,7 @@ private fun NowPlayingCoverSection(
                     Text(
                         text = displayTitle,
                         fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1790,11 +1835,148 @@ private fun buildWordSyncedAnnotatedString(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicPlayerMoreSheet(
+private fun PlayerGlassBottomSheet(
+    visible: Boolean,
+    tintTop: Color,
+    tintBottom: Color,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    BackHandler(enabled = visible) {
+        onDismiss()
+    }
+
+    var dragY by remember(visible) { mutableFloatStateOf(0f) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(180)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.24f))
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onDismiss() })
+                }
+        )
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + slideInVertically(
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+            initialOffsetY = { it / 2 }
+        ),
+        exit = fadeOut(tween(180)) + slideOutVertically(
+            animationSpec = tween(180),
+            targetOffsetY = { it / 2 }
+        ),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Box(
+            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(0, dragY.roundToInt()) }
+                    .clip(sheetShape)
+                    .background(Brush.verticalGradient(listOf(tintTop, tintBottom)))
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.14f),
+                            0.35f to Color.White.copy(alpha = 0.04f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.26f), sheetShape)
+                    .pointerInput(Unit) {
+                        val dismissThreshold = 76.dp.toPx()
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalDy = 0f
+                            var dragging = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) break
+                                val dy = change.position.y - change.previousPosition.y
+                                totalDy += dy
+                                if (!dragging && totalDy > touchSlop) {
+                                    dragging = true
+                                }
+                                if (dragging) {
+                                    change.consume()
+                                    dragY = totalDy.coerceAtLeast(0f)
+                                }
+                            }
+                            if (dragging && dragY >= dismissThreshold) {
+                                dragY = 0f
+                                onDismiss()
+                            } else {
+                                dragY = 0f
+                            }
+                        }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 12.dp, bottom = 8.dp)
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.42f))
+                    )
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerGlassTile(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.07f)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun MusicPlayerMoreSheetContent(
     vm: GlimpseViewModel,
     details: AudioTrackDetails?,
+    accentColor: Color,
     onDismiss: () -> Unit,
     onOpenRomanize: () -> Unit,
     onOpenSpeedPitch: () -> Unit,
@@ -1802,9 +1984,9 @@ private fun MusicPlayerMoreSheet(
     onOpenMetadata: () -> Unit,
     onPickLrc: () -> Unit
 ) {
-    val p = LocalGlimpsePalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val track = vm.currentAudioTrack
+    val ink = Color.White
+    val muted = Color(0xB8FFFFFF)
 
     val sleepSubtitle = when {
         vm.stopAfterCurrentTrack -> "End of current track"
@@ -1815,159 +1997,168 @@ private fun MusicPlayerMoreSheet(
         else -> "Off"
     }
 
-    MusicPlayerFontScope {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = p.overlayBg,
-        contentColor = p.ink
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = details?.title ?: (track?.name ?: "Now playing"),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = p.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty().replace("WAV", "FLAC"),
-                fontSize = 12.sp,
-                color = p.muted
-            )
+        Text(
+            text = details?.title ?: (track?.name ?: "Now playing"),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty().replace("WAV", "FLAC"),
+            fontSize = 12.sp,
+            color = muted
+        )
 
-            Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(4.dp))
 
-            // 1. Background Play Toggle (stops on back by default when OFF)
-            GlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(BrokenIcons.PlayCircleOutline, contentDescription = null, tint = p.accent, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Background play", fontWeight = FontWeight.SemiBold, color = p.ink, fontSize = 14.sp)
-                        Text(
-                            text = if (vm.bgPlayEnabled) "Keep playing when leaving player" else "Stop playback on back (default)",
-                            fontSize = 11.sp,
-                            color = p.muted
-                        )
-                    }
-                    Switch(
-                        checked = vm.bgPlayEnabled,
-                        onCheckedChange = { vm.toggleBackgroundPlay(it) }
+        // 1. Background Play Toggle (stops on back by default when OFF)
+        PlayerGlassTile(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Icon(BrokenIcons.PlayCircleOutline, contentDescription = null, tint = accentColor, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Background play", fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
+                    Text(
+                        text = if (vm.bgPlayEnabled) "Keep playing when leaving player" else "Stop playback on back (default)",
+                        fontSize = 11.sp,
+                        color = muted
                     )
                 }
+                Switch(
+                    checked = vm.bgPlayEnabled,
+                    onCheckedChange = { vm.toggleBackgroundPlay(it) }
+                )
             }
+        }
 
-            // 2. Sleep Timer & Speed/Pitch
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MoreMenuTile(
-                    icon = BrokenIcons.Timer,
-                    title = "Sleep timer",
-                    subtitle = sleepSubtitle,
-                    onClick = onOpenSleepTimer,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreMenuTile(
-                    icon = BrokenIcons.Speed,
-                    title = "Speed & pitch",
-                    subtitle = String.format("%.2fx · %.2fx", vm.audioSpeed, vm.audioPitch),
-                    onClick = onOpenSpeedPitch,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        // 2. Sleep Timer & Speed/Pitch
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            MoreMenuTile(
+                icon = BrokenIcons.Timer,
+                title = "Sleep timer",
+                subtitle = sleepSubtitle,
+                accentColor = accentColor,
+                onClick = onOpenSleepTimer,
+                modifier = Modifier.weight(1f)
+            )
+            MoreMenuTile(
+                icon = BrokenIcons.Speed,
+                title = "Speed & pitch",
+                subtitle = String.format("%.2fx · %.2fx", vm.audioSpeed, vm.audioPitch),
+                accentColor = accentColor,
+                onClick = onOpenSpeedPitch,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
-            // 3. Romanize lyrics & Metadata (plus Load .lrc when no lyrics)
-            val hasLyrics = details?.lyrics != null && details.lyrics.lines.isNotEmpty()
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MoreMenuTile(
-                    icon = BrokenIcons.ChatBubbleOutline,
-                    title = "Romanize lyrics",
-                    subtitle = vm.settings.romanizeMode.label,
-                    onClick = onOpenRomanize,
-                    modifier = Modifier.weight(1f)
-                )
-                MoreMenuTile(
-                    icon = BrokenIcons.Info,
-                    title = "Metadata",
-                    subtitle = details?.codecName ?: "Track info",
-                    onClick = onOpenMetadata,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (!hasLyrics) {
-                MoreMenuTile(
-                    icon = BrokenIcons.Add,
-                    title = "Load .lrc",
-                    subtitle = "Pick external lyrics file",
-                    onClick = onPickLrc,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        // 3. Romanize lyrics & Metadata (plus Load .lrc when no lyrics)
+        val hasLyrics = details?.lyrics != null && details.lyrics.lines.isNotEmpty()
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            MoreMenuTile(
+                icon = BrokenIcons.ChatBubbleOutline,
+                title = "Romanize lyrics",
+                subtitle = vm.settings.romanizeMode.label,
+                accentColor = accentColor,
+                onClick = onOpenRomanize,
+                modifier = Modifier.weight(1f)
+            )
+            MoreMenuTile(
+                icon = BrokenIcons.Info,
+                title = "Metadata",
+                subtitle = details?.codecName ?: "Track info",
+                accentColor = accentColor,
+                onClick = onOpenMetadata,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (!hasLyrics) {
+            MoreMenuTile(
+                icon = BrokenIcons.Add,
+                title = "Load .lrc",
+                subtitle = "Pick external lyrics file",
+                accentColor = accentColor,
+                onClick = onPickLrc,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
-            // 4. Lyrics Sync Offset Stepper
-            GlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Lyrics sync offset", fontWeight = FontWeight.SemiBold, color = p.ink, fontSize = 14.sp)
-                        Text(
-                            text = String.format("%+.1f seconds", vm.lyricsOffsetMs / 1000.0),
-                            fontSize = 12.sp,
-                            color = p.accent
-                        )
+        // 4. Lyrics Sync Offset Stepper
+        PlayerGlassTile(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Lyrics sync offset", fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
+                    Text(
+                        text = String.format("%+.1f seconds", vm.lyricsOffsetMs / 1000.0),
+                        fontSize = 12.sp,
+                        color = accentColor
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .clickable { vm.adjustLyricsOffset(-100L) }
+                    ) {
+                        Icon(BrokenIcons.Remove, contentDescription = "Delay lyrics 0.1s", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassCircleButton(
-                            icon = BrokenIcons.Remove,
-                            contentDescription = "Delay lyrics 0.1s",
-                            size = 36.dp,
-                            onClick = { vm.adjustLyricsOffset(-100L) }
-                        )
-                        GlassCircleButton(
-                            icon = BrokenIcons.Add,
-                            contentDescription = "Advance lyrics 0.1s",
-                            size = 36.dp,
-                            onClick = { vm.adjustLyricsOffset(100L) }
-                        )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .clickable { vm.adjustLyricsOffset(100L) }
+                    ) {
+                        Icon(BrokenIcons.Add, contentDescription = "Advance lyrics 0.1s", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-
-            // 5. Repeat Mode & Share Audio
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MoreMenuTile(
-                    icon = if (vm.repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
-                    title = "Loop mode",
-                    subtitle = vm.repeatMode.label,
-                    onClick = { vm.cycleRepeatMode() },
-                    modifier = Modifier.weight(1f)
-                )
-                MoreMenuTile(
-                    icon = BrokenIcons.Share,
-                    title = "Share audio",
-                    subtitle = track?.let { formatBytes(it.size) }.orEmpty(),
-                    onClick = {
-                        onDismiss()
-                        track?.let { vm.shareItems(listOf(it)) }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
         }
-    }
+
+        // 5. Repeat Mode & Share Audio
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            MoreMenuTile(
+                icon = if (vm.repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
+                title = "Loop mode",
+                subtitle = vm.repeatMode.label,
+                accentColor = accentColor,
+                onClick = { vm.cycleRepeatMode() },
+                modifier = Modifier.weight(1f)
+            )
+            MoreMenuTile(
+                icon = BrokenIcons.Share,
+                title = "Share audio",
+                subtitle = track?.let { formatBytes(it.size) }.orEmpty(),
+                accentColor = accentColor,
+                onClick = {
+                    onDismiss()
+                    track?.let { vm.shareItems(listOf(it)) }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
     }
 }
 
@@ -1976,11 +2167,11 @@ private fun MoreMenuTile(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val p = LocalGlimpsePalette.current
-    GlassCard(
+    PlayerGlassTile(
         shape = RoundedCornerShape(18.dp),
         modifier = modifier.clickable(onClick = onClick)
     ) {
@@ -1989,10 +2180,10 @@ private fun MoreMenuTile(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1)
-                Text(subtitle, fontSize = 11.sp, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                Text(subtitle, fontSize = 11.sp, color = Color(0xB8FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -2002,23 +2193,25 @@ private fun MoreMenuTile(
 private fun SpeedAndPitchDialog(
     speed: Float,
     pitch: Float,
+    bgColor: Color,
+    accentColor: Color,
     onChange: (Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val p = LocalGlimpsePalette.current
     MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.overlayBg,
-        titleContentColor = p.ink,
-        textContentColor = p.ink,
+        containerColor = bgColor.copy(alpha = 0.94f),
+        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
         title = { Text("Speed & pitch", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
                     Row {
-                        Text("Playback speed", color = p.ink, modifier = Modifier.weight(1f))
-                        Text(String.format("%.2fx", speed), fontWeight = FontWeight.Bold, color = p.accent)
+                        Text("Playback speed", color = Color.White, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2fx", speed), fontWeight = FontWeight.Bold, color = accentColor)
                     }
                     Slider(
                         value = speed,
@@ -2028,8 +2221,8 @@ private fun SpeedAndPitchDialog(
                 }
                 Column {
                     Row {
-                        Text("Pitch", color = p.ink, modifier = Modifier.weight(1f))
-                        Text(String.format("%.2fx", pitch), fontWeight = FontWeight.Bold, color = p.accent)
+                        Text("Pitch", color = Color.White, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2fx", pitch), fontWeight = FontWeight.Bold, color = accentColor)
                     }
                     Slider(
                         value = pitch,
@@ -2041,12 +2234,12 @@ private fun SpeedAndPitchDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", fontWeight = FontWeight.Bold, color = p.accent)
+                Text("Done", fontWeight = FontWeight.Bold, color = accentColor)
             }
         },
         dismissButton = {
             TextButton(onClick = { onChange(1.0f, 1.0f) }) {
-                Text("Reset 1.0x", color = p.muted)
+                Text("Reset 1.0x", color = Color(0xB8FFFFFF))
             }
         }
     )
@@ -2057,18 +2250,20 @@ private fun SpeedAndPitchDialog(
 private fun SleepTimerDialog(
     remainingSec: Int?,
     stopAfterTrack: Boolean,
+    bgColor: Color,
+    accentColor: Color,
     onSelectMinutes: (Int?) -> Unit,
     onSelectEndOfTrack: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val p = LocalGlimpsePalette.current
     val options = listOf(10, 15, 30, 45, 60)
     MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.overlayBg,
-        titleContentColor = p.ink,
-        textContentColor = p.ink,
+        containerColor = bgColor.copy(alpha = 0.94f),
+        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
         title = { Text("Sleep timer", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2077,14 +2272,14 @@ private fun SleepTimerDialog(
                         text = String.format("Active: %d:%02d remaining", remainingSec / 60, remainingSec % 60),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = p.accent
+                        color = accentColor
                     )
                 } else if (stopAfterTrack) {
                     Text(
                         text = "Active: Stops at end of current track",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = p.accent
+                        color = accentColor
                     )
                 }
 
@@ -2093,11 +2288,11 @@ private fun SleepTimerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x22808080))
+                            .background(Color.White.copy(alpha = 0.11f))
                             .clickable { onSelectMinutes(mins) }
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Text("$mins minutes", fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text("$mins minutes", fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                 }
 
@@ -2105,17 +2300,17 @@ private fun SleepTimerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (stopAfterTrack) p.accentSoft else Color(0x22808080))
+                        .background(if (stopAfterTrack) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.11f))
                         .clickable(onClick = onSelectEndOfTrack)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Text("End of current track", fontWeight = FontWeight.SemiBold, color = if (stopAfterTrack) p.accent else p.ink)
+                    Text("End of current track", fontWeight = FontWeight.SemiBold, color = if (stopAfterTrack) accentColor else Color.White)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold, color = p.accent)
+                Text("Close", fontWeight = FontWeight.Bold, color = accentColor)
             }
         },
         dismissButton = {
@@ -2133,9 +2328,10 @@ private fun SleepTimerDialog(
 private fun AudioMetadataDialog(
     item: FileItem,
     details: AudioTrackDetails?,
+    bgColor: Color,
+    accentColor: Color,
     onDismiss: () -> Unit
 ) {
-    val p = LocalGlimpsePalette.current
     val rows = listOf(
         "Title" to (details?.title ?: item.name),
         "Artist" to (details?.artist ?: "Unknown"),
@@ -2150,9 +2346,10 @@ private fun AudioMetadataDialog(
     MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.overlayBg,
-        titleContentColor = p.ink,
-        textContentColor = p.ink,
+        containerColor = bgColor.copy(alpha = 0.94f),
+        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
         title = { Text("Audio metadata", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2161,14 +2358,14 @@ private fun AudioMetadataDialog(
                         Text(
                             text = k,
                             fontSize = 12.sp,
-                            color = p.muted,
+                            color = Color(0xB8FFFFFF),
                             modifier = Modifier.width(76.dp)
                         )
                         Text(
                             text = v,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = p.ink,
+                            color = Color.White,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2177,7 +2374,7 @@ private fun AudioMetadataDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold, color = p.accent)
+                Text("Close", fontWeight = FontWeight.Bold, color = accentColor)
             }
         }
     )
@@ -2445,7 +2642,74 @@ fun formatTrackTime(ms: Long): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RomanizeOptionsContent(
+    currentMode: RomanizeMode,
+    inkColor: Color,
+    mutedColor: Color,
+    accentColor: Color,
+    selectedBg: Color,
+    onSelectMode: (RomanizeMode) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 8.dp)
+        ) {
+            Text(
+                text = "Romanize lyrics",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = inkColor
+            )
+            Icon(
+                imageVector = BrokenIcons.Info,
+                contentDescription = "Transliterates Hindi and other scripts into Latin letters",
+                tint = mutedColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        RomanizeMode.entries.forEach { mode ->
+            val selected = mode == currentMode
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) selectedBg else Color.Transparent)
+                    .clickable { onSelectMode(mode) }
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = mode.label,
+                    fontSize = 15.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) accentColor else inkColor,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Icon(
+                        imageVector = BrokenIcons.Check,
+                        contentDescription = "Selected",
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
 @Composable
 fun RomanizeLyricsBottomSheet(
     currentMode: RomanizeMode,
@@ -2454,79 +2718,23 @@ fun RomanizeLyricsBottomSheet(
     useMusicPlayerFont: Boolean = true
 ) {
     val p = LocalGlimpsePalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val sheetContent: @Composable () -> Unit = {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            containerColor = p.overlayBg,
-            contentColor = p.ink
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) {
-                    Text(
-                        text = "Romanize lyrics",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = p.ink
-                    )
-                    Icon(
-                        imageVector = BrokenIcons.Info,
-                        contentDescription = "Transliterates Hindi and other scripts into Latin letters",
-                        tint = p.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                RomanizeMode.entries.forEach { mode ->
-                    val selected = mode == currentMode
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) p.accentSoft else Color.Transparent)
-                            .clickable { onSelectMode(mode) }
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = mode.label,
-                            fontSize = 15.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) p.accent else p.ink,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (selected) {
-                            Icon(
-                                imageVector = BrokenIcons.Check,
-                                contentDescription = "Selected",
-                                tint = p.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-            }
+    val sheetBody: @Composable () -> Unit = {
+        FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
+            RomanizeOptionsContent(
+                currentMode = currentMode,
+                inkColor = p.ink,
+                mutedColor = p.muted,
+                accentColor = p.accent,
+                selectedBg = p.accentSoft,
+                onSelectMode = onSelectMode
+            )
         }
     }
 
     if (useMusicPlayerFont) {
-        MusicPlayerFontScope { sheetContent() }
+        MusicPlayerFontScope { sheetBody() }
     } else {
-        sheetContent()
+        sheetBody()
     }
 }
 

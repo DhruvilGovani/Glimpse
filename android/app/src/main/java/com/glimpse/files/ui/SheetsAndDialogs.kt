@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +43,6 @@ private data class SheetActionSpec(
     val onClick: () -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileActionBottomSheet(
     item: FileItem,
@@ -54,7 +50,6 @@ fun FileActionBottomSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isArchive = item.ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2")
 
     val actions = buildList {
@@ -109,12 +104,7 @@ fun FileActionBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = p.overlayBg,
-        contentColor = p.ink
-    ) {
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

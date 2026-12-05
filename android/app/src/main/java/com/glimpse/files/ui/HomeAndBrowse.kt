@@ -39,14 +39,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -346,11 +343,11 @@ fun HomeTabContent(
                                         .size(circleSize)
                                         .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                                         .clip(CircleShape)
-                                        .border(1.dp, p.pillBorder, CircleShape)
+                                        .border(1.dp, p.cardBorder, CircleShape)
                                 ) {
                                     FrostedGlassBackdrop(
-                                        tintTop = p.pillFillTop,
-                                        tintBottom = p.pillFillBottom,
+                                        tintTop = p.cardFill,
+                                        tintBottom = p.cardFillBottom,
                                         modifier = Modifier.matchParentSize()
                                     )
                                     Box(
@@ -577,7 +574,6 @@ fun HomeTabContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomizeShortcutsSheet(
     vm: GlimpseViewModel,
@@ -585,7 +581,6 @@ private fun CustomizeShortcutsSheet(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedKeys = vm.settings.homeShortcuts
 
     val orderedOptions = remember(selectedKeys) {
@@ -594,12 +589,7 @@ private fun CustomizeShortcutsSheet(
         active + inactive
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = p.overlayBg,
-        contentColor = p.ink
-    ) {
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
@@ -901,7 +891,9 @@ fun BrowseTabContent(
                 Text("Nothing here yet.", color = p.muted)
             }
         } else if (vm.settings.isGridView) {
+            val browseScrollKey = "browse:${vm.currentPath.joinToString("/")}"
             LazyVerticalGrid(
+                state = vm.gridStateFor(browseScrollKey),
                 columns = GridCells.Fixed(vm.settings.gridColumns),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -922,7 +914,9 @@ fun BrowseTabContent(
                 }
             }
         } else {
+            val browseScrollKey = "browse:${vm.currentPath.joinToString("/")}"
             LazyColumn(
+                state = vm.listStateFor(browseScrollKey),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize()

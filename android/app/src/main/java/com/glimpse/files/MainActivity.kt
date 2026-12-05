@@ -47,7 +47,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +84,8 @@ import com.glimpse.files.ui.HomeTabContent
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
+import com.glimpse.files.ui.LocalWallpaperRootBounds
+import com.glimpse.files.ui.WallpaperRootBounds
 import com.glimpse.files.ui.MiniMusicPlayerDisc
 import com.glimpse.files.ui.MiniMusicTitleBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
@@ -194,7 +202,23 @@ fun GlimpseAppRoot(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val rootView = LocalView.current
+    var rootWallBounds by remember { mutableStateOf(WallpaperRootBounds()) }
+
+    CompositionLocalProvider(LocalWallpaperRootBounds provides rootWallBounds) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val winLoc = IntArray(2)
+                rootView.getLocationOnScreen(winLoc)
+                val posInWin = coords.positionInWindow()
+                rootWallBounds = WallpaperRootBounds(
+                    originOnScreen = Offset(winLoc[0].toFloat() + posInWin.x, winLoc[1].toFloat() + posInWin.y),
+                    sizePx = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                )
+            }
+    ) {
         LiquidWallpaper()
 
         // Main Home / Browse Shell
@@ -501,5 +525,6 @@ fun GlimpseAppRoot(
                 onCompress = { outName -> vm.compressItems(seg, names, outName) }
             )
         }
+    }
     }
 }

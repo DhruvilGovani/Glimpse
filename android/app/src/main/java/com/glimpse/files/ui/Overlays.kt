@@ -214,7 +214,9 @@ fun CategoryOverlayScreen(
                     Text("Nothing here yet.", color = p.muted)
                 }
             } else if (vm.settings.isGridView) {
+                val catScrollKey = "cat:${category.key}"
                 LazyVerticalGrid(
+                    state = vm.gridStateFor(catScrollKey),
                     columns = GridCells.Fixed(vm.settings.gridColumns),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -235,7 +237,9 @@ fun CategoryOverlayScreen(
                     }
                 }
             } else {
+                val catScrollKey = "cat:${category.key}"
                 LazyColumn(
+                    state = vm.listStateFor(catScrollKey),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
                     modifier = Modifier.fillMaxSize()
@@ -317,6 +321,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                 }
             } else {
                 LazyColumn(
+                    state = vm.listStateFor("search"),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     modifier = Modifier.fillMaxSize()

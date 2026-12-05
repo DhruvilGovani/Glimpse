@@ -8,6 +8,8 @@ import android.media.PlaybackParams
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -59,10 +61,24 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var storageInfo by mutableStateOf<StorageInfo?>(null)
     var recentFiles by mutableStateOf<List<FileItem>>(emptyList())
 
-    // Browse state
+    // Browse state & preserved scroll states (survive preview open/exit and tab switches)
     var currentPath by mutableStateOf<List<String>>(emptyList())
     var browseItems by mutableStateOf<List<FileItem>>(emptyList())
     var isBrowseLoading by mutableStateOf(false)
+
+    private val listScrollStates = HashMap<String, LazyListState>()
+    private val gridScrollStates = HashMap<String, LazyGridState>()
+
+    fun listStateFor(key: String): LazyListState =
+        listScrollStates.getOrPut(key) { LazyListState() }
+
+    fun gridStateFor(key: String): LazyGridState =
+        gridScrollStates.getOrPut(key) { LazyGridState() }
+
+    private fun resetScrollStateFor(key: String) {
+        listScrollStates.remove(key)
+        gridScrollStates.remove(key)
+    }
 
     // Overlay stack
     val overlays = mutableStateListOf<OverlayScreen>()
@@ -257,6 +273,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         overlays.add(screen)
         when (screen) {
             is OverlayScreen.CategoryList -> {
+                resetScrollStateFor("cat:${screen.category.key}")
                 overlaySort = SortMode.Newest
                 overlayItems = emptyList()
                 isOverlayLoading = true
@@ -268,6 +285,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             OverlayScreen.Search -> {
+                resetScrollStateFor("search")
                 searchQuery = ""
                 searchResults = emptyList()
             }
