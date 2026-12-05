@@ -81,6 +81,7 @@ import com.glimpse.files.ui.GlassCircleButton
 import com.glimpse.files.ui.GlimpseTheme
 import com.glimpse.files.ui.GlimpseViewModel
 import com.glimpse.files.ui.HomeTabContent
+import com.glimpse.files.ui.HomeUpdatePromptSheet
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
@@ -174,6 +175,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         enableHighRefreshRate()
         vmRef?.recheckAccess()
+        vmRef?.resumePendingApkInstallIfReady()
     }
 }
 
@@ -523,6 +525,22 @@ fun GlimpseAppRoot(
                 itemCount = names.size,
                 onDismiss = { vm.zipDialogTarget = null },
                 onCompress = { outName -> vm.compressItems(seg, names, outName) }
+            )
+        }
+
+        val showHomeUpdatePrompt = vm.hasAccess &&
+            vm.activeTab == 0 &&
+            topOverlay == null &&
+            !isSelecting &&
+            vm.actionTarget == null &&
+            vm.isUpdateAvailable &&
+            !vm.settings.suppressHomeUpdatePrompt &&
+            !vm.homeUpdatePromptDismissed
+
+        if (showHomeUpdatePrompt) {
+            HomeUpdatePromptSheet(
+                vm = vm,
+                onDismiss = { vm.dismissHomeUpdatePrompt(neverAgain = false) }
             )
         }
     }

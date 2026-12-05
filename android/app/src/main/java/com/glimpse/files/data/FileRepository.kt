@@ -128,6 +128,7 @@ class FileRepository(private val ctx: Context) {
             isGridView = prefs.getBoolean("grid", false),
             lyricsFontScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.75f, 1.50f),
             romanizeMode = RomanizeMode.fromKey(romKey),
+            suppressHomeUpdatePrompt = prefs.getBoolean("suppress_home_update_prompt", false),
             largeFileMinMb = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096),
             homeShortcuts = shortcuts,
             binRetentionDays = prefs.getInt("bin", 14),

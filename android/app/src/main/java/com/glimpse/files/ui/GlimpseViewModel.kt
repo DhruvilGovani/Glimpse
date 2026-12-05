@@ -1,7 +1,12 @@
 package com.glimpse.files.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.PlaybackParams
@@ -17,7 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.glimpse.files.data.AppReleaseInfo
 import com.glimpse.files.data.AppSettings
+import com.glimpse.files.data.AppUpdateManager
+import com.glimpse.files.data.InstallApkOutcome
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.ClipboardState
 import com.glimpse.files.data.FileCategory
@@ -146,11 +154,183 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
 
+    // In-app GitHub Release Updater state
+    private val installedVerPair = AppUpdateManager.getInstalledVersion(app)
+    val installedVersionName: String = installedVerPair.first
+    val installedVersionCode: Long = installedVerPair.second
+
+    var latestRelease by mutableStateOf<AppReleaseInfo?>(null)
+    var isCheckingUpdate by mutableStateOf(false)
+    var updateCheckError by mutableStateOf<String?>(null)
+    var hasFetchedReleaseSuccessfully by mutableStateOf(false)
+    var homeUpdatePromptDismissed by mutableStateOf(false)
+
+    var isDownloadingUpdate by mutableStateOf(false)
+    var updateDownloadProgress by mutableStateOf(0f)
+    var updateDownloadedBytes by mutableStateOf(0L)
+    var updateTotalBytes by mutableStateOf(0L)
+    var downloadedApkFile by mutableStateOf<File?>(null)
+    var downloadedApkVersion by mutableStateOf<String?>(null)
+    var awaitingInstallPermission by mutableStateOf(false)
+
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    val isUpdateAvailable: Boolean
+        get() {
+            val rel = latestRelease ?: return false
+            return AppUpdateManager.isNewerVersion(rel.tagName, installedVersionName, installedVersionCode)
+        }
+
     init {
         viewModelScope.launch {
             customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
         }
         refreshAll()
+        registerInternetUpdateMonitor()
+        if (AppUpdateManager.hasInternet(app)) {
+            checkForAppUpdate(silent = true)
+        }
+    }
+
+    private fun registerInternetUpdateMonitor() {
+        try {
+            val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivityManager = cm
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (!hasFetchedReleaseSuccessfully && !isCheckingUpdate) {
+                        checkForAppUpdate(silent = true)
+                    }
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        !hasFetchedReleaseSuccessfully &&
+                        !isCheckingUpdate
+                    ) {
+                        checkForAppUpdate(silent = true)
+                    }
+                }
+            }
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, cb)
+            networkCallback = cb
+        } catch (_: Exception) {}
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (isCheckingUpdate) return
+        val ctx = getApplication<Application>()
+        if (!AppUpdateManager.hasInternet(ctx)) {
+            if (!silent) {
+                updateCheckError = "No internet connection"
+                showToast("No internet connection")
+            }
+            return
+        }
+        updateCheckJob?.cancel()
+        isCheckingUpdate = true
+        updateCheckError = null
+        updateCheckJob = viewModelScope.launch {
+            val res = AppUpdateManager.fetchLatestRelease()
+            isCheckingUpdate = false
+            res.onSuccess { rel ->
+                latestRelease = rel
+                hasFetchedReleaseSuccessfully = true
+                updateCheckError = null
+                val hasNewer = AppUpdateManager.isNewerVersion(rel.tagName, installedVersionName, installedVersionCode)
+                if (!silent) {
+                    showToast(if (hasNewer) "Update ${rel.tagName} available" else "Glimpse is up to date")
+                }
+            }.onFailure { err ->
+                updateCheckError = err.message ?: "Unable to reach GitHub"
+                if (!silent) {
+                    showToast("Update check failed")
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val rel = latestRelease ?: return
+        if (isDownloadingUpdate) return
+        val ctx = getApplication<Application>()
+
+        // Reuse already downloaded APK for this exact version if present
+        val existing = downloadedApkFile
+        if (existing != null && existing.isFile && downloadedApkVersion == rel.versionName) {
+            triggerApkInstall(existing)
+            return
+        }
+
+        if (!AppUpdateManager.hasInternet(ctx)) {
+            showToast("No internet connection")
+            return
+        }
+
+        isDownloadingUpdate = true
+        updateDownloadProgress = 0f
+        updateDownloadedBytes = 0L
+        updateTotalBytes = rel.apkSizeBytes
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            val res = AppUpdateManager.downloadReleaseApk(ctx, rel) { downloaded, total ->
+                updateDownloadedBytes = downloaded
+                updateTotalBytes = total
+                updateDownloadProgress = if (total > 0L) {
+                    (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+            }
+            isDownloadingUpdate = false
+            res.onSuccess { apkFile ->
+                downloadedApkFile = apkFile
+                downloadedApkVersion = rel.versionName
+                updateDownloadProgress = 1f
+                triggerApkInstall(apkFile)
+            }.onFailure { err ->
+                showToast("Download failed: ${err.message ?: "network error"}")
+            }
+        }
+    }
+
+    private fun triggerApkInstall(apkFile: File) {
+        val ctx = getApplication<Application>()
+        when (AppUpdateManager.installApk(ctx, apkFile)) {
+            InstallApkOutcome.LaunchedInstaller -> {
+                awaitingInstallPermission = false
+            }
+            InstallApkOutcome.NeedsUnknownSourcesPermission -> {
+                awaitingInstallPermission = true
+                showToast("Allow "Install unknown apps" for Glimpse, then return")
+            }
+            InstallApkOutcome.Failed -> {
+                awaitingInstallPermission = false
+                showToast("Could not launch installer for ${apkFile.name}")
+            }
+        }
+    }
+
+    fun resumePendingApkInstallIfReady() {
+        if (!awaitingInstallPermission) return
+        val ctx = getApplication<Application>()
+        val apk = downloadedApkFile
+        if (apk != null && apk.isFile && AppUpdateManager.canInstallPackages(ctx)) {
+            awaitingInstallPermission = false
+            triggerApkInstall(apk)
+        }
+    }
+
+    fun dismissHomeUpdatePrompt(neverAgain: Boolean = false) {
+        homeUpdatePromptDismissed = true
+        if (neverAgain) {
+            updateSettings(settings.copy(suppressHomeUpdatePrompt = true))
+            showToast("Home update prompts turned off")
+        }
     }
 
     fun showToast(msg: String) {
@@ -853,6 +1033,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        try {
+            networkCallback?.let { connectivityManager?.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {}
+        networkCallback = null
+        connectivityManager = null
+        updateCheckJob?.cancel()
+        updateDownloadJob?.cancel()
         stopAndReleaseAudio()
         super.onCleared()
     }

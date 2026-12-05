@@ -1476,17 +1476,14 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val ctx = LocalContext.current
 
-    val pkgInfo = remember(ctx) {
-        try {
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        } catch (_: Exception) {
-            null
+    val versionName = vm.installedVersionName
+    val versionCode = vm.installedVersionCode
+
+    LaunchedEffect(Unit) {
+        if (!vm.hasFetchedReleaseSuccessfully && !vm.isCheckingUpdate) {
+            vm.checkForAppUpdate(silent = true)
         }
     }
-    val versionName = pkgInfo?.versionName ?: "2.0"
-    val versionCode = if (pkgInfo != null) {
-        if (Build.VERSION.SDK_INT >= 28) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
-    } else 1L
 
     fun openExternalUrl(url: String) {
         try {
@@ -1641,6 +1638,167 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                         )
                     }
                 }
+            }
+        }
+
+        // 1b. In-Built GitHub Release Updater Card
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            val rel = vm.latestRelease
+            val hasUpdate = vm.isUpdateAvailable
+            val isDownloaded = rel != null &&
+                vm.downloadedApkFile?.isFile == true &&
+                vm.downloadedApkVersion == rel.versionName
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("App Updates", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    if (hasUpdate && rel != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(p.accentSoft)
+                                .border(1.dp, p.accent, CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "New · ${rel.tagName}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.accent
+                            )
+                        }
+                    }
+                }
+
+                val statusTitle = when {
+                    vm.isDownloadingUpdate -> "Downloading ${rel?.tagName ?: "update"}..."
+                    vm.isCheckingUpdate -> "Checking GitHub releases..."
+                    hasUpdate && rel != null -> "Glimpse ${rel.tagName} is available"
+                    rel != null -> "You're on the latest release (${rel.tagName})"
+                    vm.updateCheckError != null -> vm.updateCheckError!!
+                    else -> "Check GitHub for the latest APK release"
+                }
+                val statusSub = when {
+                    vm.isDownloadingUpdate -> {
+                        val pct = (vm.updateDownloadProgress * 100f).roundToInt().coerceIn(0, 100)
+                        val dlStr = formatBytes(vm.updateDownloadedBytes.coerceAtLeast(1024L))
+                        val totStr = if (vm.updateTotalBytes > 0L) " / ${formatBytes(vm.updateTotalBytes)}" else ""
+                        "$pct% · $dlStr$totStr"
+                    }
+                    hasUpdate && rel != null -> {
+                        val sz = if (rel.apkSizeBytes > 0L) "${formatBytes(rel.apkSizeBytes)} · " else ""
+                        "${sz}Installed: v$versionName"
+                    }
+                    else -> "Installed: v$versionName (Build #$versionCode)"
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(statusTitle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                    Text(statusSub, fontSize = 12.sp, color = p.muted)
+                }
+
+                if (hasUpdate && rel != null && rel.changelog.isNotEmpty() && !vm.isDownloadingUpdate) {
+                    Text(
+                        text = rel.changelog,
+                        fontSize = 12.sp,
+                        color = p.muted,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (vm.isDownloadingUpdate) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x30808080))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(vm.updateDownloadProgress.coerceIn(0.04f, 1f))
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(p.accent)
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (hasUpdate && rel != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.accentSoft)
+                                .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                                .clickable(enabled = !vm.isDownloadingUpdate) {
+                                    vm.downloadAndInstallUpdate()
+                                }
+                                .padding(vertical = 11.dp, horizontal = 10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Download,
+                                    contentDescription = null,
+                                    tint = p.accent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        vm.isDownloadingUpdate -> "Downloading..."
+                                        isDownloaded -> "Install APK"
+                                        else -> "Download & Install"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.accent
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(if (hasUpdate) 0.55f else 1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x22808080))
+                            .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
+                            .clickable(enabled = !vm.isCheckingUpdate && !vm.isDownloadingUpdate) {
+                                vm.checkForAppUpdate(silent = false)
+                            }
+                            .padding(vertical = 11.dp, horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = if (vm.isCheckingUpdate) "Checking..." else if (hasUpdate) "Recheck" else "Check for updates",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.ink
+                        )
+                    }
+                }
+
+                SwitchOptionRow(
+                    title = "Never prompt on Home",
+                    subtitle = "Hide update popups on the Home screen",
+                    checked = vm.settings.suppressHomeUpdatePrompt,
+                    onCheckedChange = { suppress ->
+                        vm.updateSettings(vm.settings.copy(suppressHomeUpdatePrompt = suppress))
+                    }
+                )
             }
         }
 

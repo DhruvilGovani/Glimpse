@@ -149,6 +149,7 @@ data class AppSettings(
     val isGridView: Boolean = false,
     val lyricsFontScale: Float = 1.0f,
     val romanizeMode: RomanizeMode = RomanizeMode.Off,
+    val suppressHomeUpdatePrompt: Boolean = false,
     val largeFileMinMb: Int = 50,
     val homeShortcuts: List<String> = HomeShortcutKey.DEFAULT_KEYS,
     val binRetentionDays: Int = 14,
@@ -243,4 +244,16 @@ data class VideoDetails(
     val height: Int,
     val durationMs: Long,
     val sidecarSubtitles: List<SubtitleOption>
+)
+
+data class AppReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val releaseName: String,
+    val changelog: String,
+    val apkUrl: String,
+    val apkName: String,
+    val apkSizeBytes: Long,
+    val htmlUrl: String,
+    val publishedAt: String
 )

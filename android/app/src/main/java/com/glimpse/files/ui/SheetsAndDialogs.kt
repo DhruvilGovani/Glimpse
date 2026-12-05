@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlin.math.roundToInt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -483,4 +485,157 @@ fun ConfirmDeleteDialog(
             }
         }
     )
+}
+
+@Composable
+fun HomeUpdatePromptSheet(
+    vm: GlimpseViewModel,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val rel = vm.latestRelease ?: return
+    val isDownloaded = vm.downloadedApkFile?.isFile == true &&
+        vm.downloadedApkVersion == rel.versionName
+
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.accentSoft)
+                        .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.Download,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Update available",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+                    val szPart = if (rel.apkSizeBytes > 0L) " · ${formatBytes(rel.apkSizeBytes)}" else ""
+                    Text(
+                        text = "v${vm.installedVersionName} → ${rel.tagName}$szPart",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.accent
+                    )
+                }
+            }
+
+            Text(
+                text = rel.changelog.ifEmpty {
+                    "A newer release of Glimpse is ready on GitHub. Download and install the latest APK directly."
+                },
+                fontSize = 13.sp,
+                color = p.muted,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (vm.isDownloadingUpdate) {
+                val pct = (vm.updateDownloadProgress * 100f).roundToInt().coerceIn(0, 100)
+                val dlStr = formatBytes(vm.updateDownloadedBytes.coerceAtLeast(1024L))
+                val totStr = if (vm.updateTotalBytes > 0L) " / ${formatBytes(vm.updateTotalBytes)}" else ""
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Downloading APK...", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text("$pct% · $dlStr$totStr", fontSize = 12.sp, color = p.accent)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x30808080))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(vm.updateDownloadProgress.coerceIn(0.04f, 1f))
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(p.accent)
+                        )
+                    }
+                }
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(p.accentSoft)
+                    .border(1.2.dp, p.accent, RoundedCornerShape(16.dp))
+                    .clickable(enabled = !vm.isDownloadingUpdate) {
+                        vm.downloadAndInstallUpdate()
+                    }
+                    .padding(vertical = 13.dp)
+            ) {
+                Text(
+                    text = when {
+                        vm.isDownloadingUpdate -> "Downloading..."
+                        isDownloaded -> "Install ${rel.tagName}"
+                        else -> "Update now"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = p.accent
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x20808080))
+                        .clickable { vm.dismissHomeUpdatePrompt(neverAgain = false) }
+                        .padding(vertical = 10.dp)
+                ) {
+                    Text("Later", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x20808080))
+                        .clickable { vm.dismissHomeUpdatePrompt(neverAgain = true) }
+                        .padding(vertical = 10.dp)
+                ) {
+                    Text("Never on Home", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+        }
+    }
 }

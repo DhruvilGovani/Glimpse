@@ -95,6 +95,78 @@ jobs:
             test -s "$f"
           done
 
+      - name: Sync App Version and Update Permissions
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          python3 - << 'PYEOF'
+          import os, re
+
+          run_num = int(os.environ.get("RUN_NUM", "1") or "1")
+          ver_name = f"2.0.{run_num}"
+
+          # 1. Stamp versionCode & versionName into build.gradle(.kts)
+          gradle_candidates = [
+              "android/app/build.gradle.kts",
+              "android/app/build.gradle",
+          ]
+          patched_gradle = False
+          for gp in gradle_candidates:
+              if os.path.exists(gp):
+                  txt = open(gp, encoding="utf-8").read()
+                  new_txt = re.sub(
+                      r'(versionCode\s*=?\s*)\d+',
+                      lambda m: f"{m.group(1)}{run_num}",
+                      txt,
+                      count=1
+                  )
+                  new_txt = re.sub(
+                      r'(versionName\s*=?\s*")[^"]*(")',
+                      lambda m: f'{m.group(1)}{ver_name}{m.group(2)}',
+                      new_txt,
+                      count=1
+                  )
+                  if new_txt != txt:
+                      open(gp, "w", encoding="utf-8").write(new_txt)
+                      print(f"Stamped {gp}: versionCode={run_num}, versionName={ver_name}")
+                  else:
+                      print(f"Verified {gp}: already matches {ver_name}")
+                  patched_gradle = True
+                  break
+          assert patched_gradle, "Could not locate android/app/build.gradle(.kts)"
+
+          # 2. Ensure INTERNET, ACCESS_NETWORK_STATE & REQUEST_INSTALL_PACKAGES permissions
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              mtxt = open(manifest_path, encoding="utf-8").read()
+              needed_perms = [
+                  "android.permission.INTERNET",
+                  "android.permission.ACCESS_NETWORK_STATE",
+                  "android.permission.REQUEST_INSTALL_PACKAGES",
+              ]
+              inserts = []
+              for perm in needed_perms:
+                  if perm not in mtxt:
+                      inserts.append(f'    <uses-permission android:name="{perm}" />')
+              if inserts and "<application" in mtxt:
+                  mtxt = mtxt.replace("<application", "\n".join(inserts) + "\n\n    <application", 1)
+                  open(manifest_path, "w", encoding="utf-8").write(mtxt)
+                  print("Added permissions to AndroidManifest.xml:", inserts)
+
+              # 3. Ensure FileProvider XML includes <cache-path> for in-app APK installs
+              fp_match = re.search(r'android\.support\.FILE_PROVIDER_PATHS[^>]*android:resource="@xml/([a-zA-Z0-9_]+)"', mtxt)
+              if not fp_match:
+                  fp_match = re.search(r'android:resource="@xml/([a-zA-Z0-9_]+)"[^>]*android\.support\.FILE_PROVIDER_PATHS', mtxt)
+              xml_name = fp_match.group(1) if fp_match else "file_paths"
+              fp_xml = f"android/app/src/main/res/xml/{xml_name}.xml"
+              if os.path.exists(fp_xml):
+                  xtxt = open(fp_xml, encoding="utf-8").read()
+                  if "<cache-path" not in xtxt and "</paths>" in xtxt:
+                      xtxt = xtxt.replace("</paths>", '    <cache-path name="apk_updates" path="." />\n</paths>', 1)
+                      open(fp_xml, "w", encoding="utf-8").write(xtxt)
+                      print(f"Added <cache-path> to {fp_xml}")
+          PYEOF
+
       - name: Build Signed Release APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
