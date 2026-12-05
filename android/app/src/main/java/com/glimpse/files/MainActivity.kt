@@ -97,6 +97,7 @@ import com.glimpse.files.ui.MiniMusicTitleBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
 import com.glimpse.files.ui.MusicPlayerOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
+import com.glimpse.files.ui.PdfViewerOverlayScreen
 import com.glimpse.files.ui.PinFolderPickerDialog
 import com.glimpse.files.ui.RecycleBinOverlayScreen
 import com.glimpse.files.ui.RenameItemDialog
@@ -361,6 +362,7 @@ fun GlimpseAppRoot(
                     is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
+                    is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)
                     null -> Unit
                 }
             }

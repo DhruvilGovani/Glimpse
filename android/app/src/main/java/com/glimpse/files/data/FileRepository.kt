@@ -341,6 +341,15 @@ class FileRepository(private val ctx: Context) {
         } catch (_: Exception) {}
     }
 
+    fun scanFileForMediaStore(file: File) {
+        notifyMediaStore(file)
+    }
+
+    fun createUniqueFileIn(segments: List<String>, desiredName: String): File {
+        val dir = resolveDir(segments).apply { mkdirs() }
+        return uniqueFile(dir, desiredName)
+    }
+
     private fun uniqueFile(dir: File, name: String): File {
         var candidate = File(dir, name)
         var idx = 1

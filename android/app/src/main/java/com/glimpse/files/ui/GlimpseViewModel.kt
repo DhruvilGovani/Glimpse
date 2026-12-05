@@ -57,6 +57,7 @@ sealed interface OverlayScreen {
     data class ImagePreview(val item: FileItem) : OverlayScreen
     data class MusicPlayer(val item: FileItem) : OverlayScreen
     data class VideoPlayer(val item: FileItem) : OverlayScreen
+    data class PdfViewer(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -697,6 +698,22 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isVideoFile(item: FileItem): Boolean =
         !item.isDir && item.ext in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp", "m4v", "ts", "flv")
 
+    fun isPdfFile(item: FileItem): Boolean =
+        !item.isDir && item.ext == "pdf"
+
+    fun onPdfExported(file: File, toastMsg: String) {
+        repo.scanFileForMediaStore(file)
+        viewModelScope.launch {
+            loadBrowse(currentPath)
+            recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+            if (categoryItems.containsKey(FileCategory.Documents)) {
+                val docs = repo.getByCategory(FileCategory.Documents, 400)
+                categoryItems[FileCategory.Documents] = sortFiles(docs, categorySorts[FileCategory.Documents] ?: SortMode.Newest)
+            }
+            showToast(toastMsg)
+        }
+    }
+
     // File operations
     fun openOrToggle(item: FileItem, siblingItems: List<FileItem>? = null) {
         if (selectedKeys.isNotEmpty()) {
@@ -711,6 +728,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openAudioPlayer(item, siblingItems)
         } else if (isVideoFile(item)) {
             openVideoPlayer(item, siblingItems)
+        } else if (isPdfFile(item)) {
+            openOverlay(OverlayScreen.PdfViewer(item))
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
