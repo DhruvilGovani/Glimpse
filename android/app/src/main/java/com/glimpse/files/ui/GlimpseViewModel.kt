@@ -1227,7 +1227,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val clean = newName.trim()
         if (clean.isEmpty() || clean == item.name) return
         if (!clean.equals(item.name, ignoreCase = true) && repo.itemExists(item.pathSegments, clean)) {
-            showToast("An item named "$clean" already exists")
+            showToast("An item named '$clean' already exists")
             return
         }
         viewModelScope.launch {
