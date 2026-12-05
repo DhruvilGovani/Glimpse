@@ -39,7 +39,7 @@ object AppUpdateManager {
                 pi.versionCode.toLong()
             }
             vName to vCode
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             "2.0" to 1L
         }
     }
@@ -55,7 +55,7 @@ object AppUpdateManager {
                 @Suppress("DEPRECATION")
                 cm.activeNetworkInfo?.isConnected == true
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }

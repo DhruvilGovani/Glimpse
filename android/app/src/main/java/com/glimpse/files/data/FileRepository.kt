@@ -172,6 +172,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("grid", s.isGridView)
             .putFloat("lyrics_font_scale", s.lyricsFontScale)
             .putString("romanize_mode", s.romanizeMode.key)
+            .putBoolean("suppress_home_update_prompt", s.suppressHomeUpdatePrompt)
             .putInt("large_file_min_mb", s.largeFileMinMb.coerceIn(10, 4096))
             .putString("home_shortcuts", shortcutsArr.toString())
             .putInt("bin", s.binRetentionDays)

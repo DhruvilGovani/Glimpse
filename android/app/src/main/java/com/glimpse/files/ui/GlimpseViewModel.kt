@@ -189,9 +189,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
         }
         refreshAll()
-        registerInternetUpdateMonitor()
-        if (AppUpdateManager.hasInternet(app)) {
-            checkForAppUpdate(silent = true)
+        // Register network monitor & check for updates after initial composition snapshot commits
+        viewModelScope.launch {
+            delay(250L)
+            registerInternetUpdateMonitor()
+            if (AppUpdateManager.hasInternet(app)) {
+                checkForAppUpdate(silent = true)
+            }
         }
     }
 
@@ -201,18 +205,25 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             connectivityManager = cm
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    if (!hasFetchedReleaseSuccessfully && !isCheckingUpdate) {
-                        checkForAppUpdate(silent = true)
-                    }
+                    try {
+                        viewModelScope.launch {
+                            if (!hasFetchedReleaseSuccessfully && !isCheckingUpdate) {
+                                checkForAppUpdate(silent = true)
+                            }
+                        }
+                    } catch (_: Throwable) {}
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                        !hasFetchedReleaseSuccessfully &&
-                        !isCheckingUpdate
-                    ) {
-                        checkForAppUpdate(silent = true)
-                    }
+                    try {
+                        if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                            viewModelScope.launch {
+                                if (!hasFetchedReleaseSuccessfully && !isCheckingUpdate) {
+                                    checkForAppUpdate(silent = true)
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {}
                 }
             }
             val request = NetworkRequest.Builder()
@@ -220,7 +231,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 .build()
             cm.registerNetworkCallback(request, cb)
             networkCallback = cb
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
@@ -280,11 +291,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         updateDownloadJob?.cancel()
         updateDownloadJob = viewModelScope.launch {
             val res = AppUpdateManager.downloadReleaseApk(ctx, rel) { downloaded, total ->
-                updateDownloadedBytes = downloaded
-                updateTotalBytes = total
-                updateDownloadProgress = if (total > 0L) {
-                    (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                } else 0f
+                viewModelScope.launch {
+                    updateDownloadedBytes = downloaded
+                    updateTotalBytes = total
+                    updateDownloadProgress = if (total > 0L) {
+                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                }
             }
             isDownloadingUpdate = false
             res.onSuccess { apkFile ->
