@@ -89,9 +89,11 @@ import com.glimpse.files.data.VideoDetails
 import com.glimpse.files.data.VideoTrackOption
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -148,7 +150,12 @@ fun VideoPlayerOverlayScreen(
     var audioTracks by remember(activeItem.fullRelativePath) { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
     var selectedAudioTrackIndex by remember(activeItem.fullRelativePath) { mutableIntStateOf(-1) }
 
-    var subtitleOptions by remember(activeItem.fullRelativePath) { mutableStateOf<List<SubtitleOption>>(emptyList()) }
+    var sidecarSubtitles by remember(activeItem.fullRelativePath) { mutableStateOf<List<SubtitleOption>>(emptyList()) }
+    var embeddedSubtitles by remember(activeItem.fullRelativePath) { mutableStateOf<List<SubtitleOption>>(emptyList()) }
+    var importedSubtitles by remember(activeItem.fullRelativePath) { mutableStateOf<List<SubtitleOption>>(emptyList()) }
+    val subtitleOptions = remember(sidecarSubtitles, embeddedSubtitles, importedSubtitles) {
+        (sidecarSubtitles + embeddedSubtitles + importedSubtitles).distinctBy { it.id }
+    }
     var selectedSubtitleId by remember(activeItem.fullRelativePath) { mutableStateOf("off") }
     var nativeTimedText by remember { mutableStateOf("") }
 
@@ -175,7 +182,7 @@ fun VideoPlayerOverlayScreen(
             scope.launch {
                 val loaded = vm.repo.loadSubtitleFromUri(uri)
                 if (loaded != null) {
-                    subtitleOptions = subtitleOptions.filterNot { it.id == loaded.id } + loaded
+                    importedSubtitles = importedSubtitles.filterNot { it.id == loaded.id } + loaded
                     selectedSubtitleId = loaded.id
                     nativeTimedText = ""
                     triggerCenterBadge("Loaded: ${loaded.label}")
@@ -186,16 +193,23 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    // Keep screen on, hide status & navigation bars in immersive mode, and restore on exit
+    // Keep screen on, hide status & navigation bars in immersive mode, and restore brightness/bars/orientation on exit
     DisposableEffect(activity) {
         val window = activity?.window
+        val initialBrightness = window?.attributes?.screenBrightness
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val insetsController = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         insetsController?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         insetsController?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (window != null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                val lp = window.attributes
+                lp.screenBrightness = initialBrightness
+                window.attributes = lp
+            }
             insetsController?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -238,10 +252,7 @@ fun VideoPlayerOverlayScreen(
         if (loadedDetails.durationMs > 0L) {
             durationMs = loadedDetails.durationMs
         }
-        val combined = ArrayList<SubtitleOption>()
-        combined.addAll(loadedDetails.sidecarSubtitles)
-        subtitleOptions = combined
-        selectedSubtitleId = "off"
+        sidecarSubtitles = loadedDetails.sidecarSubtitles
     }
 
     // Auto-hide transient badges
@@ -328,14 +339,21 @@ fun VideoPlayerOverlayScreen(
         hudInteractionCounter++
     }
 
-    // Prepare & manage MediaPlayer for activeItem
+    // Prepare & manage MediaPlayer asynchronously so large MKV/4K files never freeze the UI thread
     DisposableEffect(activeItem.fullRelativePath) {
         val file = File(vm.repo.resolveDir(activeItem.pathSegments), activeItem.name)
         var mp: MediaPlayer? = null
-        if (file.isFile) {
-            try {
-                // Probe audio track details via MediaExtractor for readable labels
-                val extractedAudioMeta = ArrayList<Pair<String, String>>()
+        var disposed = false
+
+        val setupJob = scope.launch {
+            if (!file.isFile) {
+                vm.showToast("Video file not found")
+                return@launch
+            }
+
+            // Probe audio track metadata on IO thread
+            val extractedAudioMeta = withContext(Dispatchers.IO) {
+                val list = ArrayList<Pair<String, String>>()
                 val ext = MediaExtractor()
                 try {
                     ext.setDataSource(file.absolutePath)
@@ -351,15 +369,20 @@ fun VideoPlayerOverlayScreen(
                             } else ""
                             val codec = mime.substringAfter('/').uppercase()
                                 .replace("MP4A-LATM", "AAC")
-                            extractedAudioMeta.add(lang to listOf(codec, ch).filter { it.isNotEmpty() }.joinToString(" "))
+                            list.add(lang to listOf(codec, ch).filter { it.isNotEmpty() }.joinToString(" "))
                         }
                     }
                 } catch (_: Exception) {
                 } finally {
                     try { ext.release() } catch (_: Exception) {}
                 }
+                list
+            }
 
-                mp = MediaPlayer().apply {
+            if (disposed) return@launch
+
+            try {
+                val createdMp = MediaPlayer().apply {
                     setAudioAttributes(
                         AudioAttributes.Builder()
                             .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
@@ -398,90 +421,108 @@ fun VideoPlayerOverlayScreen(
                             }
                         }
                     }
-                    prepare()
-                    durationMs = duration.toLong().coerceAtLeast(0L)
-                    if (this.videoWidth > 0 && this.videoHeight > 0) {
-                        videoWidth = this.videoWidth
-                        videoHeight = this.videoHeight
-                    }
-
-                    // Discover embedded audio & subtitle tracks
-                    val discoveredAudio = ArrayList<VideoTrackOption>()
-                    val discoveredSubs = ArrayList<SubtitleOption>()
-                    try {
-                        val infos = trackInfo
-                        var audioOrdinal = 0
-                        var subOrdinal = 0
-                        infos.forEachIndexed { idx, info ->
-                            when (info.trackType) {
-                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO -> {
-                                    val metaPair = extractedAudioMeta.getOrNull(audioOrdinal)
-                                    audioOrdinal++
-                                    val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" }
-                                        ?: metaPair?.first?.takeIf { it.isNotBlank() && it != "und" }
-                                        ?: ""
-                                    val displayLang = if (rawLang.isNotEmpty()) {
-                                        Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
-                                            .replaceFirstChar { it.uppercase() }
-                                    } else "Track $audioOrdinal"
-                                    val detailStr = metaPair?.second.orEmpty()
-                                    val fullLabel = if (detailStr.isNotEmpty() && displayLang != "Track $audioOrdinal") {
-                                        "$displayLang ($detailStr)"
-                                    } else if (detailStr.isNotEmpty()) {
-                                        "Track $audioOrdinal · $detailStr"
-                                    } else {
-                                        displayLang
-                                    }
-                                    discoveredAudio.add(
-                                        VideoTrackOption(
-                                            trackIndex = idx,
-                                            label = fullLabel,
-                                            language = rawLang,
-                                            detail = detailStr
-                                        )
-                                    )
-                                }
-                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT,
-                                MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE -> {
-                                    subOrdinal++
-                                    val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" } ?: ""
-                                    val displayLang = if (rawLang.isNotEmpty()) {
-                                        Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
-                                            .replaceFirstChar { it.uppercase() }
-                                    } else "Embedded Track $subOrdinal"
-                                    discoveredSubs.add(
-                                        SubtitleOption(
-                                            id = "embedded:$idx",
-                                            label = displayLang,
-                                            isExternal = false,
-                                            trackIndex = idx
-                                        )
-                                    )
-                                }
-                            }
+                    setOnPreparedListener { readyMp ->
+                        if (disposed || mediaPlayerRef !== readyMp) {
+                            try { readyMp.release() } catch (_: Exception) {}
+                            return@setOnPreparedListener
                         }
-                    } catch (_: Exception) {}
+                        try {
+                            surfaceHolderRef?.let { readyMp.setDisplay(it) }
+                            durationMs = readyMp.duration.toLong().coerceAtLeast(0L)
+                            if (readyMp.videoWidth > 0 && readyMp.videoHeight > 0) {
+                                videoWidth = readyMp.videoWidth
+                                videoHeight = readyMp.videoHeight
+                            }
 
-                    audioTracks = discoveredAudio
-                    selectedAudioTrackIndex = discoveredAudio.firstOrNull()?.trackIndex ?: -1
-                    if (discoveredSubs.isNotEmpty()) {
-                        subtitleOptions = subtitleOptions + discoveredSubs
+                            // Discover embedded audio & subtitle tracks
+                            val discoveredAudio = ArrayList<VideoTrackOption>()
+                            val discoveredSubs = ArrayList<SubtitleOption>()
+                            try {
+                                val infos = readyMp.trackInfo
+                                var audioOrdinal = 0
+                                var subOrdinal = 0
+                                infos.forEachIndexed { idx, info ->
+                                    when (info.trackType) {
+                                        MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO -> {
+                                            val metaPair = extractedAudioMeta.getOrNull(audioOrdinal)
+                                            audioOrdinal++
+                                            val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" }
+                                                ?: metaPair?.first?.takeIf { it.isNotBlank() && it != "und" }
+                                                ?: ""
+                                            val displayLang = if (rawLang.isNotEmpty()) {
+                                                Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
+                                                    .replaceFirstChar { it.uppercase() }
+                                            } else "Track $audioOrdinal"
+                                            val detailStr = metaPair?.second.orEmpty()
+                                            val fullLabel = if (detailStr.isNotEmpty() && displayLang != "Track $audioOrdinal") {
+                                                "$displayLang ($detailStr)"
+                                            } else if (detailStr.isNotEmpty()) {
+                                                "Track $audioOrdinal · $detailStr"
+                                            } else {
+                                                displayLang
+                                            }
+                                            discoveredAudio.add(
+                                                VideoTrackOption(
+                                                    trackIndex = idx,
+                                                    label = fullLabel,
+                                                    language = rawLang,
+                                                    detail = detailStr
+                                                )
+                                            )
+                                        }
+                                        MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT,
+                                        MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE -> {
+                                            subOrdinal++
+                                            val rawLang = info.language.takeIf { it.isNotBlank() && it != "und" } ?: ""
+                                            val displayLang = if (rawLang.isNotEmpty()) {
+                                                Locale(rawLang).getDisplayLanguage(Locale.ENGLISH)
+                                                    .replaceFirstChar { it.uppercase() }
+                                            } else "Embedded Track $subOrdinal"
+                                            discoveredSubs.add(
+                                                SubtitleOption(
+                                                    id = "embedded:$idx",
+                                                    label = displayLang,
+                                                    isExternal = false,
+                                                    trackIndex = idx
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            } catch (_: Exception) {}
+
+                            audioTracks = discoveredAudio
+                            selectedAudioTrackIndex = discoveredAudio.firstOrNull()?.trackIndex ?: -1
+                            embeddedSubtitles = discoveredSubs
+
+                            applySpeedToPlayer(readyMp, playbackSpeed)
+                            readyMp.start()
+                            isPlaying = true
+                        } catch (_: Exception) {
+                            isPlaying = false
+                            vm.showToast("Unable to play ${activeItem.name}")
+                        }
                     }
-
-                    applySpeedToPlayer(this, playbackSpeed)
-                    start()
-                    isPlaying = true
+                    setOnErrorListener { errMp, _, _ ->
+                        if (mediaPlayerRef === errMp) {
+                            isPlaying = false
+                            vm.showToast("Unable to play ${activeItem.name}")
+                        }
+                        true
+                    }
+                    prepareAsync()
                 }
-                mediaPlayerRef = mp
+                mp = createdMp
+                mediaPlayerRef = createdMp
             } catch (_: Exception) {
                 isPlaying = false
                 vm.showToast("Unable to play ${activeItem.name}")
             }
-        } else {
-            vm.showToast("Video file not found")
         }
 
         onDispose {
+            disposed = true
+            setupJob.cancel()
             try { mp?.stop() } catch (_: Exception) {}
             try { mp?.release() } catch (_: Exception) {}
             if (mediaPlayerRef === mp) {

@@ -34,6 +34,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,7 +55,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -376,12 +381,32 @@ fun GlimpseAppRoot(
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            BoxWithConstraints(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val density = LocalDensity.current
+                val discSizeDp = 58.dp * m.scale
+                val gapDp = 12.dp
+                val pillWidthDp = 224.dp * m.wScale
+                val discLeftDp = remember(maxWidth, showNavPill, discSizeDp, pillWidthDp) {
+                    if (showNavPill) {
+                        val rowW = pillWidthDp + gapDp + discSizeDp
+                        ((maxWidth - rowW) / 2f + pillWidthDp + gapDp).coerceAtLeast(0.dp)
+                    } else {
+                        ((maxWidth - discSizeDp) / 2f).coerceAtLeast(0.dp)
+                    }
+                }
+                val titleMaxW = (discLeftDp - gapDp).coerceAtLeast(96.dp)
+                val badgeWidthDp = minOf(pillWidthDp, titleMaxW)
+                val badgeOffsetX = with(density) { (discLeftDp - gapDp - badgeWidthDp).coerceAtLeast(0.dp).roundToPx() }
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(gapDp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AnimatedVisibility(
@@ -432,7 +457,7 @@ fun GlimpseAppRoot(
                     }
                 }
 
-                // Song title pill appearing on the left side of the circular cover disc while held
+                // Song title pill anchored strictly left of the disc without shifting the Row's layout
                 AnimatedVisibility(
                     visible = showMiniDisc && isHoldingMiniDisc,
                     enter = fadeIn(androidx.compose.animation.core.tween(140)) +
@@ -442,12 +467,12 @@ fun GlimpseAppRoot(
                         scaleOut(targetScale = 0.94f) +
                         slideOutHorizontally { it / 4 },
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = (58.dp * m.scale) + 12.dp)
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(badgeOffsetX, 0) }
                 ) {
                     MiniMusicTitleBadge(
                         vm = vm,
-                        modifier = Modifier.width(224.dp * m.wScale)
+                        modifier = Modifier.width(badgeWidthDp)
                     )
                 }
             }

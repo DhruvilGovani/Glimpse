@@ -189,28 +189,31 @@ fun CategoryOverlayScreen(
 ) {
     val p = LocalGlimpsePalette.current
     val isSelecting = vm.selectedKeys.isNotEmpty()
+    val itemsList = vm.itemsForCategory(category)
+    val currentSort = vm.sortForCategory(category)
+    val isLoading = vm.isCategoryLoading(category)
 
     OverlayShell(
         title = category.label,
         vm = vm,
         isSelecting = isSelecting,
-        onSelectAll = { vm.selectAll(vm.overlayItems) },
+        onSelectAll = { vm.selectAll(itemsList) },
         onBack = { vm.popOverlay() }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             FilterAndViewBar(
-                currentSort = vm.overlaySort,
+                currentSort = currentSort,
                 isGridView = vm.settings.isGridView,
-                onSelectSort = { vm.changeOverlaySort(it) },
+                onSelectSort = { vm.changeCategorySort(category, it) },
                 onToggleView = { vm.toggleViewMode() }
             )
             Spacer(Modifier.height(10.dp))
 
-            if (vm.isOverlayLoading && vm.overlayItems.isEmpty()) {
+            if (isLoading && itemsList.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text("Loading...", color = p.muted)
                 }
-            } else if (vm.overlayItems.isEmpty()) {
+            } else if (itemsList.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text("Nothing here yet.", color = p.muted)
                 }
@@ -224,14 +227,14 @@ fun CategoryOverlayScreen(
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(vm.overlayItems, key = { it.fullRelativePath }) { item ->
+                    items(itemsList, key = { it.fullRelativePath }) { item ->
                         val selected = isSelecting && vm.selectedKeys.containsKey(item.fullRelativePath)
                         FileGridItemCard(
                             item = item,
                             vm = vm,
                             isSelecting = isSelecting,
                             isSelected = selected,
-                            onClick = { vm.openOrToggle(item, vm.overlayItems) },
+                            onClick = { vm.openOrToggle(item, itemsList) },
                             onLongClick = { vm.toggleSelection(item) },
                             onMoreClick = { vm.actionTarget = item }
                         )
@@ -245,14 +248,14 @@ fun CategoryOverlayScreen(
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(vm.overlayItems, key = { it.fullRelativePath }) { item ->
+                    items(itemsList, key = { it.fullRelativePath }) { item ->
                         val selected = isSelecting && vm.selectedKeys.containsKey(item.fullRelativePath)
                         FileListItemRow(
                             item = item,
                             vm = vm,
                             isSelecting = isSelecting,
                             isSelected = selected,
-                            onClick = { vm.openOrToggle(item, vm.overlayItems) },
+                            onClick = { vm.openOrToggle(item, itemsList) },
                             onLongClick = { vm.toggleSelection(item) },
                             onMoreClick = { vm.actionTarget = item }
                         )
@@ -1382,7 +1385,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 SegmentedOptionRow(
                                     label = "Empty bin after",
                                     options = listOf("7 d", "14 d", "30 d"),
-                                    selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).coerceAtLeast(1),
+                                    selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).let { if (it >= 0) it else 1 },
                                     onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
                                 )
                             }
@@ -1400,10 +1403,29 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     ) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                                var portText by remember { mutableStateOf(s.ftpPort.toString()) }
+                                LaunchedEffect(s.ftpPort) {
+                                    if (portText.isNotEmpty() && portText.toIntOrNull() != s.ftpPort) {
+                                        portText = s.ftpPort.toString()
+                                    }
+                                }
+                                val parsedPort = portText.toIntOrNull()
+                                val portInvalid = portText.isNotEmpty() && (parsedPort == null || parsedPort !in 1024..65535)
                                 OutlinedTextField(
-                                    value = s.ftpPort.toString(),
-                                    onValueChange = { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(ftpPort = it)) } },
-                                    label = { Text("FTP port") },
+                                    value = portText,
+                                    onValueChange = { v ->
+                                        val digits = v.filter { it.isDigit() }.take(5)
+                                        portText = digits
+                                        val num = digits.toIntOrNull()
+                                        if (num != null && num in 1024..65535) {
+                                            vm.updateSettings(s.copy(ftpPort = num))
+                                        }
+                                    },
+                                    label = { Text("FTP port (1024–65535)") },
+                                    isError = portInvalid,
+                                    supportingText = if (portInvalid) {
+                                        { Text("Enter a port between 1024 and 65535", fontSize = 11.sp) }
+                                    } else null,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()

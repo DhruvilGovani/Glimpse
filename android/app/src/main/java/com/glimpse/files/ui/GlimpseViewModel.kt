@@ -89,12 +89,15 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         gridScrollStates.remove(key)
     }
 
-    // Overlay stack
+    // Overlay stack & per-category cached state (prevents stacked categories overwriting each other)
     val overlays = mutableStateListOf<OverlayScreen>()
-    var overlayItems by mutableStateOf<List<FileItem>>(emptyList())
-    var overlaySort by mutableStateOf(SortMode.Newest)
-        private set
-    var isOverlayLoading by mutableStateOf(false)
+    val categoryItems = mutableStateMapOf<FileCategory, List<FileItem>>()
+    val categorySorts = mutableStateMapOf<FileCategory, SortMode>()
+    val categoryLoading = mutableStateMapOf<FileCategory, Boolean>()
+
+    fun itemsForCategory(cat: FileCategory): List<FileItem> = categoryItems[cat] ?: emptyList()
+    fun sortForCategory(cat: FileCategory): SortMode = categorySorts[cat] ?: SortMode.Newest
+    fun isCategoryLoading(cat: FileCategory): Boolean = categoryLoading[cat] == true
 
     // Search state
     var searchQuery by mutableStateOf("")
@@ -504,15 +507,17 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         overlays.add(screen)
         when (screen) {
             is OverlayScreen.CategoryList -> {
-                resetScrollStateFor("cat:${screen.category.key}")
-                overlaySort = SortMode.Newest
-                overlayItems = emptyList()
-                isOverlayLoading = true
+                val cat = screen.category
+                resetScrollStateFor("cat:${cat.key}")
+                val targetSort = SortMode.Newest
+                categorySorts[cat] = targetSort
+                categoryItems[cat] = emptyList()
+                categoryLoading[cat] = true
                 viewModelScope.launch {
-                    val limit = if (screen.category == FileCategory.Recent) 250 else 400
-                    val raw = repo.getByCategory(screen.category, limit)
-                    overlayItems = sortFiles(raw, overlaySort)
-                    isOverlayLoading = false
+                    val limit = if (cat == FileCategory.Recent) 250 else 400
+                    val raw = repo.getByCategory(cat, limit)
+                    categoryItems[cat] = sortFiles(raw, categorySorts[cat] ?: targetSort)
+                    categoryLoading[cat] = false
                 }
             }
             OverlayScreen.Search -> {
@@ -551,9 +556,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    fun changeOverlaySort(mode: SortMode) {
-        overlaySort = mode
-        overlayItems = sortFiles(overlayItems, mode)
+    fun changeCategorySort(cat: FileCategory, mode: SortMode) {
+        categorySorts[cat] = mode
+        categoryItems[cat] = sortFiles(categoryItems[cat] ?: emptyList(), mode)
     }
 
     fun onSearchQueryChange(q: String) {
@@ -840,17 +845,35 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (_: Exception) {}
                 }
                 setDataSource(file.absolutePath)
-                prepare()
-                audioDurationMs = duration.toLong().coerceAtLeast(0L)
-                applySpeedAndPitchToPlayer(this, audioSpeed, audioPitch)
-                start()
                 setOnCompletionListener {
                     onTrackCompleted()
                 }
+                setOnPreparedListener { readyMp ->
+                    if (mediaPlayer !== readyMp) {
+                        try { readyMp.release() } catch (_: Exception) {}
+                        return@setOnPreparedListener
+                    }
+                    try {
+                        audioDurationMs = readyMp.duration.toLong().coerceAtLeast(0L)
+                        applySpeedAndPitchToPlayer(readyMp, audioSpeed, audioPitch)
+                        readyMp.start()
+                        isAudioPlaying = true
+                        startAudioProgressTicker()
+                    } catch (_: Exception) {
+                        isAudioPlaying = false
+                        showToast("Unable to play ${item.name}")
+                    }
+                }
+                setOnErrorListener { errMp, _, _ ->
+                    if (mediaPlayer === errMp) {
+                        isAudioPlaying = false
+                        showToast("Unable to play ${item.name}")
+                    }
+                    true
+                }
+                prepareAsync()
             }
             mediaPlayer = mp
-            isAudioPlaying = true
-            startAudioProgressTicker()
         } catch (_: Exception) {
             isAudioPlaying = false
             showToast("Unable to play ${item.name}")
@@ -1091,6 +1114,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         connectivityManager = null
         updateCheckJob?.cancel()
         updateDownloadJob?.cancel()
+        repo.stopFtpSync()
         stopAndReleaseAudio()
         super.onCleared()
     }
@@ -1173,7 +1197,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 repo.moveToTrash(seg, list.map { it.name })
             }
             val deletedPaths = items.map { it.fullRelativePath }.toSet()
-            overlayItems = overlayItems.filterNot { it.fullRelativePath in deletedPaths }
+            categoryItems.keys.toList().forEach { cat ->
+                val cur = categoryItems[cat] ?: return@forEach
+                categoryItems[cat] = cur.filterNot { it.fullRelativePath in deletedPaths }
+            }
+            searchResults = searchResults.filterNot { it.fullRelativePath in deletedPaths }
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             loadTrash()
@@ -1198,8 +1226,40 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun renameItem(item: FileItem, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty() || clean == item.name) return
+        if (!clean.equals(item.name, ignoreCase = true) && repo.itemExists(item.pathSegments, clean)) {
+            showToast("An item named "$clean" already exists")
+            return
+        }
         viewModelScope.launch {
             if (repo.renameItem(item.pathSegments, item.name, clean)) {
+                val oldRel = item.fullRelativePath
+                val renamedItem = item.copy(name = clean, modifiedMs = System.currentTimeMillis())
+
+                categoryItems.keys.toList().forEach { cat ->
+                    val cur = categoryItems[cat] ?: return@forEach
+                    if (cur.any { it.fullRelativePath == oldRel }) {
+                        val updated = cur.map { if (it.fullRelativePath == oldRel) renamedItem else it }
+                        categoryItems[cat] = sortFiles(updated, categorySorts[cat] ?: SortMode.Newest)
+                    }
+                }
+                if (searchResults.any { it.fullRelativePath == oldRel }) {
+                    searchResults = searchResults.map { if (it.fullRelativePath == oldRel) renamedItem else it }
+                }
+                if (item.isDir) {
+                    val oldSegs = item.pathSegments + item.name
+                    val newSegs = item.pathSegments + clean
+                    if (settings.pinnedFolders.any { it == oldSegs }) {
+                        val updatedPins = settings.pinnedFolders.map { if (it == oldSegs) newSegs else it }
+                        updateSettings(settings.copy(pinnedFolders = updatedPins))
+                    }
+                }
+                if (currentAudioTrack?.fullRelativePath == oldRel) {
+                    currentAudioTrack = renamedItem
+                }
+                if (audioQueue.any { it.fullRelativePath == oldRel }) {
+                    audioQueue = audioQueue.map { if (it.fullRelativePath == oldRel) renamedItem else it }
+                }
+
                 loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
                 showToast("Renamed to $clean")
@@ -1277,14 +1337,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     // FTP Server
     fun toggleFtpServer(enable: Boolean) {
-        val res = repo.toggleFtp(enable, settings.ftpPort, settings.ftpUser, settings.ftpPass)
-        res.onSuccess { ip ->
-            ftpRunning = enable
-            ftpIp = ip
-            showToast(if (enable) "FTP server started" else "FTP server stopped")
-        }.onFailure { err ->
-            ftpRunning = false
-            showToast("FTP: ${err.message ?: "failed"}")
+        viewModelScope.launch {
+            val res = repo.toggleFtp(enable, settings.ftpPort, settings.ftpUser, settings.ftpPass)
+            res.onSuccess { ip ->
+                ftpRunning = enable
+                ftpIp = ip
+                showToast(if (enable) "FTP server started" else "FTP server stopped")
+            }.onFailure { err ->
+                ftpRunning = false
+                showToast("FTP: ${err.message ?: "failed"}")
+            }
         }
     }
 

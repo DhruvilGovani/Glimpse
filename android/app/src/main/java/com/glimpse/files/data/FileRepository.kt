@@ -16,6 +16,7 @@ import android.media.ExifInterface
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import java.io.RandomAccessFile
 import java.nio.charset.Charset
 import android.net.Uri
@@ -332,6 +333,14 @@ class FileRepository(private val ctx: Context) {
         return f
     }
 
+    private fun notifyMediaStore(vararg files: File) {
+        val paths = files.map { it.absolutePath }.distinct().toTypedArray()
+        if (paths.isEmpty()) return
+        try {
+            MediaScannerConnection.scanFile(ctx, paths, null, null)
+        } catch (_: Exception) {}
+    }
+
     private fun uniqueFile(dir: File, name: String): File {
         var candidate = File(dir, name)
         var idx = 1
@@ -586,12 +595,14 @@ class FileRepository(private val ctx: Context) {
             ctx.contentResolver.query(uri, proj, whereBuilder.toString(), argsList.toTypedArray(), sort)?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val path = c.getString(0) ?: continue
+                    val fileObj = File(path)
+                    if (!fileObj.isFile) continue
                     val rel = path.removePrefix(rootPath)
                     val slashIdx = rel.lastIndexOf('/')
                     val name = if (slashIdx >= 0) rel.substring(slashIdx + 1) else rel
                     if (name.isEmpty() || name.startsWith(".")) continue
-                    val size = c.getLong(1)
-                    val modMs = c.getLong(2) * 1000L
+                    val size = fileObj.length().takeIf { it > 0L } ?: c.getLong(1)
+                    val modMs = fileObj.lastModified().takeIf { it > 0L } ?: (c.getLong(2) * 1000L)
                     val parentSegs = if (slashIdx > 0) rel.substring(0, slashIdx).split('/') else emptyList()
                     out.add(
                         FileItem(
@@ -1800,7 +1811,17 @@ class FileRepository(private val ctx: Context) {
     suspend fun createFile(segments: List<String>, name: String): Boolean = withContext(Dispatchers.IO) {
         try {
             safeName(name)
-            File(resolveDir(segments), name).createNewFile()
+            val f = File(resolveDir(segments), name)
+            val ok = f.createNewFile()
+            if (ok) notifyMediaStore(f)
+            ok
+        } catch (_: Exception) { false }
+    }
+
+    fun itemExists(segments: List<String>, name: String): Boolean {
+        return try {
+            safeName(name)
+            File(resolveDir(segments), name).exists()
         } catch (_: Exception) { false }
     }
 
@@ -1808,7 +1829,25 @@ class FileRepository(private val ctx: Context) {
         try {
             safeName(newName)
             val d = resolveDir(segments)
-            File(d, oldName).renameTo(File(d, newName))
+            val src = File(d, oldName)
+            val dst = File(d, newName)
+            if (!src.exists()) return@withContext false
+            if (oldName == newName) return@withContext true
+
+            val ok = if (dst.exists()) {
+                if (oldName.equals(newName, ignoreCase = true)) {
+                    // Case-only rename on case-insensitive Android FUSE storage
+                    val tmp = File(d, ".glimpse_ren_${System.currentTimeMillis()}_$newName")
+                    src.renameTo(tmp) && tmp.renameTo(dst)
+                } else {
+                    // Never silently overwrite an existing file or folder
+                    false
+                }
+            } else {
+                src.renameTo(dst)
+            }
+            if (ok) notifyMediaStore(src, dst)
+            ok
         } catch (_: Exception) { false }
     }
 
@@ -1816,6 +1855,7 @@ class FileRepository(private val ctx: Context) {
         try {
             val sd = resolveDir(srcSegments)
             val dd = resolveDir(destSegments).apply { mkdirs() }
+            val touched = ArrayList<File>()
             for (n in names) {
                 val src = File(sd, n)
                 if (!src.exists()) continue
@@ -1827,10 +1867,14 @@ class FileRepository(private val ctx: Context) {
                         src.copyRecursively(target, true)
                         src.deleteRecursively()
                     }
+                    touched.add(src)
+                    touched.add(target)
                 } else {
                     src.copyRecursively(target, true)
+                    touched.add(target)
                 }
             }
+            if (touched.isNotEmpty()) notifyMediaStore(*touched.toTypedArray())
             true
         } catch (_: Exception) { false }
     }
@@ -1862,6 +1906,7 @@ class FileRepository(private val ctx: Context) {
                 )
             }
             idxFile.writeText(arr.toString())
+            notifyMediaStore(*names.map { File(d, it) }.toTypedArray())
             true
         } catch (_: Exception) { false }
     }
@@ -1927,6 +1972,7 @@ class FileRepository(private val ctx: Context) {
                             src.copyRecursively(target, true)
                             src.deleteRecursively()
                         }
+                        notifyMediaStore(target)
                         restored = true
                     }
                 } else {
@@ -2025,6 +2071,7 @@ class FileRepository(private val ctx: Context) {
                     if (f.exists()) addEntry(zos, f, f.name)
                 }
             }
+            notifyMediaStore(outFile)
             outFile.name
         } catch (_: Exception) {
             null
@@ -2063,6 +2110,7 @@ class FileRepository(private val ctx: Context) {
                     e = zis.nextEntry
                 }
             }
+            notifyMediaStore(targetDir)
             targetDir.name
         } catch (_: Exception) {
             null
@@ -2079,17 +2127,24 @@ class FileRepository(private val ctx: Context) {
         "0.0.0.0"
     }
 
-    fun toggleFtp(start: Boolean, port: Int, user: String, pass: String): Result<String> {
-        return try {
+    fun stopFtpSync() {
+        try {
             ftpServer?.stop()
-            ftpServer = null
+        } catch (_: Exception) {}
+        ftpServer = null
+    }
+
+    suspend fun toggleFtp(start: Boolean, port: Int, user: String, pass: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            stopFtpSync()
             if (start) {
+                val safePort = port.coerceIn(1024, 65535)
                 val fs = FtpServerFactory()
-                val lf = ListenerFactory().apply { this.port = port }
+                val lf = ListenerFactory().apply { this.port = safePort }
                 fs.addListener("default", lf.createListener())
                 val um = PropertiesUserManagerFactory().createUserManager()
                 val u = BaseUser().apply {
-                    this.name = user
+                    this.name = user.ifBlank { "admin" }
                     this.password = pass
                     this.homeDirectory = root.absolutePath
                     this.authorities = listOf<Authority>(WritePermission())
@@ -2100,6 +2155,7 @@ class FileRepository(private val ctx: Context) {
             }
             Result.success(getLocalIpAddress())
         } catch (e: Exception) {
+            stopFtpSync()
             Result.failure(e)
         }
     }
