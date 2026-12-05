@@ -306,7 +306,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             }
             InstallApkOutcome.NeedsUnknownSourcesPermission -> {
                 awaitingInstallPermission = true
-                showToast("Allow "Install unknown apps" for Glimpse, then return")
+                showToast("Allow 'Install unknown apps' for Glimpse, then return")
             }
             InstallApkOutcome.Failed -> {
                 awaitingInstallPermission = false
