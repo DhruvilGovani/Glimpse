@@ -88,7 +88,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.glimpse.files.data.AppFont
 import com.glimpse.files.data.FileCategory
+import java.io.File
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.ThemeMode
@@ -243,13 +245,23 @@ fun buildGlimpsePalette(
 }
 
 
-val AppFontFamily = FontFamily(
+val PlusJakartaSansFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
     Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
     Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
     Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold)
 )
+
+val OutfitFontFamily = FontFamily(
+    Font(R.font.outfit_regular, FontWeight.Normal),
+    Font(R.font.outfit_medium, FontWeight.Medium),
+    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    Font(R.font.outfit_bold, FontWeight.Bold),
+    Font(R.font.outfit_extrabold, FontWeight.ExtraBold)
+)
+
+val AppFontFamily = PlusJakartaSansFontFamily
 
 val GlimpseFontFamily = FontFamily(
     Font(R.font.poppins_regular, FontWeight.Normal),
@@ -258,6 +270,24 @@ val GlimpseFontFamily = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold),
     Font(R.font.poppins_extrabold, FontWeight.ExtraBold)
 )
+
+fun builtInFontFamily(font: AppFont): FontFamily = when (font) {
+    AppFont.PlusJakartaSans -> PlusJakartaSansFontFamily
+    AppFont.Outfit -> OutfitFontFamily
+    AppFont.Custom -> PlusJakartaSansFontFamily
+}
+
+fun resolveAppFontFamily(font: AppFont, customFontPath: String?): FontFamily {
+    if (font == AppFont.Custom && !customFontPath.isNullOrEmpty()) {
+        try {
+            val file = File(customFontPath)
+            if (file.isFile && file.length() > 1024L) {
+                return FontFamily(Font(file, FontWeight.Normal))
+            }
+        } catch (_: Throwable) {}
+    }
+    return builtInFontFamily(font)
+}
 
 private val BaseMaterialTypography = Typography()
 
@@ -279,7 +309,7 @@ private fun buildTypographyWithFont(family: FontFamily): Typography = Typography
     labelSmall = BaseMaterialTypography.labelSmall.copy(fontFamily = family)
 )
 
-val AppTypography = buildTypographyWithFont(AppFontFamily)
+val AppTypography = buildTypographyWithFont(PlusJakartaSansFontFamily)
 val MusicPlayerTypography = buildTypographyWithFont(GlimpseFontFamily)
 
 @Composable
@@ -358,12 +388,18 @@ fun GlimpseTheme(
             onSurface = palette.ink
         )
     }
+    val activeFontFamily = remember(settings.appFont, settings.customFontPath) {
+        resolveAppFontFamily(settings.appFont, settings.customFontPath)
+    }
+    val activeTypography = remember(activeFontFamily) {
+        buildTypographyWithFont(activeFontFamily)
+    }
     CompositionLocalProvider(
         LocalGlimpsePalette provides palette,
         LocalGlimpseMetrics provides metrics
     ) {
-        MaterialTheme(colorScheme = colorScheme, typography = AppTypography) {
-            ProvideTextStyle(value = TextStyle(fontFamily = AppFontFamily)) {
+        MaterialTheme(colorScheme = colorScheme, typography = activeTypography) {
+            ProvideTextStyle(value = TextStyle(fontFamily = activeFontFamily)) {
                 content()
             }
         }

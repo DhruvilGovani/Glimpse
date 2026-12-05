@@ -30,7 +30,7 @@ jobs:
         run: |
           rm -rf index.html android/app/src/main/assets android/app/src/main/java/com/glimpse/files/Bridge.kt
 
-      - name: Download App Fonts (Plus Jakarta Sans & Poppins)
+      - name: Download App Fonts (Plus Jakarta Sans, Outfit & Poppins)
         run: |
           mkdir -p android/app/src/main/res/font
 
@@ -42,56 +42,64 @@ jobs:
           curl -fL "$BASE/Poppins-Bold.ttf" -o android/app/src/main/res/font/poppins_bold.ttf
           curl -fL "$BASE/Poppins-ExtraBold.ttf" -o android/app/src/main/res/font/poppins_extrabold.ttf
 
-          # 2. Plus Jakarta Sans (Whole App UI excluding Music Player)
+          # 2. App UI Fonts (Plus Jakarta Sans & Outfit — easy to extend)
           python3 - << 'PYEOF'
           import os, re, urllib.request, zipfile, io
 
           out_dir = "android/app/src/main/res/font"
-          weights = {
-              "400": ("plus_jakarta_sans_regular.ttf", "PlusJakartaSans-Regular.ttf"),
-              "500": ("plus_jakarta_sans_medium.ttf", "PlusJakartaSans-Medium.ttf"),
-              "600": ("plus_jakarta_sans_semibold.ttf", "PlusJakartaSans-SemiBold.ttf"),
-              "700": ("plus_jakarta_sans_bold.ttf", "PlusJakartaSans-Bold.ttf"),
-              "800": ("plus_jakarta_sans_extrabold.ttf", "PlusJakartaSans-ExtraBold.ttf"),
-          }
 
-          # Primary: Google Fonts CSS2 API (legacy User-Agent returns direct static .ttf URLs)
-          try:
-              css_url = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800"
-              req = urllib.request.Request(css_url, headers={"User-Agent": "curl/7.88.1"})
-              css = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
-              blocks = re.findall(r"@font-face\s*\{([^}]+)\}", css)
-              for block in blocks:
-                  wm = re.search(r"font-weight:\s*(\d+)", block)
-                  um = re.search(r"url\((https://[^)]+\.ttf)\)", block)
-                  if wm and um and wm.group(1) in weights:
-                      dest = os.path.join(out_dir, weights[wm.group(1)][0])
-                      if not os.path.exists(dest) or os.path.getsize(dest) < 10000:
-                          data = urllib.request.urlopen(um.group(1), timeout=30).read()
-                          with open(dest, "wb") as f:
-                              f.write(data)
-          except Exception as e:
-              print("CSS2 fetch warning:", e)
+          def download_google_font(family_query, file_prefix, zip_stem):
+              weights = {
+                  "400": (f"{file_prefix}_regular.ttf", f"{zip_stem}-Regular.ttf"),
+                  "500": (f"{file_prefix}_medium.ttf", f"{zip_stem}-Medium.ttf"),
+                  "600": (f"{file_prefix}_semibold.ttf", f"{zip_stem}-SemiBold.ttf"),
+                  "700": (f"{file_prefix}_bold.ttf", f"{zip_stem}-Bold.ttf"),
+                  "800": (f"{file_prefix}_extrabold.ttf", f"{zip_stem}-ExtraBold.ttf"),
+              }
 
-          # Fallback: Google Fonts full family zip (static/*.ttf)
-          missing = [k for k, (dst, _) in weights.items() if not os.path.exists(os.path.join(out_dir, dst)) or os.path.getsize(os.path.join(out_dir, dst)) < 10000]
-          if missing:
-              zdata = urllib.request.urlopen("https://fonts.google.com/download?family=Plus+Jakarta+Sans", timeout=45).read()
-              with zipfile.ZipFile(io.BytesIO(zdata)) as zf:
-                  for k in missing:
-                      dst_name, static_name = weights[k]
-                      match = next((n for n in zf.namelist() if n.endswith("/" + static_name) or n == static_name), None)
-                      if match:
-                          with open(os.path.join(out_dir, dst_name), "wb") as f:
-                              f.write(zf.read(match))
+              # Primary: Google Fonts CSS2 API (legacy User-Agent returns direct static .ttf URLs)
+              try:
+                  css_url = f"https://fonts.googleapis.com/css2?family={family_query}:wght@400;500;600;700;800"
+                  req = urllib.request.Request(css_url, headers={"User-Agent": "curl/7.88.1"})
+                  css = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+                  blocks = re.findall(r"@font-face\s*\{([^}]+)\}", css)
+                  for block in blocks:
+                      wm = re.search(r"font-weight:\s*(\d+)", block)
+                      um = re.search(r"url\((https://[^)]+\.ttf)\)", block)
+                      if wm and um and wm.group(1) in weights:
+                          dest = os.path.join(out_dir, weights[wm.group(1)][0])
+                          if not os.path.exists(dest) or os.path.getsize(dest) < 10000:
+                              data = urllib.request.urlopen(um.group(1), timeout=30).read()
+                              with open(dest, "wb") as f:
+                                  f.write(data)
+              except Exception as e:
+                  print(f"CSS2 fetch warning ({family_query}):", e)
 
-          for k, (dst_name, _) in weights.items():
-              p = os.path.join(out_dir, dst_name)
-              assert os.path.exists(p) and os.path.getsize(p) > 10000, f"Missing or invalid font: {p}"
-              print(f"Verified {p} ({os.path.getsize(p)} bytes)")
+              # Fallback: Google Fonts full family zip (static/*.ttf)
+              missing = [
+                  k for k, (dst, _) in weights.items()
+                  if not os.path.exists(os.path.join(out_dir, dst)) or os.path.getsize(os.path.join(out_dir, dst)) < 10000
+              ]
+              if missing:
+                  zdata = urllib.request.urlopen(f"https://fonts.google.com/download?family={family_query}", timeout=45).read()
+                  with zipfile.ZipFile(io.BytesIO(zdata)) as zf:
+                      for k in missing:
+                          dst_name, static_name = weights[k]
+                          match = next((n for n in zf.namelist() if n.endswith("/" + static_name) or n == static_name), None)
+                          if match:
+                              with open(os.path.join(out_dir, dst_name), "wb") as f:
+                                  f.write(zf.read(match))
+
+              for k, (dst_name, _) in weights.items():
+                  p = os.path.join(out_dir, dst_name)
+                  assert os.path.exists(p) and os.path.getsize(p) > 10000, f"Missing or invalid font: {p}"
+                  print(f"Verified {p} ({os.path.getsize(p)} bytes)")
+
+          download_google_font("Plus+Jakarta+Sans", "plus_jakarta_sans", "PlusJakartaSans")
+          download_google_font("Outfit", "outfit", "Outfit")
           PYEOF
 
-          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf; do
+          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf android/app/src/main/res/font/outfit_*.ttf; do
             test -s "$f"
           done
 

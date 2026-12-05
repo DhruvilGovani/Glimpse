@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.glimpse.files.data.AppFont
 import com.glimpse.files.data.AppReleaseInfo
 import com.glimpse.files.data.AppSettings
 import com.glimpse.files.data.AppUpdateManager
@@ -450,6 +451,43 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCustomWallpaper() {
         customWallpaperBitmap = null
         updateSettings(settings.copy(customWallpaperPath = null))
+    }
+
+    fun selectAppFont(font: AppFont) {
+        updateSettings(settings.copy(appFont = font))
+        val name = if (font == AppFont.Custom) settings.customFontName ?: font.label else font.label
+        showToast("Font set to $name")
+    }
+
+    fun importCustomFontFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val saved = repo.saveCustomFontFromUri(uri)
+            if (saved != null) {
+                val (savedPath, displayName) = saved
+                updateSettings(
+                    settings.copy(
+                        appFont = AppFont.Custom,
+                        customFontPath = savedPath,
+                        customFontName = displayName
+                    )
+                )
+                showToast("Font set to $displayName")
+            } else {
+                showToast("Invalid or unsupported .ttf font file")
+            }
+        }
+    }
+
+    fun clearCustomFont() {
+        val nextFont = if (settings.appFont == AppFont.Custom) AppFont.PlusJakartaSans else settings.appFont
+        updateSettings(
+            settings.copy(
+                appFont = nextFont,
+                customFontPath = null,
+                customFontName = null
+            )
+        )
+        showToast("Custom font removed")
     }
 
     fun setBrowseSort(mode: SortMode) {

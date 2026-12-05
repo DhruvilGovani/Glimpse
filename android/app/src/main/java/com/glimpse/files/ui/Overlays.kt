@@ -90,6 +90,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import com.glimpse.files.data.AppFont
 import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -861,7 +862,7 @@ private enum class SettingsSection(
 ) {
     Appearance(
         title = "Appearance & Glassmorphism",
-        subtitle = "Theme, wallpaper, glass blur, accent & lyrics font",
+        subtitle = "Theme, app font, wallpaper, glass blur & accent",
         icon = BrokenIcons.Palette,
         accentColor = Color(0xFF38BDF8)
     ),
@@ -903,6 +904,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val s = vm.settings
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showRomanizeSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSection != null) {
         activeSection = null
@@ -914,6 +916,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     ) { uri ->
         if (uri != null) {
             vm.setCustomWallpaperFromUri(uri)
+        }
+    }
+    val fontPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.importCustomFontFromUri(uri)
         }
     }
 
@@ -1028,6 +1037,39 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     selectedIndex = ThemeMode.entries.indexOf(s.theme).coerceAtLeast(0),
                                     onSelect = { idx -> vm.updateSettings(s.copy(theme = ThemeMode.entries[idx])) }
                                 )
+
+                                val activeFontLabel = if (s.appFont == AppFont.Custom && !s.customFontName.isNullOrBlank()) {
+                                    "${s.customFontName} (.ttf)"
+                                } else {
+                                    s.appFont.label
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showFontSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("App font", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = activeFontLabel,
+                                            fontSize = 12.sp,
+                                            color = p.accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = "Choose app font",
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
@@ -1466,6 +1508,35 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                 },
                 onDismiss = { showRomanizeSheet = false },
                 useMusicPlayerFont = false
+            )
+        }
+
+        if (showFontSheet) {
+            AppFontBottomSheet(
+                currentFont = s.appFont,
+                customFontPath = s.customFontPath,
+                customFontName = s.customFontName,
+                onSelectBuiltIn = { font ->
+                    vm.selectAppFont(font)
+                    showFontSheet = false
+                },
+                onSelectCustom = {
+                    if (!s.customFontPath.isNullOrEmpty()) {
+                        vm.selectAppFont(AppFont.Custom)
+                        showFontSheet = false
+                    } else {
+                        showFontSheet = false
+                        fontPicker.launch(arrayOf("font/ttf", "application/x-font-ttf", "application/font-sfnt", "application/octet-stream", "*/*"))
+                    }
+                },
+                onImportTtf = {
+                    showFontSheet = false
+                    fontPicker.launch(arrayOf("font/ttf", "application/x-font-ttf", "application/font-sfnt", "application/octet-stream", "*/*"))
+                },
+                onRemoveCustom = {
+                    vm.clearCustomFont()
+                },
+                onDismiss = { showFontSheet = false }
             )
         }
     }
@@ -2213,6 +2284,184 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AppFontBottomSheet(
+    currentFont: AppFont,
+    customFontPath: String?,
+    customFontName: String?,
+    onSelectBuiltIn: (AppFont) -> Unit,
+    onSelectCustom: () -> Unit,
+    onImportTtf: () -> Unit,
+    onRemoveCustom: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val builtInFonts = remember { AppFont.entries.filter { it != AppFont.Custom } }
+    val hasCustomFont = !customFontPath.isNullOrEmpty()
+    val customFamily = remember(customFontPath) {
+        if (hasCustomFont) resolveAppFontFamily(AppFont.Custom, customFontPath) else null
+    }
+
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "App font",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.ink
+            )
+            Text(
+                text = "Applies across Glimpse (Music Player keeps Poppins).",
+                fontSize = 12.sp,
+                color = p.muted,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+
+            builtInFonts.forEach { font ->
+                val selected = currentFont == font
+                val previewFamily = remember(font) { builtInFontFamily(font) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) p.accentSoft else Color(0x1C808080))
+                        .border(
+                            width = if (selected) 1.2.dp else 1.dp,
+                            color = if (selected) p.accent else p.cardBorder,
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                        .clickable { onSelectBuiltIn(font) }
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = font.label,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontFamily = previewFamily,
+                            color = if (selected) p.accent else p.ink
+                        )
+                        Text(
+                            text = "The quick brown fox · 128 GB",
+                            fontSize = 12.sp,
+                            fontFamily = previewFamily,
+                            color = p.muted
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = BrokenIcons.Check,
+                            contentDescription = "Selected",
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            if (hasCustomFont && customFamily != null) {
+                val selected = currentFont == AppFont.Custom
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) p.accentSoft else Color(0x1C808080))
+                        .border(
+                            width = if (selected) 1.2.dp else 1.dp,
+                            color = if (selected) p.accent else p.cardBorder,
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                        .clickable(onClick = onSelectCustom)
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = customFontName ?: "Custom font",
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontFamily = customFamily,
+                            color = if (selected) p.accent else p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Imported .ttf · 128 GB",
+                            fontSize = 12.sp,
+                            fontFamily = customFamily,
+                            color = p.muted
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = BrokenIcons.Check,
+                            contentDescription = "Selected",
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x24E5484D))
+                            .clickable(onClick = onRemoveCustom)
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.Close,
+                            contentDescription = "Remove custom font",
+                            tint = Color(0xFFE5484D),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(p.accentSoft)
+                    .border(1.dp, p.accent, RoundedCornerShape(15.dp))
+                    .clickable(onClick = onImportTtf)
+                    .padding(vertical = 13.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.Add,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (hasCustomFont) "Replace .ttf font" else "Import .ttf font",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.accent
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

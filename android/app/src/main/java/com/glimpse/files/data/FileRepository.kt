@@ -25,6 +25,7 @@ import android.os.Process
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.MediaStore.Files.FileColumns
 import android.util.LruCache
 import android.webkit.MimeTypeMap
@@ -75,6 +76,7 @@ class FileRepository(private val ctx: Context) {
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
         val cornerKey = prefs.getString("corner_style", CornerStyle.Balanced.key) ?: CornerStyle.Balanced.key
+        val fontKey = prefs.getString("app_font", AppFont.PlusJakartaSans.key) ?: AppFont.PlusJakartaSans.key
         val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
         val pinsJson = prefs.getString("pinned_folders", null)
         val pins = if (pinsJson != null) {
@@ -114,6 +116,9 @@ class FileRepository(private val ctx: Context) {
             blurRadius = prefs.getFloat("blur", 22f),
             glassOpacity = prefs.getFloat("glass_opacity", 0.62f),
             cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
+            appFont = AppFont.fromKey(fontKey),
+            customFontPath = prefs.getString("custom_font_path", null),
+            customFontName = prefs.getString("custom_font_name", null),
             defaultTab = prefs.getInt("default_tab", 0).coerceIn(0, 1),
             gridColumns = prefs.getInt("grid_cols", 2).coerceIn(2, 3),
             compactRows = prefs.getBoolean("compact_rows", false),
@@ -158,6 +163,9 @@ class FileRepository(private val ctx: Context) {
             .putFloat("blur", s.blurRadius)
             .putFloat("glass_opacity", s.glassOpacity)
             .putString("corner_style", s.cornerStyle.key)
+            .putString("app_font", s.appFont.key)
+            .putString("custom_font_path", s.customFontPath)
+            .putString("custom_font_name", s.customFontName)
             .putInt("default_tab", s.defaultTab)
             .putInt("grid_cols", s.gridColumns)
             .putBoolean("compact_rows", s.compactRows)
@@ -221,6 +229,81 @@ class FileRepository(private val ctx: Context) {
             bmp.recycle()
             outFile.absolutePath
         } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun saveCustomFontFromUri(uri: Uri): Pair<String, String>? = withContext(Dispatchers.IO) {
+        try {
+            var rawName: String? = null
+            try {
+                ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        rawName = c.getString(0)
+                    }
+                }
+            } catch (_: Exception) {}
+            if (rawName.isNullOrBlank()) {
+                rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+            }
+            val displayLabel = rawName
+                ?.substringBeforeLast('.')
+                ?.replace('_', ' ')
+                ?.replace('-', ' ')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "Custom font"
+
+            val outFile = File(ctx.filesDir, "custom_font_${System.currentTimeMillis()}.ttf")
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > 25L * 1024L * 1024L) {
+                            throw IllegalStateException("Font file too large")
+                        }
+                        output.write(buf, 0, read)
+                    }
+                    output.flush()
+                }
+            } ?: return@withContext null
+
+            if (!outFile.isFile || outFile.length() < 1024L) {
+                outFile.delete()
+                return@withContext null
+            }
+
+            // Validate TrueType / OpenType signature & ensure Android can parse it
+            val header = ByteArray(4)
+            FileInputStream(outFile).use { it.read(header) }
+            val isValidMagic =
+                (header[0] == 0.toByte() && header[1] == 1.toByte() && header[2] == 0.toByte() && header[3] == 0.toByte()) ||
+                (header[0] == 'O'.code.toByte() && header[1] == 'T'.code.toByte() && header[2] == 'T'.code.toByte() && header[3] == 'O'.code.toByte()) ||
+                (header[0] == 't'.code.toByte() && header[1] == 'r'.code.toByte() && header[2] == 'u'.code.toByte() && header[3] == 'e'.code.toByte()) ||
+                (header[0] == 't'.code.toByte() && header[1] == 't'.code.toByte() && header[2] == 'c'.code.toByte() && header[3] == 'f'.code.toByte())
+            if (!isValidMagic) {
+                outFile.delete()
+                return@withContext null
+            }
+
+            try {
+                android.graphics.Typeface.createFromFile(outFile)
+            } catch (_: Throwable) {
+                outFile.delete()
+                return@withContext null
+            }
+
+            ctx.filesDir.listFiles()?.forEach { old ->
+                if (old.name.startsWith("custom_font_") && old.name != outFile.name) {
+                    old.delete()
+                }
+            }
+            outFile.absolutePath to displayLabel
+        } catch (_: Throwable) {
             null
         }
     }

@@ -41,6 +41,17 @@ enum class CornerStyle(val key: String, val label: String, val radiusDp: Float) 
     Round("round", "Pill", 30f)
 }
 
+enum class AppFont(val key: String, val label: String) {
+    PlusJakartaSans("plus_jakarta_sans", "Plus Jakarta Sans"),
+    Outfit("outfit", "Outfit"),
+    Custom("custom", "Custom (.ttf)");
+
+    companion object {
+        fun fromKey(k: String?): AppFont =
+            entries.firstOrNull { it.key == k } ?: PlusJakartaSans
+    }
+}
+
 data class FileItem(
     val name: String,
     val pathSegments: List<String>,
@@ -135,6 +146,9 @@ data class AppSettings(
     val blurRadius: Float = 22f,
     val glassOpacity: Float = 0.62f,
     val cornerStyle: CornerStyle = CornerStyle.Balanced,
+    val appFont: AppFont = AppFont.PlusJakartaSans,
+    val customFontPath: String? = null,
+    val customFontName: String? = null,
     val defaultTab: Int = 0,
     val gridColumns: Int = 2,
     val compactRows: Boolean = false,
