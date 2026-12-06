@@ -348,8 +348,7 @@ private fun buildSelectedText(words: List<PdfWordBox>, minIdx: Int, maxIdx: Int)
     for (i in lo..hi) {
         val w = words[i]
         if (i > lo) {
-            if (w.lineId != prevLine) sb.append('
-') else sb.append(' ')
+            if (w.lineId != prevLine) sb.appendLine() else sb.append(' ')
         }
         sb.append(w.text)
         prevLine = w.lineId
