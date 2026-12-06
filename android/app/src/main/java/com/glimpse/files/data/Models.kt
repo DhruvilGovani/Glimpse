@@ -1,5 +1,7 @@
 package com.glimpse.files.data
 
+const val ROOT_PATH_SENTINEL = "__root__"
+
 enum class FileCategory(val key: String, val label: String) {
     Images("img", "Images"),
     Videos("vid", "Videos"),
@@ -66,6 +68,9 @@ data class FileItem(
 
     val ext: String
         get() = if (isDir) "" else name.substringAfterLast('.', "").lowercase()
+
+    val isRootPath: Boolean
+        get() = pathSegments.firstOrNull() == ROOT_PATH_SENTINEL
 }
 
 data class StorageSlice(
@@ -164,6 +169,7 @@ data class AppSettings(
     val lyricsFontScale: Float = 1.0f,
     val romanizeMode: RomanizeMode = RomanizeMode.Off,
     val suppressHomeUpdatePrompt: Boolean = false,
+    val rootModeEnabled: Boolean = false,
     val largeFileMinMb: Int = 50,
     val homeShortcuts: List<String> = HomeShortcutKey.DEFAULT_KEYS,
     val binRetentionDays: Int = 14,

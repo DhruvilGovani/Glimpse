@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         enableHighRefreshRate()
         vmRef?.recheckAccess()
+        vmRef?.refreshShizukuStatus()
         vmRef?.resumePendingApkInstallIfReady()
     }
 }

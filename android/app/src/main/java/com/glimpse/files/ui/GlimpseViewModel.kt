@@ -33,6 +33,9 @@ import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.FileRepository
 import com.glimpse.files.data.HomeShortcutKey
+import com.glimpse.files.data.ROOT_PATH_SENTINEL
+import com.glimpse.files.data.ShizukuConnectionState
+import com.glimpse.files.data.ShizukuRootManager
 import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.StorageInfo
@@ -194,14 +197,78 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
         }
         refreshAll()
-        // Register network monitor & check for updates after initial composition snapshot commits
+        // Register network monitor, Shizuku root manager & check for updates after initial composition
         viewModelScope.launch {
             delay(250L)
+            ShizukuRootManager.init(app, settings.rootModeEnabled) { granted ->
+                if (granted) {
+                    showToast("Shizuku authorized")
+                    if (currentPath.firstOrNull() == ROOT_PATH_SENTINEL || repo.isPrivilegedPath(currentPath)) {
+                        loadBrowse(currentPath)
+                    }
+                } else {
+                    showToast("Shizuku permission denied")
+                }
+            }
             registerInternetUpdateMonitor()
             if (AppUpdateManager.hasInternet(app)) {
                 checkForAppUpdate(silent = true)
             }
         }
+    }
+
+    val shizukuState: ShizukuConnectionState
+        get() = ShizukuRootManager.state
+
+    val isShizukuActive: Boolean
+        get() = settings.rootModeEnabled && ShizukuRootManager.isConnected
+
+    val isBrowsingRoot: Boolean
+        get() = currentPath.firstOrNull() == ROOT_PATH_SENTINEL
+
+    fun refreshShizukuStatus() {
+        ShizukuRootManager.refreshState(autoBindIfEnabled = settings.rootModeEnabled)
+    }
+
+    fun setRootModeEnabled(enabled: Boolean) {
+        updateSettings(settings.copy(rootModeEnabled = enabled))
+        ShizukuRootManager.setEnabled(enabled)
+        if (enabled) {
+            val msg = ShizukuRootManager.requestPermission(getApplication())
+            if (msg != null) {
+                showToast(msg)
+            } else {
+                showToast("Root mode (Shizuku) enabled")
+            }
+        } else {
+            if (isBrowsingRoot) {
+                loadBrowse(emptyList())
+            }
+            showToast("Root mode disabled")
+        }
+    }
+
+    fun authorizeShizuku() {
+        val msg = ShizukuRootManager.requestPermission(getApplication())
+        if (msg != null) {
+            showToast(msg)
+        }
+    }
+
+    fun openShizukuApp() {
+        if (!ShizukuRootManager.openShizukuApp(getApplication())) {
+            showToast("Shizuku app is not installed")
+        }
+    }
+
+    fun openRootBrowser() {
+        if (!settings.rootModeEnabled) {
+            setRootModeEnabled(true)
+        }
+        overlays.clear()
+        clearSelection()
+        activeTab = 1
+        loadBrowse(listOf(ROOT_PATH_SENTINEL))
     }
 
     private fun registerInternetUpdateMonitor() {
@@ -385,12 +452,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         currentPath = path
         clearSelection()
         isBrowseLoading = true
+        val useShizuku = isShizukuActive
         viewModelScope.launch {
-            val raw = repo.listDirectory(path, settings.showHidden)
+            val raw = repo.listDirectory(path, settings.showHidden, useShizuku)
             browseItems = sortFiles(raw, settings.sortMode)
             isBrowseLoading = false
-            if (settings.computeFolderSizes) {
-                val sizes = repo.calculateFolderSizes(path)
+            if (settings.computeFolderSizes && path.firstOrNull() != ROOT_PATH_SENTINEL) {
+                val sizes = repo.calculateFolderSizes(path, useShizuku)
                 if (currentPath == path && sizes.isNotEmpty()) {
                     browseItems = browseItems.map { item ->
                         if (item.isDir && sizes.containsKey(item.name)) {
@@ -1133,6 +1201,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         connectivityManager = null
         updateCheckJob?.cancel()
         updateDownloadJob?.cancel()
+        ShizukuRootManager.cleanup()
         repo.stopFtpSync()
         stopAndReleaseAudio()
         super.onCleared()
@@ -1180,7 +1249,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
         clipboard = null
         viewModelScope.launch {
-            val ok = repo.transferItems(clip.sourcePath, clip.items.map { it.name }, dest, clip.isMove)
+            val ok = repo.transferItems(clip.sourcePath, clip.items.map { it.name }, dest, clip.isMove, isShizukuActive)
             if (ok) {
                 loadBrowse(dest)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
@@ -1211,9 +1280,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         pendingDeleteItems = null
         clearSelection()
         val grouped = items.groupBy { it.pathSegments }
+        val useShizuku = isShizukuActive
+        val hasPrivilegedTarget = items.any { repo.isPrivilegedPath(it.pathSegments) }
         viewModelScope.launch {
             grouped.forEach { (seg, list) ->
-                repo.moveToTrash(seg, list.map { it.name })
+                val names = list.map { it.name }
+                if (repo.isPrivilegedPath(seg)) {
+                    repo.deleteDirect(seg, names, useShizuku)
+                } else {
+                    repo.moveToTrash(seg, names)
+                }
             }
             val deletedPaths = items.map { it.fullRelativePath }.toSet()
             categoryItems.keys.toList().forEach { cat ->
@@ -1224,7 +1300,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             loadTrash()
-            showToast("${items.size} item(s) moved to Recycle Bin")
+            showToast(
+                if (hasPrivilegedTarget) "${items.size} item(s) deleted"
+                else "${items.size} item(s) moved to Recycle Bin"
+            )
         }
     }
 
@@ -1232,7 +1311,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val clean = if (!isFolder && !name.contains('.')) "$name.txt" else name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            val ok = if (isFolder) repo.createFolder(currentPath, clean) else repo.createFile(currentPath, clean)
+            val ok = if (isFolder) repo.createFolder(currentPath, clean, isShizukuActive) else repo.createFile(currentPath, clean, isShizukuActive)
             if (ok) {
                 loadBrowse(currentPath)
                 showToast("${if (isFolder) "Folder" else "File"} created")
@@ -1245,12 +1324,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun renameItem(item: FileItem, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty() || clean == item.name) return
-        if (!clean.equals(item.name, ignoreCase = true) && repo.itemExists(item.pathSegments, clean)) {
+        if (!clean.equals(item.name, ignoreCase = true) && repo.itemExists(item.pathSegments, clean, isShizukuActive)) {
             showToast("An item named '$clean' already exists")
             return
         }
         viewModelScope.launch {
-            if (repo.renameItem(item.pathSegments, item.name, clean)) {
+            if (repo.renameItem(item.pathSegments, item.name, clean, isShizukuActive)) {
                 val oldRel = item.fullRelativePath
                 val renamedItem = item.copy(name = clean, modifiedMs = System.currentTimeMillis())
 
@@ -1369,7 +1448,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item)
+    suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item, useShizuku = isShizukuActive)
 
     suspend fun getThumbnail(item: FileItem): Bitmap? {
         val bmp = repo.loadThumbnail(item)

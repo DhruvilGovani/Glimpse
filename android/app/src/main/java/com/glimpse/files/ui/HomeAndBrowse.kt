@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.HomeShortcutKey
+import com.glimpse.files.data.ROOT_PATH_SENTINEL
 import com.glimpse.files.data.formatLargeFileThreshold
 
 private data class ShortcutTileSpec(
@@ -806,25 +807,56 @@ fun BrowseTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
+                    val inRootFs = vm.isBrowsingRoot
+                    val displaySegments = if (inRootFs) vm.currentPath.drop(1) else vm.currentPath
                     LazyRow(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
                         item {
-                            val isRoot = vm.currentPath.isEmpty()
+                            val isBase = !inRootFs && vm.currentPath.isEmpty()
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isRoot) p.accent.copy(alpha = 0.24f) else Color.Transparent)
+                                    .background(if (isBase) p.accent.copy(alpha = 0.24f) else Color.Transparent)
                                     .clickable { vm.loadBrowse(emptyList()) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .padding(horizontal = 11.dp, vertical = 8.dp)
                             ) {
                                 Text("Internal", fontWeight = FontWeight.SemiBold, color = p.ink)
                             }
                         }
-                        items(vm.currentPath.size) { index ->
-                            val seg = vm.currentPath[index]
-                            val isLast = index == vm.currentPath.lastIndex
+                        if (vm.settings.rootModeEnabled) {
+                            item {
+                                val isRootBase = inRootFs && displaySegments.isEmpty()
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            when {
+                                                isRootBase -> p.accent.copy(alpha = 0.26f)
+                                                inRootFs -> p.accent.copy(alpha = 0.14f)
+                                                else -> Color.Transparent
+                                            }
+                                        )
+                                        .clickable { vm.loadBrowse(listOf(ROOT_PATH_SENTINEL)) }
+                                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "Root /",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (inRootFs) p.accent else p.muted
+                                    )
+                                }
+                            }
+                        }
+                        items(displaySegments.size) { index ->
+                            val seg = displaySegments[index]
+                            val isLast = index == displaySegments.lastIndex
+                            val targetPath = if (inRootFs) {
+                                listOf(ROOT_PATH_SENTINEL) + displaySegments.take(index + 1)
+                            } else {
+                                displaySegments.take(index + 1)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronRight,
@@ -836,8 +868,8 @@ fun BrowseTabContent(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (isLast) p.accent.copy(alpha = 0.24f) else Color.Transparent)
-                                        .clickable { vm.loadBrowse(vm.currentPath.take(index + 1)) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .clickable { vm.loadBrowse(targetPath) }
+                                        .padding(horizontal = 11.dp, vertical = 8.dp)
                                 ) {
                                     Text(seg, fontWeight = FontWeight.SemiBold, color = p.ink)
                                 }

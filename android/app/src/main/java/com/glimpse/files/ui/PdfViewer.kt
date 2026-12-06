@@ -498,11 +498,12 @@ fun PdfViewerOverlayScreen(
         derivedStateOf { strokesByPage.values.any { it.isNotEmpty() } }
     }
 
-    // Open PDF asynchronously
+    // Open PDF asynchronously (stages a cached copy if file requires Shizuku root access)
     LaunchedEffect(item.fullRelativePath, item.modifiedMs) {
         isOpening = true
         loadError = null
-        val res = PdfRenderEngine.open(sourceFile)
+        val readableFile = vm.repo.resolveReadableFile(item, vm.isShizukuActive) ?: sourceFile
+        val res = PdfRenderEngine.open(readableFile)
         res.onSuccess { eng ->
             engine = eng
             currentPage = 0

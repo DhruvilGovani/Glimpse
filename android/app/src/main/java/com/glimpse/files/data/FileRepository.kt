@@ -135,6 +135,7 @@ class FileRepository(private val ctx: Context) {
             lyricsFontScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.75f, 1.50f),
             romanizeMode = RomanizeMode.fromKey(romKey),
             suppressHomeUpdatePrompt = prefs.getBoolean("suppress_home_update_prompt", false),
+            rootModeEnabled = prefs.getBoolean("root_mode", false),
             largeFileMinMb = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096),
             homeShortcuts = shortcuts,
             binRetentionDays = prefs.getInt("bin", 14),
@@ -182,6 +183,7 @@ class FileRepository(private val ctx: Context) {
             .putFloat("lyrics_font_scale", s.lyricsFontScale)
             .putString("romanize_mode", s.romanizeMode.key)
             .putBoolean("suppress_home_update_prompt", s.suppressHomeUpdatePrompt)
+            .putBoolean("root_mode", s.rootModeEnabled)
             .putInt("large_file_min_mb", s.largeFileMinMb.coerceIn(10, 4096))
             .putString("home_shortcuts", shortcutsArr.toString())
             .putInt("bin", s.binRetentionDays)
@@ -324,13 +326,48 @@ class FileRepository(private val ctx: Context) {
         require(n.isNotEmpty() && n != ".." && n != "." && !n.contains('/')) { "Invalid name" }
     }
 
+    fun isRootSegments(segments: List<String>): Boolean =
+        segments.firstOrNull() == ROOT_PATH_SENTINEL
+
+    fun isPrivilegedPath(segments: List<String>): Boolean {
+        if (isRootSegments(segments)) return true
+        if (segments.size >= 2 && segments[0].equals("Android", ignoreCase = true) &&
+            (segments[1].equals("data", ignoreCase = true) || segments[1].equals("obb", ignoreCase = true))
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun isVirtualKernelPath(absPath: String): Boolean =
+        absPath == "/proc" || absPath.startsWith("/proc/") ||
+            absPath == "/sys" || absPath.startsWith("/sys/") ||
+            absPath == "/dev" || absPath.startsWith("/dev/")
+
     fun resolveDir(segments: List<String>): File {
+        if (isRootSegments(segments)) {
+            var f = File("/")
+            for (seg in segments.drop(1)) {
+                safeName(seg)
+                f = File(f, seg)
+            }
+            return f
+        }
         var f = root
         for (seg in segments) {
             safeName(seg)
             f = File(f, seg)
         }
         return f
+    }
+
+    suspend fun resolveReadableFile(item: FileItem, useShizuku: Boolean): File? {
+        val f = File(resolveDir(item.pathSegments), item.name)
+        if (f.isFile && f.canRead()) return f
+        if (useShizuku && ShizukuRootManager.isConnected) {
+            return ShizukuRootManager.stageFileToCache(ctx, f.absolutePath, item.name)
+        }
+        return if (f.isFile) f else null
     }
 
     private fun notifyMediaStore(vararg files: File) {
@@ -489,34 +526,64 @@ class FileRepository(private val ctx: Context) {
         )
     }
 
-    suspend fun listDirectory(segments: List<String>, showHidden: Boolean): List<FileItem> = withContext(Dispatchers.IO) {
+    suspend fun listDirectory(
+        segments: List<String>,
+        showHidden: Boolean,
+        useShizuku: Boolean = false
+    ): List<FileItem> = withContext(Dispatchers.IO) {
         try {
             val d = resolveDir(segments)
-            val kids = d.listFiles() ?: return@withContext emptyList()
-            kids.mapNotNull { f ->
-                val name = f.name
-                if (!showHidden && name.startsWith(".")) return@mapNotNull null
-                val isDir = f.isDirectory
-                FileItem(
-                    name = name,
-                    pathSegments = segments,
-                    isDir = isDir,
-                    size = if (isDir) 0L else f.length(),
-                    modifiedMs = f.lastModified(),
-                    itemCount = if (isDir) (f.list()?.size ?: 0) else 0
-                )
+            if (useShizuku && ShizukuRootManager.isConnected && isPrivilegedPath(segments)) {
+                val priv = ShizukuRootManager.listDirectory(d.absolutePath, segments, showHidden)
+                if (priv != null) return@withContext priv
             }
+            val kids = d.listFiles()
+            if (kids != null) {
+                return@withContext kids.mapNotNull { f ->
+                    val name = f.name
+                    if (!showHidden && name.startsWith(".")) return@mapNotNull null
+                    val isDir = f.isDirectory
+                    FileItem(
+                        name = name,
+                        pathSegments = segments,
+                        isDir = isDir,
+                        size = if (isDir) 0L else f.length(),
+                        modifiedMs = f.lastModified(),
+                        itemCount = if (isDir && !isVirtualKernelPath(f.absolutePath)) (f.list()?.size ?: 0) else 0
+                    )
+                }
+            }
+            if (useShizuku && ShizukuRootManager.isConnected) {
+                return@withContext ShizukuRootManager.listDirectory(d.absolutePath, segments, showHidden) ?: emptyList()
+            }
+            emptyList()
         } catch (_: Exception) {
             emptyList()
         }
     }
 
-    suspend fun calculateFolderSizes(segments: List<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+    suspend fun calculateFolderSizes(
+        segments: List<String>,
+        useShizuku: Boolean = false
+    ): Map<String, Long> = withContext(Dispatchers.IO) {
         try {
+            val d = resolveDir(segments)
+            if (isRootSegments(segments) || isVirtualKernelPath(d.absolutePath)) {
+                return@withContext emptyMap()
+            }
             val res = HashMap<String, Long>()
-            resolveDir(segments).listFiles()?.forEach { f ->
-                if (f.isDirectory && !f.name.startsWith(".")) {
-                    res[f.name] = computeDirSize(f)
+            val kids = d.listFiles()
+            if (kids != null) {
+                kids.forEach { f ->
+                    if (f.isDirectory && !f.name.startsWith(".")) {
+                        res[f.name] = computeDirSize(f)
+                    }
+                }
+            } else if (useShizuku && ShizukuRootManager.isConnected) {
+                val priv = ShizukuRootManager.listDirectory(d.absolutePath, segments, false).orEmpty()
+                priv.filter { it.isDir }.take(40).forEach { folder ->
+                    val fAbs = File(d, folder.name).absolutePath
+                    res[folder.name] = ShizukuRootManager.computeDirSize(fAbs)
                 }
             }
             res
@@ -1620,10 +1687,10 @@ class FileRepository(private val ctx: Context) {
         return cues.sortedBy { it.startMs }
     }
 
-    suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun loadFullImage(item: FileItem, maxDim: Int = 2048, useShizuku: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         if (item.isDir) return@withContext null
         try {
-            val f = File(resolveDir(item.pathSegments), item.name)
+            val f = resolveReadableFile(item, useShizuku) ?: return@withContext null
             if (!f.isFile) return@withContext null
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1810,60 +1877,124 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    suspend fun createFolder(segments: List<String>, name: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun createFolder(segments: List<String>, name: String, useShizuku: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         try {
             safeName(name)
-            File(resolveDir(segments), name).mkdirs()
+            val target = File(resolveDir(segments), name)
+            if (useShizuku && ShizukuRootManager.isConnected && isPrivilegedPath(segments)) {
+                return@withContext ShizukuRootManager.createDir(target.absolutePath)
+            }
+            if (target.mkdirs()) return@withContext true
+            if (useShizuku && ShizukuRootManager.isConnected) {
+                ShizukuRootManager.createDir(target.absolutePath)
+            } else false
         } catch (_: Exception) { false }
     }
 
-    suspend fun createFile(segments: List<String>, name: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun createFile(segments: List<String>, name: String, useShizuku: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         try {
             safeName(name)
             val f = File(resolveDir(segments), name)
-            val ok = f.createNewFile()
-            if (ok) notifyMediaStore(f)
-            ok
+            if (useShizuku && ShizukuRootManager.isConnected && isPrivilegedPath(segments)) {
+                val ok = ShizukuRootManager.createFile(f.absolutePath)
+                if (ok && !isRootSegments(segments)) notifyMediaStore(f)
+                return@withContext ok
+            }
+            val ok = try { f.createNewFile() } catch (_: Exception) { false }
+            if (ok) {
+                if (!isRootSegments(segments)) notifyMediaStore(f)
+                return@withContext true
+            }
+            if (useShizuku && ShizukuRootManager.isConnected) {
+                ShizukuRootManager.createFile(f.absolutePath)
+            } else false
         } catch (_: Exception) { false }
     }
 
-    fun itemExists(segments: List<String>, name: String): Boolean {
+    fun itemExists(segments: List<String>, name: String, useShizuku: Boolean = false): Boolean {
         return try {
             safeName(name)
-            File(resolveDir(segments), name).exists()
+            val f = File(resolveDir(segments), name)
+            if (f.exists()) return true
+            if (useShizuku && ShizukuRootManager.isConnected) {
+                ShizukuRootManager.existsSync(f.absolutePath)
+            } else false
         } catch (_: Exception) { false }
     }
 
-    suspend fun renameItem(segments: List<String>, oldName: String, newName: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun renameItem(
+        segments: List<String>,
+        oldName: String,
+        newName: String,
+        useShizuku: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             safeName(newName)
             val d = resolveDir(segments)
             val src = File(d, oldName)
             val dst = File(d, newName)
-            if (!src.exists()) return@withContext false
             if (oldName == newName) return@withContext true
+
+            if (useShizuku && ShizukuRootManager.isConnected && isPrivilegedPath(segments)) {
+                val ok = ShizukuRootManager.rename(src.absolutePath, dst.absolutePath)
+                if (ok && !isRootSegments(segments)) notifyMediaStore(src, dst)
+                return@withContext ok
+            }
+
+            if (!src.exists()) {
+                return@withContext if (useShizuku && ShizukuRootManager.isConnected) {
+                    ShizukuRootManager.rename(src.absolutePath, dst.absolutePath)
+                } else false
+            }
 
             val ok = if (dst.exists()) {
                 if (oldName.equals(newName, ignoreCase = true)) {
-                    // Case-only rename on case-insensitive Android FUSE storage
                     val tmp = File(d, ".glimpse_ren_${System.currentTimeMillis()}_$newName")
                     src.renameTo(tmp) && tmp.renameTo(dst)
                 } else {
-                    // Never silently overwrite an existing file or folder
                     false
                 }
             } else {
                 src.renameTo(dst)
             }
-            if (ok) notifyMediaStore(src, dst)
-            ok
+            if (ok) {
+                if (!isRootSegments(segments)) notifyMediaStore(src, dst)
+                return@withContext true
+            }
+            if (useShizuku && ShizukuRootManager.isConnected) {
+                ShizukuRootManager.rename(src.absolutePath, dst.absolutePath)
+            } else false
         } catch (_: Exception) { false }
     }
 
-    suspend fun transferItems(srcSegments: List<String>, names: List<String>, destSegments: List<String>, isMove: Boolean): Boolean = withContext(Dispatchers.IO) {
+    suspend fun transferItems(
+        srcSegments: List<String>,
+        names: List<String>,
+        destSegments: List<String>,
+        isMove: Boolean,
+        useShizuku: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             val sd = resolveDir(srcSegments)
-            val dd = resolveDir(destSegments).apply { mkdirs() }
+            val dd = resolveDir(destSegments)
+            val needsPriv = useShizuku && ShizukuRootManager.isConnected &&
+                (isPrivilegedPath(srcSegments) || isPrivilegedPath(destSegments))
+
+            if (needsPriv) {
+                ShizukuRootManager.createDir(dd.absolutePath)
+                var allOk = true
+                for (n in names) {
+                    val src = File(sd, n)
+                    if (isMove && sd.absolutePath == dd.absolutePath) continue
+                    val target = uniqueFilePrivileged(dd, n)
+                    if (!ShizukuRootManager.transfer(src.absolutePath, target.absolutePath, isMove)) {
+                        allOk = false
+                    }
+                }
+                return@withContext allOk
+            }
+
+            dd.mkdirs()
             val touched = ArrayList<File>()
             for (n in names) {
                 val src = File(sd, n)
@@ -1885,6 +2016,38 @@ class FileRepository(private val ctx: Context) {
             }
             if (touched.isNotEmpty()) notifyMediaStore(*touched.toTypedArray())
             true
+        } catch (_: Exception) { false }
+    }
+
+    private fun uniqueFilePrivileged(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        var idx = 1
+        val base = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        while (candidate.exists() || ShizukuRootManager.existsSync(candidate.absolutePath)) {
+            candidate = File(dir, "$base ($idx)$ext")
+            idx++
+        }
+        return candidate
+    }
+
+    suspend fun deleteDirect(segments: List<String>, names: List<String>, useShizuku: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val d = resolveDir(segments)
+            var ok = true
+            for (n in names) {
+                val target = File(d, n)
+                val removed = if (useShizuku && ShizukuRootManager.isConnected) {
+                    ShizukuRootManager.deletePath(target.absolutePath)
+                } else {
+                    if (target.isDirectory) target.deleteRecursively() else target.delete()
+                }
+                if (!removed) ok = false
+            }
+            if (!isRootSegments(segments)) {
+                notifyMediaStore(*names.map { File(d, it) }.toTypedArray())
+            }
+            ok
         } catch (_: Exception) { false }
     }
 

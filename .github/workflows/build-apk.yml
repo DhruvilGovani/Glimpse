@@ -134,6 +134,19 @@ jobs:
                       new_txt,
                       count=1
                   )
+                  # Inject Shizuku API & Provider dependencies if missing
+                  if "dev.rikka.shizuku:api" not in new_txt:
+                      shizuku_deps = (
+                          '\n    implementation("dev.rikka.shizuku:api:13.1.5")'
+                          '\n    implementation("dev.rikka.shizuku:provider:13.1.5")\n'
+                      )
+                      new_txt = re.sub(
+                          r'(dependencies\s*\{)',
+                          lambda m: m.group(1) + shizuku_deps,
+                          new_txt,
+                          count=1
+                      )
+                      print(f"Added Shizuku dependencies to {gp}")
                   if new_txt != txt:
                       open(gp, "w", encoding="utf-8").write(new_txt)
                       print(f"Stamped {gp}: versionCode={run_num}, versionName={ver_name}")
@@ -151,15 +164,45 @@ jobs:
                   "android.permission.INTERNET",
                   "android.permission.ACCESS_NETWORK_STATE",
                   "android.permission.REQUEST_INSTALL_PACKAGES",
+                  "moe.shizuku.manager.permission.API_V23",
               ]
               inserts = []
               for perm in needed_perms:
                   if perm not in mtxt:
                       inserts.append(f'    <uses-permission android:name="{perm}" />')
+              manifest_dirty = False
               if inserts and "<application" in mtxt:
                   mtxt = mtxt.replace("<application", "\n".join(inserts) + "\n\n    <application", 1)
-                  open(manifest_path, "w", encoding="utf-8").write(mtxt)
+                  manifest_dirty = True
                   print("Added permissions to AndroidManifest.xml:", inserts)
+
+              # Ensure ShizukuProvider is registered in AndroidManifest.xml
+              if "rikka.shizuku.ShizukuProvider" not in mtxt and "</application>" in mtxt:
+                  provider_xml = (
+                      '        <provider\n'
+                      '            android:name="rikka.shizuku.ShizukuProvider"\n'
+                      '            android:authorities="${applicationId}.shizuku"\n'
+                      '            android:multiprocess="false"\n'
+                      '            android:enabled="true"\n'
+                      '            android:exported="true"\n'
+                      '            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />\n'
+                      '    </application>'
+                  )
+                  mtxt = mtxt.replace("</application>", provider_xml, 1)
+                  manifest_dirty = True
+                  print("Added ShizukuProvider to AndroidManifest.xml")
+
+              if manifest_dirty:
+                  open(manifest_path, "w", encoding="utf-8").write(mtxt)
+
+              # Ensure ProGuard/R8 keeps ShizukuFileService class & constructors
+              pg_path = "android/app/proguard-rules.pro"
+              keep_rule = "-keep class com.glimpse.files.data.ShizukuFileService { *; }"
+              if os.path.exists(pg_path):
+                  pg_txt = open(pg_path, encoding="utf-8").read()
+                  if keep_rule not in pg_txt:
+                      open(pg_path, "w", encoding="utf-8").write(pg_txt.rstrip() + "\n" + keep_rule + "\n")
+                      print("Added ShizukuFileService keep rule to proguard-rules.pro")
 
               # 3. Ensure FileProvider XML includes <cache-path> for in-app APK installs
               fp_match = re.search(r'android\.support\.FILE_PROVIDER_PATHS[^>]*android:resource="@xml/([a-zA-Z0-9_]+)"', mtxt)
