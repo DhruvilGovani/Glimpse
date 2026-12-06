@@ -61,6 +61,7 @@ sealed interface OverlayScreen {
     data class MusicPlayer(val item: FileItem) : OverlayScreen
     data class VideoPlayer(val item: FileItem) : OverlayScreen
     data class PdfViewer(val item: FileItem) : OverlayScreen
+    data class PptViewer(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -769,6 +770,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isPdfFile(item: FileItem): Boolean =
         !item.isDir && item.ext == "pdf"
 
+    fun isPptFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("pptx", "ppt")
+
     fun onPdfExported(file: File, toastMsg: String) {
         repo.scanFileForMediaStore(file)
         viewModelScope.launch {
@@ -798,6 +802,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openVideoPlayer(item, siblingItems)
         } else if (isPdfFile(item)) {
             openOverlay(OverlayScreen.PdfViewer(item))
+        } else if (isPptFile(item)) {
+            openOverlay(OverlayScreen.PptViewer(item))
         } else {
             if (!repo.openFile(item)) {
                 showToast("No app can open this file")
@@ -1271,7 +1277,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun sharePdfFile(file: File) {
-        if (!repo.shareFileDirect(file, "application/pdf")) {
+        shareFileWithMime(file, "application/pdf")
+    }
+
+    fun shareFileWithMime(file: File, mimeType: String) {
+        if (!repo.shareFileDirect(file, mimeType)) {
             showToast("Could not open share menu")
         }
     }
