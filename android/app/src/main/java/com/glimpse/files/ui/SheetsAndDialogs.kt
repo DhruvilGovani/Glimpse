@@ -85,6 +85,10 @@ fun FileActionBottomSheet(
                 vm.togglePinFolder(targetSegs)
             })
         } else {
+            add(SheetActionSpec(BrokenIcons.OpenInNew, "Open with") {
+                onDismiss()
+                vm.openFileWith(item)
+            })
             add(SheetActionSpec(BrokenIcons.Share, "Share") {
                 onDismiss()
                 vm.shareItems(listOf(item))

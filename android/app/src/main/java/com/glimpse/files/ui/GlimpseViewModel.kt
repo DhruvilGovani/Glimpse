@@ -1260,6 +1260,22 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openFileWith(item: FileItem) {
+        if (item.isDir) return
+        viewModelScope.launch {
+            val readable = repo.resolveReadableFile(item, isShizukuActive)
+            if (readable == null || !repo.openFileDirect(readable, item.ext)) {
+                showToast("No app can open this file")
+            }
+        }
+    }
+
+    fun sharePdfFile(file: File) {
+        if (!repo.shareFileDirect(file, "application/pdf")) {
+            showToast("Could not open share menu")
+        }
+    }
+
     fun shareItems(items: List<FileItem>) {
         clearSelection()
         if (!repo.shareFiles(items)) {

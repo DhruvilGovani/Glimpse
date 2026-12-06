@@ -51,6 +51,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -98,6 +100,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.FileItem
+import com.glimpse.files.data.PdfExportFormat
+import com.glimpse.files.data.PdfExporter
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -125,7 +129,8 @@ private enum class PdfViewMode(val label: String) {
 
 private enum class PdfSettingsPage {
     Main,
-    Compress
+    Compress,
+    Export
 }
 
 private enum class PdfMarkupTool(val label: String) {
@@ -978,6 +983,80 @@ fun PdfViewerOverlayScreen(
         }
     }
 
+    fun exportPdfAs(format: PdfExportFormat) {
+        showSettingsMenu = false
+        settingsPage = PdfSettingsPage.Main
+        val base = item.name.substringBeforeLast('.', item.name)
+        val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "$base.${format.extension}")
+        val snapshot = strokesByPage.mapValues { it.value.toList() }
+        scope.launch {
+            processingLabel = "Exporting to ${format.label}..."
+            val res = when (format) {
+                PdfExportFormat.PlainText -> PdfExporter.exportToPlainText(
+                    ctx = context.applicationContext,
+                    sourceFile = activeFile,
+                    destFile = targetFile,
+                    onProgress = { cur, tot -> processingLabel = "Extracting page $cur / $tot..." }
+                )
+                PdfExportFormat.Docx -> PdfExporter.exportToDocx(
+                    ctx = context.applicationContext,
+                    sourceFile = activeFile,
+                    destFile = targetFile,
+                    drawMarkupOnPage = { c, pw, ph, idx ->
+                        val pageStrokes = snapshot[idx].orEmpty()
+                        if (pageStrokes.isNotEmpty()) drawStrokesOnAndroidCanvas(c, pw, ph, pageStrokes)
+                    },
+                    onProgress = { cur, tot -> processingLabel = "Exporting DOCX $cur / $tot..." }
+                )
+                PdfExportFormat.Pptx -> PdfExporter.exportToPptx(
+                    sourceFile = activeFile,
+                    destFile = targetFile,
+                    drawMarkupOnPage = { c, pw, ph, idx ->
+                        val pageStrokes = snapshot[idx].orEmpty()
+                        if (pageStrokes.isNotEmpty()) drawStrokesOnAndroidCanvas(c, pw, ph, pageStrokes)
+                    },
+                    onProgress = { cur, tot -> processingLabel = "Building slide $cur / $tot..." }
+                )
+            }
+            processingLabel = null
+            res.onSuccess { exported ->
+                vm.onPdfExported(exported, "Exported ${exported.name}")
+            }.onFailure { err ->
+                vm.showToast(err.message ?: "Export failed")
+            }
+        }
+    }
+
+    fun shareCurrentPdf() {
+        showSettingsMenu = false
+        settingsPage = PdfSettingsPage.Main
+        if (!hasAnyMarkup) {
+            vm.sharePdfFile(activeFile)
+        } else {
+            scope.launch {
+                processingLabel = "Preparing PDF to share..."
+                val tempShare = File(context.cacheDir, "glimpse_share_${System.currentTimeMillis()}.pdf")
+                val snapshot = strokesByPage.mapValues { it.value.toList() }
+                val res = renderProcessedPdf(
+                    sourceFile = activeFile,
+                    destFile = tempShare,
+                    dpi = 150,
+                    jpegQuality = null,
+                    strokesByPage = snapshot,
+                    onProgress = { cur, tot ->
+                        processingLabel = "Preparing page $cur / $tot..."
+                    }
+                )
+                processingLabel = null
+                res.onSuccess { readyFile ->
+                    vm.sharePdfFile(readyFile)
+                }.onFailure {
+                    vm.showToast("Could not prepare annotated PDF to share")
+                }
+            }
+        }
+    }
+
     val glassBrush = remember {
         Brush.linearGradient(listOf(Color(0x42FFFFFF), Color(0x1CFFFFFF)))
     }
@@ -1503,11 +1582,20 @@ fun PdfViewerOverlayScreen(
                 onOpenCompressSubmenu = {
                     settingsPage = PdfSettingsPage.Compress
                 },
+                onOpenExportSubmenu = {
+                    settingsPage = PdfSettingsPage.Export
+                },
                 onBackToMain = {
                     settingsPage = PdfSettingsPage.Main
                 },
                 onSelectCompressLevel = { level ->
                     compressPdf(level)
+                },
+                onSelectExportFormat = { fmt ->
+                    exportPdfAs(fmt)
+                },
+                onShare = {
+                    shareCurrentPdf()
                 },
                 onPrint = {
                     launchSystemPrint()
@@ -2261,17 +2349,21 @@ private fun PdfSettingsCompactPopup(
     onToggleViewMode: () -> Unit,
     onToggleMarkup: () -> Unit,
     onOpenCompressSubmenu: () -> Unit,
+    onOpenExportSubmenu: () -> Unit,
     onBackToMain: () -> Unit,
     onSelectCompressLevel: (PdfCompressLevel) -> Unit,
+    onSelectExportFormat: (PdfExportFormat) -> Unit,
+    onShare: () -> Unit,
     onPrint: () -> Unit
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .width(226.dp)
+            .width(228.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF01C2230), Color(0xEB12151D))))
             .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(18.dp))
+            .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
         when (page) {
@@ -2305,13 +2397,79 @@ private fun PdfSettingsCompactPopup(
                     onClick = onOpenCompressSubmenu
                 )
 
-                // 4. Print (Android system print menu)
+                // 4. Export in (DOCX, PPTX, Plain text)
+                PdfSettingsChip(
+                    icon = BrokenIcons.Export,
+                    title = "Export in",
+                    value = "",
+                    showChevron = true,
+                    onClick = onOpenExportSubmenu
+                )
+
+                // 5. Share (Android native share sheet)
+                PdfSettingsChip(
+                    icon = BrokenIcons.Share,
+                    title = "Share",
+                    value = "",
+                    onClick = onShare
+                )
+
+                // 6. Print (Android system print menu)
                 PdfSettingsChip(
                     icon = BrokenIcons.Print,
                     title = "Print",
                     value = "System",
                     onClick = onPrint
                 )
+            }
+
+            PdfSettingsPage.Export -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onBackToMain)
+                        .padding(vertical = 3.dp, horizontal = 2.dp)
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Export in",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+
+                PdfExportFormat.entries.forEach { fmt ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x1EFFFFFF))
+                            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp))
+                            .clickable { onSelectExportFormat(fmt) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = fmt.label,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = fmt.detail,
+                            fontSize = 11.sp,
+                            color = Color(0xA6FFFFFF)
+                        )
+                    }
+                }
             }
 
             PdfSettingsPage.Compress -> {
