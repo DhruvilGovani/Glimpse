@@ -55,6 +55,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,17 +72,21 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,7 +101,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -185,6 +194,51 @@ private data class PdfTextSelection(
 ) {
     val minIndex: Int get() = minOf(startIndex, endIndex)
     val maxIndex: Int get() = maxOf(startIndex, endIndex)
+}
+
+private data class PdfSearchMatch(
+    val pageIndex: Int,
+    val startWordIdx: Int,
+    val endWordIdx: Int
+)
+
+private fun findSearchMatchesInWords(
+    pageIndex: Int,
+    words: List<PdfWordBox>,
+    rawQuery: String
+): List<PdfSearchMatch> {
+    val tokens = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty() || words.isEmpty()) return emptyList()
+    val out = ArrayList<PdfSearchMatch>()
+    if (tokens.size == 1) {
+        val q = tokens[0]
+        for (i in words.indices) {
+            if (words[i].text.lowercase().contains(q)) {
+                out.add(PdfSearchMatch(pageIndex, i, i))
+            }
+        }
+    } else {
+        val lastStart = words.size - tokens.size
+        for (i in 0..lastStart) {
+            var matched = true
+            for (k in tokens.indices) {
+                val wText = words[i + k].text.lowercase()
+                val ok = when (k) {
+                    0 -> wText.endsWith(tokens[k]) || wText.contains(tokens[k])
+                    tokens.lastIndex -> wText.startsWith(tokens[k]) || wText.contains(tokens[k])
+                    else -> wText == tokens[k] || wText.contains(tokens[k])
+                }
+                if (!ok) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) {
+                out.add(PdfSearchMatch(pageIndex, i, i + tokens.size - 1))
+            }
+        }
+    }
+    return out
 }
 
 private class PdfTextEngine(
@@ -700,6 +754,15 @@ fun PdfViewerOverlayScreen(
     // Selectable text state
     val pageWordsMap = remember(item.fullRelativePath) { mutableStateMapOf<Int, List<PdfWordBox>>() }
     var textSelection by remember(item.fullRelativePath) { mutableStateOf<PdfTextSelection?>(null) }
+    var isDraggingSelectionHandle by remember { mutableStateOf(false) }
+
+    // Find in PDF state
+    var isSearchOpen by remember(item.fullRelativePath) { mutableStateOf(false) }
+    var searchQuery by remember(item.fullRelativePath) { mutableStateOf("") }
+    var searchMatches by remember(item.fullRelativePath) { mutableStateOf<List<PdfSearchMatch>>(emptyList()) }
+    var activeMatchIndex by remember(item.fullRelativePath) { mutableIntStateOf(-1) }
+    var isSearchingPdf by remember(item.fullRelativePath) { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
 
     // Ephemeral laser pointer trail
     val pointerTrail = remember { mutableStateListOf<PointerTrailPoint>() }
@@ -775,6 +838,56 @@ fun PdfViewerOverlayScreen(
         }
     }
 
+    fun jumpToSearchMatch(index: Int, matches: List<PdfSearchMatch> = searchMatches) {
+        if (index !in matches.indices) return
+        activeMatchIndex = index
+        val targetPage = matches[index].pageIndex
+        currentPage = targetPage
+        if (viewMode == PdfViewMode.Continuous) {
+            scope.launch {
+                try { continuousListState.animateScrollToItem(targetPage) } catch (_: Exception) {}
+            }
+        }
+    }
+
+    LaunchedEffect(isSearchOpen) {
+        if (isSearchOpen) {
+            delay(80L)
+            try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
+        }
+    }
+
+    // Run Find-in-PDF across all pages asynchronously when query changes
+    LaunchedEffect(searchQuery, isSearchOpen, engine, textEngine) {
+        val eng = engine
+        val tEng = textEngine
+        val q = searchQuery.trim()
+        if (!isSearchOpen || q.isEmpty() || eng == null || tEng == null) {
+            searchMatches = emptyList()
+            activeMatchIndex = -1
+            isSearchingPdf = false
+            return@LaunchedEffect
+        }
+        isSearchingPdf = true
+        delay(220L)
+        val found = ArrayList<PdfSearchMatch>()
+        for (pIdx in 0 until eng.pageCount) {
+            val words = pageWordsMap[pIdx] ?: tEng.getPageWords(pIdx).also { pageWordsMap[pIdx] = it }
+            val pageHits = findSearchMatchesInWords(pIdx, words, q)
+            if (pageHits.isNotEmpty()) {
+                found.addAll(pageHits)
+            }
+        }
+        searchMatches = found
+        isSearchingPdf = false
+        if (found.isNotEmpty()) {
+            val firstOnOrAfter = found.indexOfFirst { it.pageIndex >= currentPage }.let { if (it >= 0) it else 0 }
+            jumpToSearchMatch(firstOnOrAfter, found)
+        } else {
+            activeMatchIndex = -1
+        }
+    }
+
     // Back gesture handling
     BackHandler {
         when {
@@ -785,6 +898,12 @@ fun PdfViewerOverlayScreen(
                 } else {
                     showSettingsMenu = false
                 }
+            }
+            isSearchOpen -> {
+                isSearchOpen = false
+                searchQuery = ""
+                searchMatches = emptyList()
+                activeMatchIndex = -1
             }
             textSelection != null -> {
                 textSelection = null
@@ -1306,7 +1425,7 @@ fun PdfViewerOverlayScreen(
                 if (viewMode == PdfViewMode.Continuous) {
                     LazyColumn(
                         state = continuousListState,
-                        userScrollEnabled = !markupEnabled && zoomScale <= 1.02f,
+                        userScrollEnabled = !markupEnabled && zoomScale <= 1.02f && !isDraggingSelectionHandle,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(
                             top = 76.dp,
@@ -1329,8 +1448,11 @@ fun PdfViewerOverlayScreen(
                                 words = pageWordsMap[pageIdx],
                                 onWordsLoaded = { loaded -> pageWordsMap[pageIdx] = loaded },
                                 textSelection = textSelection?.takeIf { it.pageIndex == pageIdx },
+                                searchMatches = searchMatches.filter { it.pageIndex == pageIdx },
+                                activeSearchMatch = searchMatches.getOrNull(activeMatchIndex)?.takeIf { it.pageIndex == pageIdx },
                                 selectionAccent = p.accent,
                                 onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
                                 onNoTextFound = { vm.showToast("No selectable text on this page") },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
@@ -1415,8 +1537,11 @@ fun PdfViewerOverlayScreen(
                                 words = pageWordsMap[safePage],
                                 onWordsLoaded = { loaded -> pageWordsMap[safePage] = loaded },
                                 textSelection = textSelection?.takeIf { it.pageIndex == safePage },
+                                searchMatches = searchMatches.filter { it.pageIndex == safePage },
+                                activeSearchMatch = searchMatches.getOrNull(activeMatchIndex)?.takeIf { it.pageIndex == safePage },
                                 selectionAccent = p.accent,
                                 onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
                                 onNoTextFound = { vm.showToast("No selectable text on this page") },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
@@ -1466,85 +1591,251 @@ fun PdfViewerOverlayScreen(
             }
         }
 
-        // 2. Minimal Top Overlay (Exact ImagePreview style: Back + PDF Title + Settings beside PDF name)
+        // 2. Minimal Top Overlay (Back + PDF Title without .pdf + inline Find-in-PDF icon rightmost + Settings)
+        val cleanPdfTitle = remember(item.name) {
+            item.name.substringBeforeLast('.', item.name).ifBlank { item.name }
+        }
         AnimatedVisibility(
-            visible = hudVisible || showSettingsMenu || markupEnabled || textSelection != null,
+            visible = hudVisible || showSettingsMenu || markupEnabled || textSelection != null || isSearchOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, CircleShape)
-                        .clickable { vm.popOverlay() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = BrokenIcons.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(23.dp))
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, RoundedCornerShape(23.dp))
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Text(
-                        text = item.displayName(p.showFileExtensions),
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (showSettingsMenu) Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x36FFFFFF)))
-                            else glassBrush
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(glassBrush)
+                            .border(1.dp, glassBorder, CircleShape)
+                            .clickable {
+                                if (isSearchOpen) {
+                                    isSearchOpen = false
+                                    searchQuery = ""
+                                    searchMatches = emptyList()
+                                    activeMatchIndex = -1
+                                } else {
+                                    vm.popOverlay()
+                                }
+                            }
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
                         )
-                        .border(
-                            width = 1.dp,
-                            color = if (showSettingsMenu) Color(0xCCFFFFFF) else glassBorder,
-                            shape = CircleShape
-                        )
-                        .clickable {
-                            showSettingsMenu = !showSettingsMenu
-                            settingsPage = PdfSettingsPage.Main
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(23.dp))
+                            .background(if (isSearchOpen) Brush.linearGradient(listOf(Color(0xD91A1F2B), Color(0xCC12151E))) else glassBrush)
+                            .border(1.dp, if (isSearchOpen) p.accent.copy(alpha = 0.85f) else glassBorder, RoundedCornerShape(23.dp))
+                            .padding(start = 16.dp, end = 6.dp)
+                    ) {
+                        if (isSearchOpen) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Find in PDF...",
+                                        color = Color(0x88FFFFFF),
+                                        fontSize = 14.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    cursorBrush = SolidColor(p.accent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            if (searchMatches.isNotEmpty()) {
+                                                val next = (activeMatchIndex + 1) % searchMatches.size
+                                                jumpToSearchMatch(next)
+                                            }
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (searchQuery.isNotEmpty()) {
+                                            searchQuery = ""
+                                            searchMatches = emptyList()
+                                            activeMatchIndex = -1
+                                        } else {
+                                            isSearchOpen = false
+                                        }
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Close,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = cleanPdfTitle,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        showSettingsMenu = false
+                                        textSelection = null
+                                        isSearchOpen = true
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Search,
+                                    contentDescription = "Find in PDF",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (showSettingsMenu) Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x36FFFFFF)))
+                                else glassBrush
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (showSettingsMenu) Color(0xCCFFFFFF) else glassBorder,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                showSettingsMenu = !showSettingsMenu
+                                settingsPage = PdfSettingsPage.Main
+                            }
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.Settings,
+                            contentDescription = "PDF settings",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Compact Find-in-PDF Match Navigation Bar directly beneath title pill
+                AnimatedVisibility(
+                    visible = isSearchOpen && searchQuery.trim().isNotEmpty(),
+                    enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.94f)
                 ) {
-                    Icon(
-                        imageVector = BrokenIcons.Settings,
-                        contentDescription = "PDF settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xE614171F))
+                            .border(1.dp, Color(0x45FFFFFF), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        val matchStatusText = when {
+                            isSearchingPdf -> "Searching..."
+                            searchMatches.isEmpty() -> "No matches"
+                            else -> "${activeMatchIndex + 1} / ${searchMatches.size}"
+                        }
+                        Text(
+                            text = matchStatusText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (searchMatches.isNotEmpty()) Color.White else Color(0x99FFFFFF)
+                        )
+                        if (searchMatches.isNotEmpty()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x1EFFFFFF))
+                                    .clickable {
+                                        val prev = if (activeMatchIndex - 1 >= 0) activeMatchIndex - 1 else searchMatches.lastIndex
+                                        jumpToSearchMatch(prev)
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.ChevronLeft,
+                                    contentDescription = "Previous match",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x1EFFFFFF))
+                                    .clickable {
+                                        val next = (activeMatchIndex + 1) % searchMatches.size
+                                        jumpToSearchMatch(next)
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.ChevronRight,
+                                    contentDescription = "Next match",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1916,8 +2207,11 @@ private fun PdfPageSurface(
     words: List<PdfWordBox>?,
     onWordsLoaded: (List<PdfWordBox>) -> Unit,
     textSelection: PdfTextSelection?,
+    searchMatches: List<PdfSearchMatch>,
+    activeSearchMatch: PdfSearchMatch?,
     selectionAccent: Color,
     onUpdateTextSelection: (PdfTextSelection?) -> Unit,
+    onDraggingHandleChange: (Boolean) -> Unit,
     onNoTextFound: () -> Unit,
     onLongPressHaptic: () -> Unit,
     markupEnabled: Boolean,
@@ -2053,9 +2347,84 @@ private fun PdfPageSurface(
         Modifier
     }
 
-    // Gesture modifier when Markup is OFF: Long-press to select text + drag selection handles
+    // Keep latest state via rememberUpdatedState so pointerInput NEVER restarts mid-drag!
+    val latestWords by rememberUpdatedState(words)
+    val latestSelection by rememberUpdatedState(textSelection)
+    val latestOnUpdateSel by rememberUpdatedState(onUpdateTextSelection)
+    val latestOnDragHandleChange by rememberUpdatedState(onDraggingHandleChange)
+    val latestOnWordsLoaded by rememberUpdatedState(onWordsLoaded)
+    val latestOnNoText by rememberUpdatedState(onNoTextFound)
+    val latestOnHaptic by rememberUpdatedState(onLongPressHaptic)
+
+    // 1. Dedicated Handle-Drag Modifier on PointerEventPass.Initial:
+    //    Grabs selection sticks with a generous 38dp hit target BEFORE LazyColumn can steal the scroll!
+    val handleDragModifier = if (!markupEnabled) {
+        Modifier.pointerInput(pageIndex, textEngine) {
+            val hitRadiusPx = 38.dp.toPx()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val curSel = latestSelection ?: return@awaitEachGesture
+                val curWords = latestWords ?: textEngine?.getCachedWords(pageIndex)
+                if (curWords.isNullOrEmpty()) return@awaitEachGesture
+
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val h = size.height.toFloat().coerceAtLeast(1f)
+                val handleR = (w * 0.020f).coerceIn(9f, 18f)
+                val startW = curWords.getOrNull(curSel.minIndex)
+                val endW = curWords.getOrNull(curSel.maxIndex)
+
+                val startDist = if (startW != null) {
+                    val cx = startW.left * w
+                    val cy = startW.bottom * h + handleR * 0.9f
+                    hypot(down.position.x - cx, down.position.y - cy)
+                } else Float.MAX_VALUE
+
+                val endDist = if (endW != null) {
+                    val cx = endW.right * w
+                    val cy = endW.bottom * h + handleR * 0.9f
+                    hypot(down.position.x - cx, down.position.y - cy)
+                } else Float.MAX_VALUE
+
+                val grabbed = when {
+                    startDist <= hitRadiusPx && startDist <= endDist -> 1 // start stick
+                    endDist <= hitRadiusPx -> 2 // end stick
+                    else -> 0
+                }
+                if (grabbed == 0) return@awaitEachGesture
+
+                down.consume()
+                latestOnDragHandleChange(true)
+                val anchorIdx = if (grabbed == 1) curSel.maxIndex else curSel.minIndex
+                try {
+                    while (true) {
+                        val ev = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        if (ev.changes.count { it.pressed } >= 2) break
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        // Offset slightly upward so finger sits comfortably below the word being selected
+                        val targetY = (ch.position.y - handleR * 1.1f).coerceIn(0f, h)
+                        val pt = Offset(
+                            (ch.position.x / w).coerceIn(0f, 1f),
+                            (targetY / h).coerceIn(0f, 1f)
+                        )
+                        val hit = findWordIndexNear(curWords, pt, 0.35f)
+                        if (hit >= 0) {
+                            latestOnUpdateSel(PdfTextSelection(pageIndex, anchorIdx, hit))
+                        }
+                    }
+                } finally {
+                    latestOnDragHandleChange(false)
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    // 2. Long-Press to Select Text + Continuous Drag across multiple words (never restarts on selection change!)
     val textSelectModifier = if (!markupEnabled) {
-        Modifier.pointerInput(pageIndex, textEngine, words, textSelection) {
+        Modifier.pointerInput(pageIndex, textEngine) {
             val touchSlopPx = viewConfiguration.touchSlop
             val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
             awaitEachGesture {
@@ -2068,116 +2437,82 @@ private fun PdfPageSurface(
                     (down.position.y / h).coerceIn(0f, 1f)
                 )
 
-                // Check if user grabbed Start or End selection handle on this page
-                val curSel = textSelection
-                val curWords = words ?: textEngine?.getCachedWords(pageIndex)
-                var draggingHandle = 0 // 1 = start handle, 2 = end handle
-                if (curSel != null && !curWords.isNullOrEmpty()) {
-                    val startW = curWords.getOrNull(curSel.minIndex)
-                    val endW = curWords.getOrNull(curSel.maxIndex)
-                    val handleHitRadius = 0.065f
-                    if (startW != null && hypot(downNorm.x - startW.left, downNorm.y - startW.bottom) <= handleHitRadius) {
-                        draggingHandle = 1
-                    } else if (endW != null && hypot(downNorm.x - endW.right, downNorm.y - endW.bottom) <= handleHitRadius) {
-                        draggingHandle = 2
-                    }
-                }
-
-                if (draggingHandle != 0 && curSel != null && !curWords.isNullOrEmpty()) {
-                    down.consume()
-                    var anchorIdx = if (draggingHandle == 1) curSel.maxIndex else curSel.minIndex
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        if (ev.changes.count { it.pressed } >= 2) break
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed || ch.isConsumed) break
-                        ch.consume()
-                        val pt = Offset(
-                            (ch.position.x / w).coerceIn(0f, 1f),
-                            (ch.position.y / h).coerceIn(0f, 1f)
-                        )
-                        val hit = findWordIndexNear(curWords, pt, 0.25f)
-                        if (hit >= 0) {
-                            onUpdateTextSelection(PdfTextSelection(pageIndex, anchorIdx, hit))
-                        }
-                    }
-                    return@awaitEachGesture
-                }
-
-                // Otherwise detect Long-Press (without moving > touchSlop) -> trigger text selection & live drag
                 val downTime = System.currentTimeMillis()
                 var movedTooMuch = false
                 var longPressed = false
                 var activeAnchor = -1
-                var loadedWords: List<PdfWordBox>? = curWords
+                var loadedWords: List<PdfWordBox>? = latestWords ?: textEngine?.getCachedWords(pageIndex)
 
-                while (true) {
-                    val elapsed = System.currentTimeMillis() - downTime
-                    val remaining = (longPressTimeoutMs - elapsed).coerceAtLeast(16L)
-                    val ev = if (!longPressed) {
-                        withTimeoutOrNull(remaining) { awaitPointerEvent() }
-                    } else {
-                        awaitPointerEvent()
-                    }
+                try {
+                    while (true) {
+                        val elapsed = System.currentTimeMillis() - downTime
+                        val remaining = (longPressTimeoutMs - elapsed).coerceAtLeast(16L)
+                        val ev = if (!longPressed) {
+                            withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                        } else {
+                            awaitPointerEvent()
+                        }
 
-                    if (ev == null) {
-                        // Long-press fired while finger held still!
-                        longPressed = true
-                        val resolvedWords = loadedWords ?: textEngine?.getCachedWords(pageIndex)
-                        if (resolvedWords == null && textEngine != null) {
-                            // Kick off async extraction if not yet cached
-                            pageScope.launch {
-                                val fetched = textEngine.getPageWords(pageIndex)
-                                onWordsLoaded(fetched)
-                                val idx = findWordIndexNear(fetched, downNorm, 0.09f)
-                                if (idx >= 0) {
-                                    onLongPressHaptic()
-                                    onUpdateTextSelection(PdfTextSelection(pageIndex, idx, idx))
-                                } else if (fetched.isEmpty()) {
-                                    onNoTextFound()
+                        if (ev == null) {
+                            longPressed = true
+                            val resolvedWords = loadedWords ?: latestWords ?: textEngine?.getCachedWords(pageIndex)
+                            if (resolvedWords == null && textEngine != null) {
+                                pageScope.launch {
+                                    val fetched = textEngine.getPageWords(pageIndex)
+                                    latestOnWordsLoaded(fetched)
+                                    val idx = findWordIndexNear(fetched, downNorm, 0.09f)
+                                    if (idx >= 0) {
+                                        latestOnHaptic()
+                                        latestOnUpdateSel(PdfTextSelection(pageIndex, idx, idx))
+                                    } else if (fetched.isEmpty()) {
+                                        latestOnNoText()
+                                    }
+                                }
+                                return@awaitEachGesture
+                            } else if (resolvedWords.isNullOrEmpty()) {
+                                latestOnNoText()
+                                return@awaitEachGesture
+                            } else {
+                                loadedWords = resolvedWords
+                                val hit = findWordIndexNear(resolvedWords, downNorm, 0.09f)
+                                if (hit >= 0) {
+                                    activeAnchor = hit
+                                    latestOnDragHandleChange(true)
+                                    latestOnHaptic()
+                                    latestOnUpdateSel(PdfTextSelection(pageIndex, hit, hit))
+                                } else {
+                                    return@awaitEachGesture
                                 }
                             }
-                            return@awaitEachGesture
-                        } else if (resolvedWords.isNullOrEmpty()) {
-                            onNoTextFound()
-                            return@awaitEachGesture
+                            continue
+                        }
+
+                        if (ev.changes.count { it.pressed } >= 2) break
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed || ch.isConsumed) break
+
+                        if (!longPressed) {
+                            if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > touchSlopPx) {
+                                movedTooMuch = true
+                                break
+                            }
                         } else {
-                            loadedWords = resolvedWords
-                            val hit = findWordIndexNear(resolvedWords, downNorm, 0.09f)
-                            if (hit >= 0) {
-                                activeAnchor = hit
-                                onLongPressHaptic()
-                                onUpdateTextSelection(PdfTextSelection(pageIndex, hit, hit))
-                            } else {
-                                return@awaitEachGesture
-                            }
-                        }
-                        continue
-                    }
-
-                    if (ev.changes.count { it.pressed } >= 2) break
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!ch.pressed || ch.isConsumed) break
-
-                    if (!longPressed) {
-                        if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > touchSlopPx) {
-                            movedTooMuch = true
-                            break
-                        }
-                    } else {
-                        ch.consume()
-                        val list = loadedWords
-                        if (activeAnchor >= 0 && !list.isNullOrEmpty()) {
-                            val pt = Offset(
-                                (ch.position.x / w).coerceIn(0f, 1f),
-                                (ch.position.y / h).coerceIn(0f, 1f)
-                            )
-                            val hit = findWordIndexNear(list, pt, 0.25f)
-                            if (hit >= 0) {
-                                onUpdateTextSelection(PdfTextSelection(pageIndex, activeAnchor, hit))
+                            ch.consume()
+                            val list = loadedWords
+                            if (activeAnchor >= 0 && !list.isNullOrEmpty()) {
+                                val pt = Offset(
+                                    (ch.position.x / w).coerceIn(0f, 1f),
+                                    (ch.position.y / h).coerceIn(0f, 1f)
+                                )
+                                val hit = findWordIndexNear(list, pt, 0.35f)
+                                if (hit >= 0) {
+                                    latestOnUpdateSel(PdfTextSelection(pageIndex, activeAnchor, hit))
+                                }
                             }
                         }
                     }
+                } finally {
+                    if (longPressed) latestOnDragHandleChange(false)
                 }
                 if (movedTooMuch) return@awaitEachGesture
             }
@@ -2194,6 +2529,7 @@ private fun PdfPageSurface(
             .clip(RoundedCornerShape(4.dp))
             .background(Color.White)
             .then(markupInputModifier)
+            .then(handleDragModifier)
             .then(textSelectModifier)
     ) {
         val currentBmp = bitmap
@@ -2212,9 +2548,10 @@ private fun PdfPageSurface(
             )
         }
 
-        // Markup + Selectable Text Highlight + Laser Pointer Canvas overlay
+        // Markup + Find-in-PDF Highlights + Selectable Text Highlight + Laser Pointer Canvas overlay
         val hasSel = textSelection != null && !words.isNullOrEmpty()
-        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty() || hasSel) {
+        val hasSearchHits = searchMatches.isNotEmpty() && !words.isNullOrEmpty()
+        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty() || hasSel || hasSearchHits) {
             val tickSnapshot = pointerTick
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -2253,6 +2590,40 @@ private fun PdfPageSurface(
                 strokes.forEach { drawMarkupStroke(it) }
                 activeStroke?.let { drawMarkupStroke(it) }
 
+                // 1b. Find-in-PDF match highlights (amber for all hits, bright orange for active match)
+                if (searchMatches.isNotEmpty() && !words.isNullOrEmpty()) {
+                    for (match in searchMatches) {
+                        val lo = match.startWordIdx.coerceIn(0, words.lastIndex)
+                        val hi = match.endWordIdx.coerceIn(lo, words.lastIndex)
+                        val isActive = match == activeSearchMatch
+                        val fillCol = if (isActive) Color(0x99FF9500) else Color(0x59FFD60A)
+                        val byLine = words.subList(lo, hi + 1).groupBy { it.lineId }
+                        for ((_, lineWords) in byLine) {
+                            val l = lineWords.minOf { it.left } * w
+                            val t = lineWords.minOf { it.top } * h
+                            val r = lineWords.maxOf { it.right } * w
+                            val b = lineWords.maxOf { it.bottom } * h
+                            val rectTopLeft = Offset((l - 2f).coerceAtLeast(0f), (t - 1f).coerceAtLeast(0f))
+                            val rectSize = Size((r - l + 4f).coerceAtLeast(4f), (b - t + 2f).coerceAtLeast(4f))
+                            drawRoundRect(
+                                color = fillCol,
+                                topLeft = rectTopLeft,
+                                size = rectSize,
+                                cornerRadius = CornerRadius(4f, 4f)
+                            )
+                            if (isActive) {
+                                drawRoundRect(
+                                    color = Color(0xFFFF6D00),
+                                    topLeft = rectTopLeft,
+                                    size = rectSize,
+                                    cornerRadius = CornerRadius(4f, 4f),
+                                    style = Stroke(width = 2.2f)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 2. Selected text translucent highlight + start/end draggable handles
                 if (textSelection != null && !words.isNullOrEmpty()) {
                     val lo = textSelection.minIndex.coerceIn(0, words.lastIndex)
@@ -2273,19 +2644,19 @@ private fun PdfPageSurface(
                     }
                     val startW = words[lo]
                     val endW = words[hi]
-                    val handleR = (w * 0.017f).coerceIn(7f, 15f)
+                    val handleR = (w * 0.020f).coerceIn(9f, 18f)
                     val startTop = Offset(startW.left * w, startW.top * h)
                     val startBot = Offset(startW.left * w, startW.bottom * h)
                     val endTop = Offset(endW.right * w, endW.top * h)
                     val endBot = Offset(endW.right * w, endW.bottom * h)
 
-                    drawLine(selectionAccent, startTop, startBot, strokeWidth = 3f)
-                    drawCircle(selectionAccent, radius = handleR, center = Offset(startBot.x, startBot.y + handleR * 0.85f))
-                    drawCircle(Color.White, radius = handleR * 0.38f, center = Offset(startBot.x, startBot.y + handleR * 0.85f))
+                    drawLine(selectionAccent, startTop, startBot, strokeWidth = 3.5f)
+                    drawCircle(selectionAccent, radius = handleR, center = Offset(startBot.x, startBot.y + handleR * 0.9f))
+                    drawCircle(Color.White, radius = handleR * 0.40f, center = Offset(startBot.x, startBot.y + handleR * 0.9f))
 
-                    drawLine(selectionAccent, endTop, endBot, strokeWidth = 3f)
-                    drawCircle(selectionAccent, radius = handleR, center = Offset(endBot.x, endBot.y + handleR * 0.85f))
-                    drawCircle(Color.White, radius = handleR * 0.38f, center = Offset(endBot.x, endBot.y + handleR * 0.85f))
+                    drawLine(selectionAccent, endTop, endBot, strokeWidth = 3.5f)
+                    drawCircle(selectionAccent, radius = handleR, center = Offset(endBot.x, endBot.y + handleR * 0.9f))
+                    drawCircle(Color.White, radius = handleR * 0.40f, center = Offset(endBot.x, endBot.y + handleR * 0.9f))
                 }
 
                 // 3. Laser pointer comet trail + glowing tip

@@ -97,9 +97,34 @@ jobs:
 
           download_google_font("Plus+Jakarta+Sans", "plus_jakarta_sans", "PlusJakartaSans")
           download_google_font("Outfit", "outfit", "Outfit")
+
+          # 3. Mojangles (Minecraft pixel typeface) with verified raw GitHub mirrors
+          moj_dest = os.path.join(out_dir, "mojangles_regular.ttf")
+          moj_urls = [
+              "https://raw.githubusercontent.com/SmokeyStack/parity/main/public/fonts/Mojangles.ttf",
+              "https://raw.githubusercontent.com/LCE-Hub/LCE-Emerald-Launcher/main/public/fonts/Mojangles.ttf",
+              "https://raw.githubusercontent.com/IdreesInc/Minecraft-Font/main/Minecraft.ttf",
+              "https://raw.githubusercontent.com/tryashtar/minecraft-ttf/main/minecraft-font.ttf",
+          ]
+          def is_valid_ttf(data):
+              return len(data) > 5000 and data[:4] in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf")
+
+          if not os.path.exists(moj_dest) or os.path.getsize(moj_dest) < 5000:
+              for u in moj_urls:
+                  try:
+                      req = urllib.request.Request(u, headers={"User-Agent": "curl/7.88.1"})
+                      raw = urllib.request.urlopen(req, timeout=30).read()
+                      if is_valid_ttf(raw):
+                          with open(moj_dest, "wb") as f:
+                              f.write(raw)
+                          print(f"Downloaded Mojangles from {u} ({len(raw)} bytes)")
+                          break
+                  except Exception as e:
+                      print(f"Mojangles mirror failed ({u}):", e)
+          assert os.path.exists(moj_dest) and os.path.getsize(moj_dest) > 5000, "Failed to download Mojangles.ttf"
           PYEOF
 
-          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf android/app/src/main/res/font/outfit_*.ttf; do
+          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf android/app/src/main/res/font/outfit_*.ttf android/app/src/main/res/font/mojangles_regular.ttf; do
             test -s "$f"
           done
 

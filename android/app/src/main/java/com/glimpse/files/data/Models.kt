@@ -46,6 +46,7 @@ enum class CornerStyle(val key: String, val label: String, val radiusDp: Float) 
 enum class AppFont(val key: String, val label: String) {
     PlusJakartaSans("plus_jakarta_sans", "Plus Jakarta Sans"),
     Outfit("outfit", "Outfit"),
+    Mojangles("mojangles", "Mojangles"),
     Custom("custom", "Custom (.ttf)");
 
     companion object {

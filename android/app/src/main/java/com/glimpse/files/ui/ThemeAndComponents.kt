@@ -261,6 +261,14 @@ val OutfitFontFamily = FontFamily(
     Font(R.font.outfit_extrabold, FontWeight.ExtraBold)
 )
 
+val MojanglesFontFamily = FontFamily(
+    Font(R.font.mojangles_regular, FontWeight.Normal),
+    Font(R.font.mojangles_regular, FontWeight.Medium),
+    Font(R.font.mojangles_regular, FontWeight.SemiBold),
+    Font(R.font.mojangles_regular, FontWeight.Bold),
+    Font(R.font.mojangles_regular, FontWeight.ExtraBold)
+)
+
 val AppFontFamily = PlusJakartaSansFontFamily
 
 val GlimpseFontFamily = FontFamily(
@@ -274,6 +282,7 @@ val GlimpseFontFamily = FontFamily(
 fun builtInFontFamily(font: AppFont): FontFamily = when (font) {
     AppFont.PlusJakartaSans -> PlusJakartaSansFontFamily
     AppFont.Outfit -> OutfitFontFamily
+    AppFont.Mojangles -> MojanglesFontFamily
     AppFont.Custom -> PlusJakartaSansFontFamily
 }
 
