@@ -129,6 +129,14 @@ object BrokenIcons {
         )
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        brokenIcon(
+            "BrokenChevronLeft",
+            "M 14.8 5.8 L 8.8 11.8",
+            "M 11.0 14.2 L 14.8 18.2"
+        )
+    }
+
     val ChevronRight: ImageVector by lazy {
         brokenIcon(
             "BrokenChevronRight",

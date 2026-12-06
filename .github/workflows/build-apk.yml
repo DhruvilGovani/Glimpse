@@ -147,6 +147,16 @@ jobs:
                           count=1
                       )
                       print(f"Added Shizuku dependencies to {gp}")
+                  # Inject PDFBox-Android for selectable text extraction in PDF Viewer
+                  if "com.tom-roush:pdfbox-android" not in new_txt:
+                      pdfbox_dep = '\n    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n'
+                      new_txt = re.sub(
+                          r'(dependencies\s*\{)',
+                          lambda m: m.group(1) + pdfbox_dep,
+                          new_txt,
+                          count=1
+                      )
+                      print(f"Added pdfbox-android dependency to {gp}")
                   if new_txt != txt:
                       open(gp, "w", encoding="utf-8").write(new_txt)
                       print(f"Stamped {gp}: versionCode={run_num}, versionName={ver_name}")
@@ -195,14 +205,19 @@ jobs:
               if manifest_dirty:
                   open(manifest_path, "w", encoding="utf-8").write(mtxt)
 
-              # Ensure ProGuard/R8 keeps ShizukuFileService class & constructors
+              # Ensure ProGuard/R8 keeps ShizukuFileService & avoids PDFBox/BouncyCastle warnings
               pg_path = "android/app/proguard-rules.pro"
-              keep_rule = "-keep class com.glimpse.files.data.ShizukuFileService { *; }"
+              pg_rules = [
+                  "-keep class com.glimpse.files.data.ShizukuFileService { *; }",
+                  "-dontwarn org.bouncycastle.**",
+                  "-dontwarn com.tom_roush.pdfbox.**",
+              ]
               if os.path.exists(pg_path):
                   pg_txt = open(pg_path, encoding="utf-8").read()
-                  if keep_rule not in pg_txt:
-                      open(pg_path, "w", encoding="utf-8").write(pg_txt.rstrip() + "\n" + keep_rule + "\n")
-                      print("Added ShizukuFileService keep rule to proguard-rules.pro")
+                  add_rules = [r for r in pg_rules if r not in pg_txt]
+                  if add_rules:
+                      open(pg_path, "w", encoding="utf-8").write(pg_txt.rstrip() + "\n" + "\n".join(add_rules) + "\n")
+                      print("Added R8 rules to proguard-rules.pro:", add_rules)
 
               # 3. Ensure FileProvider XML includes <cache-path> for in-app APK installs
               fp_match = re.search(r'android\.support\.FILE_PROVIDER_PATHS[^>]*android:resource="@xml/([a-zA-Z0-9_]+)"', mtxt)

@@ -1,5 +1,7 @@
 package com.glimpse.files.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -70,7 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -81,20 +85,29 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.FileItem
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -150,6 +163,199 @@ private data class PdfUndoEntry(
     val pageIndex: Int,
     val previousStrokes: List<PdfMarkupStroke>
 )
+
+private data class PdfWordBox(
+    val text: String,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val lineId: Int
+)
+
+private data class PdfTextSelection(
+    val pageIndex: Int,
+    val startIndex: Int,
+    val endIndex: Int
+) {
+    val minIndex: Int get() = minOf(startIndex, endIndex)
+    val maxIndex: Int get() = maxOf(startIndex, endIndex)
+}
+
+private class PdfTextEngine(
+    private val appContext: Context,
+    private val file: File
+) {
+    private val mutex = Mutex()
+    private var document: PDDocument? = null
+    @Volatile
+    private var closed = false
+    private val pageCache = ConcurrentHashMap<Int, List<PdfWordBox>>()
+
+    fun getCachedWords(pageIndex: Int): List<PdfWordBox>? = pageCache[pageIndex]
+
+    suspend fun getPageWords(pageIndex: Int): List<PdfWordBox> = withContext(Dispatchers.IO) {
+        if (closed || pageIndex < 0) return@withContext emptyList()
+        pageCache[pageIndex]?.let { return@withContext it }
+
+        mutex.withLock {
+            if (closed) return@withContext emptyList()
+            pageCache[pageIndex]?.let { return@withContext it }
+            try {
+                if (pdfBoxInited.compareAndSet(false, true)) {
+                    PDFBoxResourceLoader.init(appContext)
+                }
+                val doc = document ?: PDDocument.load(file).also { document = it }
+                if (pageIndex >= doc.numberOfPages) {
+                    pageCache[pageIndex] = emptyList()
+                    return@withContext emptyList()
+                }
+                val collected = ArrayList<PdfWordBox>()
+                var currentLineId = 0
+
+                val stripper = object : PDFTextStripper() {
+                    init {
+                        sortByPosition = true
+                        startPage = pageIndex + 1
+                        endPage = pageIndex + 1
+                    }
+
+                    override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                        if (textPositions.isNullOrEmpty()) return
+                        val buf = StringBuilder()
+                        var minX = Float.MAX_VALUE
+                        var maxRight = 0f
+                        var minTop = Float.MAX_VALUE
+                        var maxBottom = 0f
+                        var lastEndX = -1f
+                        var pageW = 1f
+                        var pageH = 1f
+
+                        fun flushWord() {
+                            val word = buf.toString().trim()
+                            if (word.isNotEmpty() && maxRight > minX && pageW > 0f && pageH > 0f) {
+                                collected.add(
+                                    PdfWordBox(
+                                        text = word,
+                                        left = (minX / pageW).coerceIn(0f, 1f),
+                                        top = (minTop / pageH).coerceIn(0f, 1f),
+                                        right = (maxRight / pageW).coerceIn(0f, 1f),
+                                        bottom = (maxBottom / pageH).coerceIn(0f, 1f),
+                                        lineId = currentLineId
+                                    )
+                                )
+                            }
+                            buf.setLength(0)
+                            minX = Float.MAX_VALUE
+                            maxRight = 0f
+                            minTop = Float.MAX_VALUE
+                            maxBottom = 0f
+                        }
+
+                        for (tp in textPositions) {
+                            val ch = tp.unicode ?: continue
+                            if (ch.isBlank()) {
+                                flushWord()
+                                lastEndX = -1f
+                                continue
+                            }
+                            pageW = tp.pageWidth.takeIf { it > 1f } ?: pageW
+                            pageH = tp.pageHeight.takeIf { it > 1f } ?: pageH
+
+                            val x = tp.xDirAdj
+                            val yBase = tp.yDirAdj
+                            val w = tp.widthDirAdj.coerceAtLeast(1f)
+                            val h = tp.heightDir.coerceAtLeast(tp.fontSizeInPt.coerceAtLeast(6f))
+                            val spaceGap = tp.widthOfSpace.takeIf { it > 0.5f } ?: (h * 0.35f)
+
+                            if (buf.isNotEmpty() && lastEndX >= 0f && (x - lastEndX) > (spaceGap * 0.45f)) {
+                                flushWord()
+                            }
+
+                            buf.append(ch)
+                            val charTop = yBase - h * 1.05f
+                            val charBottom = yBase + h * 0.25f
+                            if (x < minX) minX = x
+                            if (x + w > maxRight) maxRight = x + w
+                            if (charTop < minTop) minTop = charTop
+                            if (charBottom > maxBottom) maxBottom = charBottom
+                            lastEndX = x + w
+                        }
+                        flushWord()
+                    }
+
+                    override fun writeLineSeparator() {
+                        currentLineId++
+                        super.writeLineSeparator()
+                    }
+                }
+
+                stripper.getText(doc)
+                val result = collected.toList()
+                pageCache[pageIndex] = result
+                result
+            } catch (_: Throwable) {
+                pageCache[pageIndex] = emptyList()
+                emptyList()
+            }
+        }
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        pageCache.clear()
+        try { document?.close() } catch (_: Throwable) {}
+        document = null
+    }
+
+    companion object {
+        private val pdfBoxInited = AtomicBoolean(false)
+    }
+}
+
+private fun findWordIndexNear(words: List<PdfWordBox>, normPt: Offset, maxDist: Float): Int {
+    if (words.isEmpty()) return -1
+    var bestIdx = -1
+    var bestDist = Float.MAX_VALUE
+    for (i in words.indices) {
+        val w = words[i]
+        val dx = when {
+            normPt.x < w.left -> w.left - normPt.x
+            normPt.x > w.right -> normPt.x - w.right
+            else -> 0f
+        }
+        val dy = when {
+            normPt.y < w.top -> w.top - normPt.y
+            normPt.y > w.bottom -> normPt.y - w.bottom
+            else -> 0f
+        }
+        val d = hypot(dx, dy)
+        if (d < bestDist) {
+            bestDist = d
+            bestIdx = i
+        }
+    }
+    return if (bestDist <= maxDist) bestIdx else -1
+}
+
+private fun buildSelectedText(words: List<PdfWordBox>, minIdx: Int, maxIdx: Int): String {
+    if (words.isEmpty()) return ""
+    val lo = minIdx.coerceIn(0, words.lastIndex)
+    val hi = maxIdx.coerceIn(lo, words.lastIndex)
+    val sb = StringBuilder()
+    var prevLine = words[lo].lineId
+    for (i in lo..hi) {
+        val w = words[i]
+        if (i > lo) {
+            if (w.lineId != prevLine) sb.append('
+') else sb.append(' ')
+        }
+        sb.append(w.text)
+        prevLine = w.lineId
+    }
+    return sb.toString()
+}
 
 private class PdfRenderEngine(
     private val pfd: ParcelFileDescriptor,
@@ -234,7 +440,6 @@ private class PdfRenderEngine(
                     return@withContext Result.failure(IllegalStateException("PDF has no pages"))
                 }
                 val ratios = FloatArray(count) { 0.707f }
-                // Measure first 24 pages upfront for instant accurate LazyColumn layout
                 val probeLimit = minOf(count, 24)
                 for (i in 0 until probeLimit) {
                     var pg: PdfRenderer.Page? = null
@@ -452,13 +657,16 @@ fun PdfViewerOverlayScreen(
     val p = LocalGlimpsePalette.current
     val context = LocalContext.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     val sourceFile = remember(item.fullRelativePath) {
         File(vm.repo.resolveDir(item.pathSegments), item.name)
     }
 
+    var activeFile by remember(item.fullRelativePath) { mutableStateOf(sourceFile) }
     var engine by remember(item.fullRelativePath) { mutableStateOf<PdfRenderEngine?>(null) }
+    var textEngine by remember(item.fullRelativePath) { mutableStateOf<PdfTextEngine?>(null) }
     var loadError by remember(item.fullRelativePath) { mutableStateOf<String?>(null) }
     var isOpening by remember(item.fullRelativePath) { mutableStateOf(true) }
 
@@ -485,6 +693,10 @@ fun PdfViewerOverlayScreen(
     var activeDrawingPage by remember { mutableIntStateOf(-1) }
     var activeDrawingStroke by remember { mutableStateOf<PdfMarkupStroke?>(null) }
 
+    // Selectable text state
+    val pageWordsMap = remember(item.fullRelativePath) { mutableStateMapOf<Int, List<PdfWordBox>>() }
+    var textSelection by remember(item.fullRelativePath) { mutableStateOf<PdfTextSelection?>(null) }
+
     // Ephemeral laser pointer trail
     val pointerTrail = remember { mutableStateListOf<PointerTrailPoint>() }
     var pointerTick by remember { mutableIntStateOf(0) }
@@ -498,14 +710,16 @@ fun PdfViewerOverlayScreen(
         derivedStateOf { strokesByPage.values.any { it.isNotEmpty() } }
     }
 
-    // Open PDF asynchronously (stages a cached copy if file requires Shizuku root access)
+    // Open PDF render engine & text extraction engine asynchronously
     LaunchedEffect(item.fullRelativePath, item.modifiedMs) {
         isOpening = true
         loadError = null
         val readableFile = vm.repo.resolveReadableFile(item, vm.isShizukuActive) ?: sourceFile
+        activeFile = readableFile
         val res = PdfRenderEngine.open(readableFile)
         res.onSuccess { eng ->
             engine = eng
+            textEngine = PdfTextEngine(context.applicationContext, readableFile)
             currentPage = 0
             isOpening = false
         }.onFailure { err ->
@@ -518,6 +732,8 @@ fun PdfViewerOverlayScreen(
         onDispose {
             engine?.close()
             engine = null
+            textEngine?.close()
+            textEngine = null
         }
     }
 
@@ -536,6 +752,7 @@ fun PdfViewerOverlayScreen(
     LaunchedEffect(viewMode) {
         zoomScale = 1f
         panOffset = Offset.Zero
+        textSelection = null
         if (viewMode == PdfViewMode.Continuous) {
             val eng = engine
             if (eng != null && currentPage in 0 until eng.pageCount) {
@@ -564,6 +781,9 @@ fun PdfViewerOverlayScreen(
                 } else {
                     showSettingsMenu = false
                 }
+            }
+            textSelection != null -> {
+                textSelection = null
             }
             markupEnabled -> {
                 markupEnabled = false
@@ -596,6 +816,53 @@ fun PdfViewerOverlayScreen(
         strokesByPage[entry.pageIndex] = entry.previousStrokes
     }
 
+    fun copyCurrentTextSelection() {
+        val sel = textSelection ?: return
+        val words = pageWordsMap[sel.pageIndex].orEmpty()
+        val copied = buildSelectedText(words, sel.minIndex, sel.maxIndex)
+        if (copied.isBlank()) return
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("PDF Text", copied))
+            vm.showToast("Copied to clipboard")
+        } catch (_: Exception) {
+            vm.showToast("Could not copy text")
+        }
+        textSelection = null
+    }
+
+    fun highlightCurrentTextSelection() {
+        val sel = textSelection ?: return
+        val words = pageWordsMap[sel.pageIndex].orEmpty()
+        if (words.isEmpty()) return
+        val lo = sel.minIndex.coerceIn(0, words.lastIndex)
+        val hi = sel.maxIndex.coerceIn(lo, words.lastIndex)
+        val byLine = words.subList(lo, hi + 1).groupBy { it.lineId }
+        val newStrokes = ArrayList<PdfMarkupStroke>(byLine.size)
+        for ((_, lineWords) in byLine) {
+            val l = lineWords.minOf { it.left }
+            val r = lineWords.maxOf { it.right }
+            val t = lineWords.minOf { it.top }
+            val b = lineWords.maxOf { it.bottom }
+            val midY = (t + b) / 2f
+            val hNorm = ((b - t) * 1.1f).coerceIn(0.012f, 0.06f)
+            newStrokes.add(
+                PdfMarkupStroke(
+                    tool = PdfMarkupTool.Highlighter,
+                    colorArgb = activeHighlighterColor.toArgb(),
+                    widthNorm = hNorm,
+                    points = listOf(Offset(l, midY), Offset(r, midY))
+                )
+            )
+        }
+        if (newStrokes.isNotEmpty()) {
+            pushUndo(sel.pageIndex)
+            strokesByPage[sel.pageIndex] = strokesByPage[sel.pageIndex].orEmpty() + newStrokes
+            vm.showToast("Highlighted selection")
+        }
+        textSelection = null
+    }
+
     fun saveAnnotatedPdf() {
         if (!hasAnyMarkup) {
             vm.showToast("Draw markup on a page before saving")
@@ -607,7 +874,7 @@ fun PdfViewerOverlayScreen(
             processingLabel = "Saving annotated PDF..."
             val snapshot = strokesByPage.mapValues { it.value.toList() }
             val res = renderProcessedPdf(
-                sourceFile = sourceFile,
+                sourceFile = activeFile,
                 destFile = targetFile,
                 dpi = 150,
                 jpegQuality = null,
@@ -630,12 +897,12 @@ fun PdfViewerOverlayScreen(
         settingsPage = PdfSettingsPage.Main
         val base = item.name.substringBeforeLast('.', item.name)
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "${base}_compressed.pdf")
-        val origSize = sourceFile.length().coerceAtLeast(1L)
+        val origSize = activeFile.length().coerceAtLeast(1L)
         scope.launch {
             processingLabel = "Compressing PDF..."
             val snapshot = strokesByPage.mapValues { it.value.toList() }
             val res = renderProcessedPdf(
-                sourceFile = sourceFile,
+                sourceFile = activeFile,
                 destFile = targetFile,
                 dpi = level.dpi,
                 jpegQuality = level.jpegQuality,
@@ -673,7 +940,7 @@ fun PdfViewerOverlayScreen(
             try {
                 printManager.print(
                     jobName,
-                    PdfFilePrintAdapter(sourceFile, item.name),
+                    PdfFilePrintAdapter(activeFile, item.name),
                     PrintAttributes.Builder().build()
                 )
             } catch (_: Exception) {
@@ -685,7 +952,7 @@ fun PdfViewerOverlayScreen(
                 val tempPrint = File(context.cacheDir, "glimpse_print_${System.currentTimeMillis()}.pdf")
                 val snapshot = strokesByPage.mapValues { it.value.toList() }
                 val res = renderProcessedPdf(
-                    sourceFile = sourceFile,
+                    sourceFile = activeFile,
                     destFile = tempPrint,
                     dpi = 150,
                     jpegQuality = null,
@@ -728,13 +995,20 @@ fun PdfViewerOverlayScreen(
             (viewportWidthPx * 1.35f).roundToInt().coerceIn(720, 1650)
         }
 
-        // Prefetch neighboring pages for zero-lag browsing
-        LaunchedEffect(engine, currentPage, renderTargetWidthPx) {
+        // Prefetch neighboring page bitmaps & text boxes silently in background
+        LaunchedEffect(engine, textEngine, currentPage, renderTargetWidthPx) {
             val eng = engine ?: return@LaunchedEffect
             val prefetchOrder = listOf(currentPage, currentPage + 1, currentPage - 1, currentPage + 2)
             for (idx in prefetchOrder) {
                 if (idx in 0 until eng.pageCount && eng.getCached(idx) == null) {
                     eng.renderPage(idx, renderTargetWidthPx)
+                }
+            }
+            val tEng = textEngine ?: return@LaunchedEffect
+            for (idx in listOf(currentPage, currentPage + 1, currentPage - 1)) {
+                if (idx in 0 until eng.pageCount && !pageWordsMap.containsKey(idx)) {
+                    val words = tEng.getPageWords(idx)
+                    pageWordsMap[idx] = words
                 }
             }
         }
@@ -770,14 +1044,101 @@ fun PdfViewerOverlayScreen(
                 }
             }
         } else {
-            val zoomGestureModifier = Modifier
-                .pointerInput(viewMode, markupEnabled, showSettingsMenu) {
+            // Unified Two-Finger Navigation (works in BOTH Markup mode and Normal mode!)
+            // Uses PointerEventPass.Initial so 2-finger scroll/zoom/pan always cleanly takes priority
+            // without leaving accidental pen dots or fighting single-finger markup/text-selection.
+            val twoFingerNavModifier = Modifier.pointerInput(viewMode, activeEngine.pageCount) {
+                val swipeThresholdPx = 56.dp.toPx()
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var prevDist = 0f
+                    var prevCentroid = Offset.Zero
+                    var hadMultiTouch = false
+                    var multiDx = 0f
+                    var multiDy = 0f
+
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+
+                        if (pressed.size >= 2) {
+                            if (!hadMultiTouch) {
+                                hadMultiTouch = true
+                                // Immediately discard any in-progress 1-finger stroke when 2nd finger lands
+                                activeDrawingStroke = null
+                                activeDrawingPage = -1
+                            }
+                            val p1 = pressed[0].position
+                            val p2 = pressed[1].position
+                            val dist = hypot(p2.x - p1.x, p2.y - p1.y).coerceAtLeast(1f)
+                            val centroid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
+
+                            if (prevDist > 0f) {
+                                val zoomDelta = dist / prevDist
+                                val nextScale = (zoomScale * zoomDelta).coerceIn(1f, 4f)
+                                val panDelta = centroid - prevCentroid
+                                multiDx += panDelta.x
+                                multiDy += panDelta.y
+                                zoomScale = nextScale
+
+                                if (nextScale > 1.02f) {
+                                    val maxPanX = (viewportWidthPx * (nextScale - 1f)) / 2f
+                                    val maxPanY = (viewportHeightPx * (nextScale - 1f)) / 2f
+                                    val rawY = panOffset.y + panDelta.y
+                                    val clampedY = rawY.coerceIn(-maxPanY, maxPanY)
+                                    val overflowY = rawY - clampedY
+                                    panOffset = Offset(
+                                        x = (panOffset.x + panDelta.x).coerceIn(-maxPanX, maxPanX),
+                                        y = clampedY
+                                    )
+                                    if (viewMode == PdfViewMode.Continuous && abs(overflowY) > 0.5f) {
+                                        continuousListState.dispatchRawDelta(-overflowY / nextScale)
+                                    }
+                                } else {
+                                    panOffset = Offset.Zero
+                                    if (viewMode == PdfViewMode.Continuous && abs(panDelta.y) > 0.5f) {
+                                        continuousListState.dispatchRawDelta(-panDelta.y)
+                                    }
+                                }
+                            }
+                            pressed.forEach { it.consume() }
+                            prevDist = dist
+                            prevCentroid = centroid
+                        } else {
+                            if (hadMultiTouch) {
+                                // Still consume remaining finger lift until all fingers are up
+                                pressed.forEach { it.consume() }
+                            }
+                            prevDist = 0f
+                        }
+                    }
+
+                    if (hadMultiTouch && viewMode == PdfViewMode.SinglePage && zoomScale <= 1.02f) {
+                        if (abs(multiDx) > swipeThresholdPx && abs(multiDx) > abs(multiDy) * 1.15f) {
+                            if (multiDx < 0f && currentPage < activeEngine.pageCount - 1) {
+                                currentPage++
+                                textSelection = null
+                            } else if (multiDx > 0f && currentPage > 0) {
+                                currentPage--
+                                textSelection = null
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Single-finger tap, double-tap zoom, zoomed pan, and Single-Page horizontal swipe (when NOT in markup)
+            val normalSingleFingerModifier = Modifier
+                .pointerInput(viewMode, markupEnabled, showSettingsMenu, textSelection) {
                     if (markupEnabled) return@pointerInput
                     detectTapGestures(
                         onTap = {
                             if (showSettingsMenu) {
                                 showSettingsMenu = false
                                 settingsPage = PdfSettingsPage.Main
+                            } else if (textSelection != null) {
+                                textSelection = null
                             } else {
                                 hudVisible = !hudVisible
                             }
@@ -796,72 +1157,56 @@ fun PdfViewerOverlayScreen(
                     if (markupEnabled) return@pointerInput
                     val swipeThresholdPx = 56.dp.toPx()
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        var prevDist = 0f
-                        var prevCentroid = Offset.Zero
-                        var hadMultiTouch = false
-                        var totalSingleDx = 0f
-                        var totalSingleDy = 0f
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var cancelled = false
 
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) break
-
                             if (pressed.size >= 2) {
-                                hadMultiTouch = true
-                                val p1 = pressed[0].position
-                                val p2 = pressed[1].position
-                                val dist = hypot(p2.x - p1.x, p2.y - p1.y).coerceAtLeast(1f)
-                                val centroid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
-
-                                if (prevDist > 0f) {
-                                    val zoomDelta = dist / prevDist
-                                    val nextScale = (zoomScale * zoomDelta).coerceIn(1f, 4f)
-                                    val panDelta = centroid - prevCentroid
-                                    zoomScale = nextScale
-                                    if (nextScale > 1.02f) {
-                                        val maxPanX = (viewportWidthPx * (nextScale - 1f)) / 2f
-                                        val maxPanY = (viewportHeightPx * (nextScale - 1f)) / 2f
-                                        panOffset = Offset(
-                                            x = (panOffset.x + panDelta.x).coerceIn(-maxPanX, maxPanX),
-                                            y = (panOffset.y + panDelta.y).coerceIn(-maxPanY, maxPanY)
-                                        )
-                                    } else {
-                                        panOffset = Offset.Zero
-                                    }
-                                    pressed.forEach { it.consume() }
+                                cancelled = true
+                                break
+                            }
+                            val ch = pressed.firstOrNull { it.id == down.id } ?: pressed[0]
+                            if (ch.isConsumed) {
+                                cancelled = true
+                                break
+                            }
+                            val delta = ch.position - ch.previousPosition
+                            if (zoomScale > 1.02f) {
+                                val maxPanX = (viewportWidthPx * (zoomScale - 1f)) / 2f
+                                val maxPanY = (viewportHeightPx * (zoomScale - 1f)) / 2f
+                                val rawY = panOffset.y + delta.y
+                                val clampedY = rawY.coerceIn(-maxPanY, maxPanY)
+                                val overflowY = rawY - clampedY
+                                panOffset = Offset(
+                                    x = (panOffset.x + delta.x).coerceIn(-maxPanX, maxPanX),
+                                    y = clampedY
+                                )
+                                if (viewMode == PdfViewMode.Continuous && abs(overflowY) > 0.5f) {
+                                    continuousListState.dispatchRawDelta(-overflowY / zoomScale)
                                 }
-                                prevDist = dist
-                                prevCentroid = centroid
-                            } else {
-                                prevDist = 0f
-                                val ch = pressed[0]
-                                val delta = ch.position - ch.previousPosition
-                                if (zoomScale > 1.02f) {
-                                    val maxPanX = (viewportWidthPx * (zoomScale - 1f)) / 2f
-                                    val maxPanY = (viewportHeightPx * (zoomScale - 1f)) / 2f
-                                    panOffset = Offset(
-                                        x = (panOffset.x + delta.x).coerceIn(-maxPanX, maxPanX),
-                                        y = (panOffset.y + delta.y).coerceIn(-maxPanY, maxPanY)
-                                    )
+                                ch.consume()
+                            } else if (viewMode == PdfViewMode.SinglePage) {
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                if (abs(totalDx) > abs(totalDy) * 1.2f && abs(totalDx) > 12f) {
                                     ch.consume()
-                                } else if (viewMode == PdfViewMode.SinglePage && !hadMultiTouch) {
-                                    totalSingleDx += delta.x
-                                    totalSingleDy += delta.y
-                                    if (abs(totalSingleDx) > abs(totalSingleDy) * 1.2f && abs(totalSingleDx) > 12f) {
-                                        ch.consume()
-                                    }
                                 }
                             }
                         }
 
-                        if (!hadMultiTouch && viewMode == PdfViewMode.SinglePage && zoomScale <= 1.02f) {
-                            if (abs(totalSingleDx) > swipeThresholdPx && abs(totalSingleDx) > abs(totalSingleDy) * 1.15f) {
-                                if (totalSingleDx < 0f && currentPage < activeEngine.pageCount - 1) {
+                        if (!cancelled && viewMode == PdfViewMode.SinglePage && zoomScale <= 1.02f) {
+                            if (abs(totalDx) > swipeThresholdPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                                if (totalDx < 0f && currentPage < activeEngine.pageCount - 1) {
                                     currentPage++
-                                } else if (totalSingleDx > 0f && currentPage > 0) {
+                                    textSelection = null
+                                } else if (totalDx > 0f && currentPage > 0) {
                                     currentPage--
+                                    textSelection = null
                                 }
                             }
                         }
@@ -871,7 +1216,8 @@ fun PdfViewerOverlayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(zoomGestureModifier)
+                    .then(twoFingerNavModifier)
+                    .then(normalSingleFingerModifier)
                     .graphicsLayer {
                         scaleX = zoomScale
                         scaleY = zoomScale
@@ -886,7 +1232,7 @@ fun PdfViewerOverlayScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(
                             top = 76.dp,
-                            bottom = if (markupEnabled) 148.dp else 72.dp,
+                            bottom = if (markupEnabled) 186.dp else 76.dp,
                             start = 8.dp,
                             end = 8.dp
                         ),
@@ -895,12 +1241,20 @@ fun PdfViewerOverlayScreen(
                         items(activeEngine.pageCount, key = { it }) { pageIdx ->
                             PdfPageSurface(
                                 engine = activeEngine,
+                                textEngine = textEngine,
                                 pageIndex = pageIdx,
                                 renderTargetWidthPx = renderTargetWidthPx,
                                 strokes = strokesByPage[pageIdx].orEmpty(),
                                 activeStroke = if (activeDrawingPage == pageIdx) activeDrawingStroke else null,
                                 pointerTrail = pointerTrail.filter { it.pageIndex == pageIdx },
                                 pointerTick = pointerTick,
+                                words = pageWordsMap[pageIdx],
+                                onWordsLoaded = { loaded -> pageWordsMap[pageIdx] = loaded },
+                                textSelection = textSelection?.takeIf { it.pageIndex == pageIdx },
+                                selectionAccent = p.accent,
+                                onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onNoTextFound = { vm.showToast("No selectable text on this page") },
+                                onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
                                 activeTool = activeTool,
                                 activeColor = if (activeTool == PdfMarkupTool.Highlighter) activeHighlighterColor else activePenColor,
@@ -917,6 +1271,12 @@ fun PdfViewerOverlayScreen(
                                     strokesByPage[pageIdx] = strokesByPage[pageIdx].orEmpty() + completed
                                     activeDrawingStroke = null
                                     activeDrawingPage = -1
+                                },
+                                onCancelStroke = {
+                                    if (activeDrawingPage == pageIdx) {
+                                        activeDrawingStroke = null
+                                        activeDrawingPage = -1
+                                    }
                                 },
                                 onEraseAt = { normPt ->
                                     val curList = strokesByPage[pageIdx].orEmpty()
@@ -950,7 +1310,7 @@ fun PdfViewerOverlayScreen(
                             .navigationBarsPadding()
                             .padding(
                                 top = 66.dp,
-                                bottom = if (markupEnabled) 136.dp else 64.dp,
+                                bottom = if (markupEnabled) 174.dp else 66.dp,
                                 start = 10.dp,
                                 end = 10.dp
                             )
@@ -967,12 +1327,20 @@ fun PdfViewerOverlayScreen(
                             }
                             PdfPageSurface(
                                 engine = activeEngine,
+                                textEngine = textEngine,
                                 pageIndex = safePage,
                                 renderTargetWidthPx = renderTargetWidthPx,
                                 strokes = strokesByPage[safePage].orEmpty(),
                                 activeStroke = if (activeDrawingPage == safePage) activeDrawingStroke else null,
                                 pointerTrail = pointerTrail.filter { it.pageIndex == safePage },
                                 pointerTick = pointerTick,
+                                words = pageWordsMap[safePage],
+                                onWordsLoaded = { loaded -> pageWordsMap[safePage] = loaded },
+                                textSelection = textSelection?.takeIf { it.pageIndex == safePage },
+                                selectionAccent = p.accent,
+                                onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onNoTextFound = { vm.showToast("No selectable text on this page") },
+                                onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
                                 activeTool = activeTool,
                                 activeColor = if (activeTool == PdfMarkupTool.Highlighter) activeHighlighterColor else activePenColor,
@@ -989,6 +1357,12 @@ fun PdfViewerOverlayScreen(
                                     strokesByPage[safePage] = strokesByPage[safePage].orEmpty() + completed
                                     activeDrawingStroke = null
                                     activeDrawingPage = -1
+                                },
+                                onCancelStroke = {
+                                    if (activeDrawingPage == safePage) {
+                                        activeDrawingStroke = null
+                                        activeDrawingPage = -1
+                                    }
                                 },
                                 onEraseAt = { normPt ->
                                     val curList = strokesByPage[safePage].orEmpty()
@@ -1016,7 +1390,7 @@ fun PdfViewerOverlayScreen(
 
         // 2. Minimal Top Overlay (Exact ImagePreview style: Back + PDF Title + Settings beside PDF name)
         AnimatedVisibility(
-            visible = hudVisible || showSettingsMenu || markupEnabled,
+            visible = hudVisible || showSettingsMenu || markupEnabled || textSelection != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1031,7 +1405,6 @@ fun PdfViewerOverlayScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                // Back button glass overlay (unblurred, matching ImagePreviewOverlayScreen)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1049,7 +1422,6 @@ fun PdfViewerOverlayScreen(
                     )
                 }
 
-                // PDF Title glass pill (unblurred, matching ImagePreviewOverlayScreen)
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
@@ -1070,7 +1442,6 @@ fun PdfViewerOverlayScreen(
                     )
                 }
 
-                // Settings button beside PDF name in top right corner
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1115,7 +1486,7 @@ fun PdfViewerOverlayScreen(
                 accentColor = p.accent,
                 viewMode = viewMode,
                 markupEnabled = markupEnabled,
-                fileSizeLabel = formatBytes(sourceFile.length().coerceAtLeast(item.size)),
+                fileSizeLabel = formatBytes(activeFile.length().coerceAtLeast(item.size)),
                 onToggleViewMode = {
                     viewMode = if (viewMode == PdfViewMode.Continuous) {
                         PdfViewMode.SinglePage
@@ -1126,12 +1497,9 @@ fun PdfViewerOverlayScreen(
                 },
                 onToggleMarkup = {
                     markupEnabled = !markupEnabled
+                    textSelection = null
                     showSettingsMenu = false
                     settingsPage = PdfSettingsPage.Main
-                    if (markupEnabled) {
-                        zoomScale = 1f
-                        panOffset = Offset.Zero
-                    }
                 },
                 onOpenCompressSubmenu = {
                     settingsPage = PdfSettingsPage.Compress
@@ -1148,10 +1516,74 @@ fun PdfViewerOverlayScreen(
             )
         }
 
-        // 4. Minimal Bottom Page Indicator Pill (when not in Markup mode)
+        // 4. Floating Text Selection Action Bar (Copy / Highlight / Select All / Close)
+        AnimatedVisibility(
+            visible = textSelection != null && !markupEnabled,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xF21C2230), Color(0xEE12151D))))
+                    .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                SelectionActionPill(
+                    icon = BrokenIcons.ContentCopy,
+                    label = "Copy",
+                    accentColor = p.accent,
+                    highlighted = true,
+                    onClick = { copyCurrentTextSelection() }
+                )
+                SelectionActionPill(
+                    icon = BrokenIcons.Highlight,
+                    label = "Highlight",
+                    accentColor = Color(0xFFFFD60A),
+                    highlighted = false,
+                    onClick = { highlightCurrentTextSelection() }
+                )
+                SelectionActionPill(
+                    icon = BrokenIcons.Check,
+                    label = "All",
+                    accentColor = Color.White,
+                    highlighted = false,
+                    onClick = {
+                        val sel = textSelection ?: return@SelectionActionPill
+                        val wList = pageWordsMap[sel.pageIndex].orEmpty()
+                        if (wList.isNotEmpty()) {
+                            textSelection = PdfTextSelection(sel.pageIndex, 0, wList.lastIndex)
+                        }
+                    }
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x22FFFFFF))
+                        .clickable { textSelection = null }
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.Close,
+                        contentDescription = "Clear selection",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        // 5. Minimal Bottom Page Indicator Pill (matching < and > chevrons)
         val totalPages = activeEngine?.pageCount ?: 0
         AnimatedVisibility(
-            visible = hudVisible && !markupEnabled && totalPages > 0,
+            visible = hudVisible && !markupEnabled && textSelection == null && totalPages > 0,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
@@ -1187,10 +1619,10 @@ fun PdfViewerOverlayScreen(
                                 }
                         ) {
                             Icon(
-                                imageVector = BrokenIcons.ArrowBack,
+                                imageVector = BrokenIcons.ChevronLeft,
                                 contentDescription = "Previous page",
                                 tint = if (currentPage > 0) Color.White else Color(0x4DFFFFFF),
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -1250,7 +1682,7 @@ fun PdfViewerOverlayScreen(
             }
         }
 
-        // 5. Sleek Floating Markup Dock (Pen, Highlighter, Pointer, Eraser + Colors + Undo/Redo/Save)
+        // 6. Sleek Floating Markup Dock (Dedicated lines: Tools / Colors+Size / Navigation+Actions)
         AnimatedVisibility(
             visible = markupEnabled && totalPages > 0,
             enter = fadeIn() + slideInVertically { it / 2 },
@@ -1269,6 +1701,7 @@ fun PdfViewerOverlayScreen(
                 hasAnyMarkup = hasAnyMarkup,
                 currentPage = currentPage,
                 totalPages = totalPages,
+                zoomScale = zoomScale,
                 accentColor = p.accent,
                 onSelectTool = { activeTool = it },
                 onSelectColor = { c ->
@@ -1299,12 +1732,16 @@ fun PdfViewerOverlayScreen(
                         }
                     }
                 },
+                onResetZoom = {
+                    zoomScale = 1f
+                    panOffset = Offset.Zero
+                },
                 onSave = { saveAnnotatedPdf() },
                 onDone = { markupEnabled = false }
             )
         }
 
-        // 6. Blocking Progress Pill (during Save / Compress / Print prep)
+        // 7. Blocking Progress Pill (during Save / Compress / Print prep)
         AnimatedVisibility(
             visible = processingLabel != null,
             enter = fadeIn(),
@@ -1343,14 +1780,59 @@ fun PdfViewerOverlayScreen(
 }
 
 @Composable
+private fun SelectionActionPill(
+    icon: ImageVector,
+    label: String,
+    accentColor: Color,
+    highlighted: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (highlighted) accentColor.copy(alpha = 0.25f) else Color(0x1EFFFFFF))
+            .border(
+                width = 1.dp,
+                color = if (highlighted) accentColor else Color(0x22FFFFFF),
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (highlighted) accentColor else Color.White,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (highlighted) accentColor else Color.White
+        )
+    }
+}
+
+@Composable
 private fun PdfPageSurface(
     engine: PdfRenderEngine,
+    textEngine: PdfTextEngine?,
     pageIndex: Int,
     renderTargetWidthPx: Int,
     strokes: List<PdfMarkupStroke>,
     activeStroke: PdfMarkupStroke?,
     pointerTrail: List<PointerTrailPoint>,
     pointerTick: Int,
+    words: List<PdfWordBox>?,
+    onWordsLoaded: (List<PdfWordBox>) -> Unit,
+    textSelection: PdfTextSelection?,
+    selectionAccent: Color,
+    onUpdateTextSelection: (PdfTextSelection?) -> Unit,
+    onNoTextFound: () -> Unit,
+    onLongPressHaptic: () -> Unit,
     markupEnabled: Boolean,
     activeTool: PdfMarkupTool,
     activeColor: Color,
@@ -1358,12 +1840,14 @@ private fun PdfPageSurface(
     onStartStroke: (PdfMarkupStroke) -> Unit,
     onUpdateStroke: (PdfMarkupStroke) -> Unit,
     onFinishStroke: (PdfMarkupStroke) -> Unit,
+    onCancelStroke: () -> Unit,
     onEraseAt: (Offset) -> Unit,
     onPointerMove: (Offset) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var bitmap by remember(engine, pageIndex) { mutableStateOf(engine.getCached(pageIndex)) }
     val aspect = engine.pageRatios.getOrElse(pageIndex) { 0.707f }
+    val pageScope = rememberCoroutineScope()
 
     LaunchedEffect(engine, pageIndex, renderTargetWidthPx) {
         val cached = engine.getCached(pageIndex)
@@ -1389,6 +1873,232 @@ private fun PdfPageSurface(
         }
     }
 
+    // Gesture modifier when Markup is ON (single finger draws; 2nd finger immediately aborts stroke for 2-finger nav)
+    val markupInputModifier = if (markupEnabled) {
+        Modifier.pointerInput(pageIndex, activeTool, activeColor, strokeWidthNorm) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (down.isConsumed) return@awaitEachGesture
+                down.consume()
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val h = size.height.toFloat().coerceAtLeast(1f)
+                val startNorm = Offset(
+                    (down.position.x / w).coerceIn(0f, 1f),
+                    (down.position.y / h).coerceIn(0f, 1f)
+                )
+
+                when (activeTool) {
+                    PdfMarkupTool.Pointer -> {
+                        onPointerMove(startNorm)
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.count { it.pressed } >= 2) break
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed || ch.isConsumed) break
+                            ch.consume()
+                            onPointerMove(
+                                Offset(
+                                    (ch.position.x / w).coerceIn(0f, 1f),
+                                    (ch.position.y / h).coerceIn(0f, 1f)
+                                )
+                            )
+                        }
+                    }
+                    PdfMarkupTool.Eraser -> {
+                        onEraseAt(startNorm)
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.count { it.pressed } >= 2) break
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed || ch.isConsumed) break
+                            ch.consume()
+                            onEraseAt(
+                                Offset(
+                                    (ch.position.x / w).coerceIn(0f, 1f),
+                                    (ch.position.y / h).coerceIn(0f, 1f)
+                                )
+                            )
+                        }
+                    }
+                    PdfMarkupTool.Pen, PdfMarkupTool.Highlighter -> {
+                        val pts = ArrayList<Offset>(32).apply { add(startNorm) }
+                        val baseStroke = PdfMarkupStroke(
+                            tool = activeTool,
+                            colorArgb = activeColor.toArgb(),
+                            widthNorm = strokeWidthNorm,
+                            points = pts.toList()
+                        )
+                        onStartStroke(baseStroke)
+                        var abortedByMultiTouch = false
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.count { it.pressed } >= 2) {
+                                abortedByMultiTouch = true
+                                onCancelStroke()
+                                break
+                            }
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (ch.isConsumed) {
+                                abortedByMultiTouch = true
+                                onCancelStroke()
+                                break
+                            }
+                            if (!ch.pressed) break
+                            ch.consume()
+                            val nextNorm = Offset(
+                                (ch.position.x / w).coerceIn(0f, 1f),
+                                (ch.position.y / h).coerceIn(0f, 1f)
+                            )
+                            val prev = pts.last()
+                            if (hypot(nextNorm.x - prev.x, nextNorm.y - prev.y) >= 0.0025f) {
+                                pts.add(nextNorm)
+                                onUpdateStroke(baseStroke.copy(points = pts.toList()))
+                            }
+                        }
+                        if (!abortedByMultiTouch) {
+                            onFinishStroke(baseStroke.copy(points = pts.toList()))
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    // Gesture modifier when Markup is OFF: Long-press to select text + drag selection handles
+    val textSelectModifier = if (!markupEnabled) {
+        Modifier.pointerInput(pageIndex, textEngine, words, textSelection) {
+            val touchSlopPx = viewConfiguration.touchSlop
+            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (down.isConsumed) return@awaitEachGesture
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val h = size.height.toFloat().coerceAtLeast(1f)
+                val downNorm = Offset(
+                    (down.position.x / w).coerceIn(0f, 1f),
+                    (down.position.y / h).coerceIn(0f, 1f)
+                )
+
+                // Check if user grabbed Start or End selection handle on this page
+                val curSel = textSelection
+                val curWords = words ?: textEngine?.getCachedWords(pageIndex)
+                var draggingHandle = 0 // 1 = start handle, 2 = end handle
+                if (curSel != null && !curWords.isNullOrEmpty()) {
+                    val startW = curWords.getOrNull(curSel.minIndex)
+                    val endW = curWords.getOrNull(curSel.maxIndex)
+                    val handleHitRadius = 0.065f
+                    if (startW != null && hypot(downNorm.x - startW.left, downNorm.y - startW.bottom) <= handleHitRadius) {
+                        draggingHandle = 1
+                    } else if (endW != null && hypot(downNorm.x - endW.right, downNorm.y - endW.bottom) <= handleHitRadius) {
+                        draggingHandle = 2
+                    }
+                }
+
+                if (draggingHandle != 0 && curSel != null && !curWords.isNullOrEmpty()) {
+                    down.consume()
+                    var anchorIdx = if (draggingHandle == 1) curSel.maxIndex else curSel.minIndex
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.count { it.pressed } >= 2) break
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed || ch.isConsumed) break
+                        ch.consume()
+                        val pt = Offset(
+                            (ch.position.x / w).coerceIn(0f, 1f),
+                            (ch.position.y / h).coerceIn(0f, 1f)
+                        )
+                        val hit = findWordIndexNear(curWords, pt, 0.25f)
+                        if (hit >= 0) {
+                            onUpdateTextSelection(PdfTextSelection(pageIndex, anchorIdx, hit))
+                        }
+                    }
+                    return@awaitEachGesture
+                }
+
+                // Otherwise detect Long-Press (without moving > touchSlop) -> trigger text selection & live drag
+                val downTime = System.currentTimeMillis()
+                var movedTooMuch = false
+                var longPressed = false
+                var activeAnchor = -1
+                var loadedWords: List<PdfWordBox>? = curWords
+
+                while (true) {
+                    val elapsed = System.currentTimeMillis() - downTime
+                    val remaining = (longPressTimeoutMs - elapsed).coerceAtLeast(16L)
+                    val ev = if (!longPressed) {
+                        withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                    } else {
+                        awaitPointerEvent()
+                    }
+
+                    if (ev == null) {
+                        // Long-press fired while finger held still!
+                        longPressed = true
+                        val resolvedWords = loadedWords ?: textEngine?.getCachedWords(pageIndex)
+                        if (resolvedWords == null && textEngine != null) {
+                            // Kick off async extraction if not yet cached
+                            pageScope.launch {
+                                val fetched = textEngine.getPageWords(pageIndex)
+                                onWordsLoaded(fetched)
+                                val idx = findWordIndexNear(fetched, downNorm, 0.09f)
+                                if (idx >= 0) {
+                                    onLongPressHaptic()
+                                    onUpdateTextSelection(PdfTextSelection(pageIndex, idx, idx))
+                                } else if (fetched.isEmpty()) {
+                                    onNoTextFound()
+                                }
+                            }
+                            return@awaitEachGesture
+                        } else if (resolvedWords.isNullOrEmpty()) {
+                            onNoTextFound()
+                            return@awaitEachGesture
+                        } else {
+                            loadedWords = resolvedWords
+                            val hit = findWordIndexNear(resolvedWords, downNorm, 0.09f)
+                            if (hit >= 0) {
+                                activeAnchor = hit
+                                onLongPressHaptic()
+                                onUpdateTextSelection(PdfTextSelection(pageIndex, hit, hit))
+                            } else {
+                                return@awaitEachGesture
+                            }
+                        }
+                        continue
+                    }
+
+                    if (ev.changes.count { it.pressed } >= 2) break
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed || ch.isConsumed) break
+
+                    if (!longPressed) {
+                        if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > touchSlopPx) {
+                            movedTooMuch = true
+                            break
+                        }
+                    } else {
+                        ch.consume()
+                        val list = loadedWords
+                        if (activeAnchor >= 0 && !list.isNullOrEmpty()) {
+                            val pt = Offset(
+                                (ch.position.x / w).coerceIn(0f, 1f),
+                                (ch.position.y / h).coerceIn(0f, 1f)
+                            )
+                            val hit = findWordIndexNear(list, pt, 0.25f)
+                            if (hit >= 0) {
+                                onUpdateTextSelection(PdfTextSelection(pageIndex, activeAnchor, hit))
+                            }
+                        }
+                    }
+                }
+                if (movedTooMuch) return@awaitEachGesture
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -1396,83 +2106,8 @@ private fun PdfPageSurface(
             .shadow(6.dp, RoundedCornerShape(4.dp))
             .clip(RoundedCornerShape(4.dp))
             .background(Color.White)
-            .then(
-                if (markupEnabled) {
-                    Modifier.pointerInput(pageIndex, activeTool, activeColor, strokeWidthNorm) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            down.consume()
-                            val w = size.width.toFloat().coerceAtLeast(1f)
-                            val h = size.height.toFloat().coerceAtLeast(1f)
-                            val startNorm = Offset(
-                                (down.position.x / w).coerceIn(0f, 1f),
-                                (down.position.y / h).coerceIn(0f, 1f)
-                            )
-
-                            when (activeTool) {
-                                PdfMarkupTool.Pointer -> {
-                                    onPointerMove(startNorm)
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) break
-                                        ch.consume()
-                                        onPointerMove(
-                                            Offset(
-                                                (ch.position.x / w).coerceIn(0f, 1f),
-                                                (ch.position.y / h).coerceIn(0f, 1f)
-                                            )
-                                        )
-                                    }
-                                }
-                                PdfMarkupTool.Eraser -> {
-                                    onEraseAt(startNorm)
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) break
-                                        ch.consume()
-                                        onEraseAt(
-                                            Offset(
-                                                (ch.position.x / w).coerceIn(0f, 1f),
-                                                (ch.position.y / h).coerceIn(0f, 1f)
-                                            )
-                                        )
-                                    }
-                                }
-                                PdfMarkupTool.Pen, PdfMarkupTool.Highlighter -> {
-                                    val pts = ArrayList<Offset>(32).apply { add(startNorm) }
-                                    val baseStroke = PdfMarkupStroke(
-                                        tool = activeTool,
-                                        colorArgb = activeColor.toArgb(),
-                                        widthNorm = strokeWidthNorm,
-                                        points = pts.toList()
-                                    )
-                                    onStartStroke(baseStroke)
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) break
-                                        ch.consume()
-                                        val nextNorm = Offset(
-                                            (ch.position.x / w).coerceIn(0f, 1f),
-                                            (ch.position.y / h).coerceIn(0f, 1f)
-                                        )
-                                        val prev = pts.last()
-                                        if (hypot(nextNorm.x - prev.x, nextNorm.y - prev.y) >= 0.0025f) {
-                                            pts.add(nextNorm)
-                                            onUpdateStroke(baseStroke.copy(points = pts.toList()))
-                                        }
-                                    }
-                                    onFinishStroke(baseStroke.copy(points = pts.toList()))
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Modifier
-                }
-            )
+            .then(markupInputModifier)
+            .then(textSelectModifier)
     ) {
         val currentBmp = bitmap
         if (currentBmp != null && !currentBmp.isRecycled) {
@@ -1490,13 +2125,15 @@ private fun PdfPageSurface(
             )
         }
 
-        // Markup + Laser Pointer Canvas overlay
-        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty()) {
+        // Markup + Selectable Text Highlight + Laser Pointer Canvas overlay
+        val hasSel = textSelection != null && !words.isNullOrEmpty()
+        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty() || hasSel) {
             val tickSnapshot = pointerTick
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
 
+                // 1. Markup strokes
                 fun drawMarkupStroke(s: PdfMarkupStroke) {
                     if (s.points.isEmpty()) return
                     val color = Color(s.colorArgb).copy(
@@ -1529,7 +2166,42 @@ private fun PdfPageSurface(
                 strokes.forEach { drawMarkupStroke(it) }
                 activeStroke?.let { drawMarkupStroke(it) }
 
-                // Laser pointer comet trail + glowing tip
+                // 2. Selected text translucent highlight + start/end draggable handles
+                if (textSelection != null && !words.isNullOrEmpty()) {
+                    val lo = textSelection.minIndex.coerceIn(0, words.lastIndex)
+                    val hi = textSelection.maxIndex.coerceIn(lo, words.lastIndex)
+                    val selectedWords = words.subList(lo, hi + 1)
+                    val byLine = selectedWords.groupBy { it.lineId }
+                    for ((_, lineWords) in byLine) {
+                        val l = lineWords.minOf { it.left } * w
+                        val t = lineWords.minOf { it.top } * h
+                        val r = lineWords.maxOf { it.right } * w
+                        val b = lineWords.maxOf { it.bottom } * h
+                        drawRoundRect(
+                            color = selectionAccent.copy(alpha = 0.30f),
+                            topLeft = Offset((l - 2f).coerceAtLeast(0f), (t - 1f).coerceAtLeast(0f)),
+                            size = Size((r - l + 4f).coerceAtLeast(4f), (b - t + 2f).coerceAtLeast(4f)),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                    }
+                    val startW = words[lo]
+                    val endW = words[hi]
+                    val handleR = (w * 0.017f).coerceIn(7f, 15f)
+                    val startTop = Offset(startW.left * w, startW.top * h)
+                    val startBot = Offset(startW.left * w, startW.bottom * h)
+                    val endTop = Offset(endW.right * w, endW.top * h)
+                    val endBot = Offset(endW.right * w, endW.bottom * h)
+
+                    drawLine(selectionAccent, startTop, startBot, strokeWidth = 3f)
+                    drawCircle(selectionAccent, radius = handleR, center = Offset(startBot.x, startBot.y + handleR * 0.85f))
+                    drawCircle(Color.White, radius = handleR * 0.38f, center = Offset(startBot.x, startBot.y + handleR * 0.85f))
+
+                    drawLine(selectionAccent, endTop, endBot, strokeWidth = 3f)
+                    drawCircle(selectionAccent, radius = handleR, center = Offset(endBot.x, endBot.y + handleR * 0.85f))
+                    drawCircle(Color.White, radius = handleR * 0.38f, center = Offset(endBot.x, endBot.y + handleR * 0.85f))
+                }
+
+                // 3. Laser pointer comet trail + glowing tip
                 if (pointerTrail.isNotEmpty() && tickSnapshot >= 0) {
                     val now = System.currentTimeMillis()
                     for (i in 1 until pointerTrail.size) {
@@ -1625,11 +2297,11 @@ private fun PdfSettingsCompactPopup(
                     onClick = onToggleMarkup
                 )
 
-                // 3. Compress PDF
+                // 3. Compress PDF (clean outer chip without MB label)
                 PdfSettingsChip(
                     icon = BrokenIcons.Compress,
                     title = "Compress PDF",
-                    value = fileSizeLabel,
+                    value = "",
                     showChevron = true,
                     onClick = onOpenCompressSubmenu
                 )
@@ -1742,15 +2414,17 @@ private fun PdfSettingsChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            text = value,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (highlighted) accentColor else Color(0xB3FFFFFF),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 70.dp)
-        )
+        if (value.isNotEmpty()) {
+            Text(
+                text = value,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (highlighted) accentColor else Color(0xB3FFFFFF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 76.dp)
+            )
+        }
         if (showChevron) {
             Icon(
                 imageVector = BrokenIcons.ChevronRight,
@@ -1772,6 +2446,7 @@ private fun PdfMarkupToolbar(
     hasAnyMarkup: Boolean,
     currentPage: Int,
     totalPages: Int,
+    zoomScale: Float,
     accentColor: Color,
     onSelectTool: (PdfMarkupTool) -> Unit,
     onSelectColor: (Color) -> Unit,
@@ -1780,6 +2455,7 @@ private fun PdfMarkupToolbar(
     onRedo: () -> Unit,
     onPrevPage: () -> Unit,
     onNextPage: () -> Unit,
+    onResetZoom: () -> Unit,
     onSave: () -> Unit,
     onDone: () -> Unit
 ) {
@@ -1804,7 +2480,7 @@ private fun PdfMarkupToolbar(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
@@ -1812,9 +2488,9 @@ private fun PdfMarkupToolbar(
             .border(1.dp, Color(0x50FFFFFF), RoundedCornerShape(22.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        // Row 1: Pen, Highlighter, Pointer, Eraser
+        // Row 1: Pen, Highlight, Pointer, Eraser
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             val tools = listOf(
@@ -1827,7 +2503,7 @@ private fun PdfMarkupToolbar(
                 val selected = tool == activeTool
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
@@ -1838,41 +2514,44 @@ private fun PdfMarkupToolbar(
                             shape = RoundedCornerShape(12.dp)
                         )
                         .clickable { onSelectTool(tool) }
-                        .padding(vertical = 7.dp, horizontal = 4.dp)
+                        .padding(vertical = 7.dp, horizontal = 2.dp)
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = tool.label,
                         tint = if (selected) accentColor else Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = tool.label,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (selected) accentColor else Color.White,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
         }
 
-        // Row 2: Color Swatches + Stroke Size (for Pen/Highlight) OR Page Nav + Undo/Redo/Save/Done
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (activeTool == PdfMarkupTool.Pen || activeTool == PdfMarkupTool.Highlighter) {
+        // Row 2 (Pen & Highlighter only): Dedicated Color Swatches + Stroke Size line
+        if (activeTool == PdfMarkupTool.Pen || activeTool == PdfMarkupTool.Highlighter) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     swatches.forEach { col ->
                         val picked = col.toArgb() == activeColor.toArgb()
                         Box(
                             modifier = Modifier
-                                .size(if (picked) 24.dp else 20.dp)
+                                .size(if (picked) 26.dp else 22.dp)
                                 .clip(CircleShape)
                                 .background(col)
                                 .border(
@@ -1883,6 +2562,31 @@ private fun PdfMarkupToolbar(
                                 .clickable { onSelectColor(col) }
                         )
                     }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (zoomScale > 1.05f) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0x24FFFFFF))
+                                .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape)
+                                .clickable(onClick = onResetZoom)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = String.format("%.1fx", zoomScale),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                        }
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -1890,13 +2594,13 @@ private fun PdfMarkupToolbar(
                             .background(Color(0x24FFFFFF))
                             .border(1.dp, Color(0x36FFFFFF), CircleShape)
                             .clickable(onClick = onCycleThickness)
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = when (thicknessLevel) {
-                                0 -> "S"
-                                1 -> "M"
-                                else -> "L"
+                                0 -> "Size S"
+                                1 -> "Size M"
+                                else -> "Size L"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1904,51 +2608,43 @@ private fun PdfMarkupToolbar(
                         )
                     }
                 }
-            } else {
-                // Page switcher when Pointer / Eraser is active
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MarkupActionIconBtn(
-                        icon = BrokenIcons.ArrowBack,
-                        desc = "Prev page",
-                        enabled = currentPage > 0,
-                        onClick = onPrevPage
-                    )
-                    Text(
-                        text = "${currentPage + 1}/$totalPages",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                    MarkupActionIconBtn(
-                        icon = BrokenIcons.ChevronRight,
-                        desc = "Next page",
-                        enabled = currentPage < totalPages - 1,
-                        onClick = onNextPage
-                    )
-                }
+            }
+        }
+
+        // Row 3 (Dedicated PDF Navigation & Actions line with matching < and > chevrons)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MarkupActionIconBtn(
+                    icon = BrokenIcons.ChevronLeft,
+                    desc = "Previous page",
+                    enabled = currentPage > 0,
+                    onClick = onPrevPage
+                )
+                Text(
+                    text = "${currentPage + 1} / $totalPages",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+                MarkupActionIconBtn(
+                    icon = BrokenIcons.ChevronRight,
+                    desc = "Next page",
+                    enabled = currentPage < totalPages - 1,
+                    onClick = onNextPage
+                )
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if ((activeTool == PdfMarkupTool.Pen || activeTool == PdfMarkupTool.Highlighter) && totalPages > 1) {
-                    MarkupActionIconBtn(
-                        icon = BrokenIcons.ArrowBack,
-                        desc = "Prev page",
-                        enabled = currentPage > 0,
-                        onClick = onPrevPage
-                    )
-                    MarkupActionIconBtn(
-                        icon = BrokenIcons.ChevronRight,
-                        desc = "Next page",
-                        enabled = currentPage < totalPages - 1,
-                        onClick = onNextPage
-                    )
-                }
                 MarkupActionIconBtn(
                     icon = BrokenIcons.Undo,
                     desc = "Undo",
@@ -1975,7 +2671,7 @@ private fun PdfMarkupToolbar(
                         .background(accentColor.copy(alpha = 0.25f))
                         .border(1.dp, accentColor, CircleShape)
                         .clickable(onClick = onDone)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
                     Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                 }
