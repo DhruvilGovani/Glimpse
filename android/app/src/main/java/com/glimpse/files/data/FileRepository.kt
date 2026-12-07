@@ -378,7 +378,7 @@ class FileRepository(private val ctx: Context) {
     fun resolveItemFile(item: FileItem): File {
         val direct = item.directFilePath
         if (!direct.isNullOrEmpty()) return File(direct)
-        return resolveItemFile(item)
+        return File(resolveDir(item.pathSegments), item.name)
     }
 
     private fun safeFileProviderUri(file: File, displayName: String = file.name): Uri {
