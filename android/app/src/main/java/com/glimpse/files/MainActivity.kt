@@ -99,6 +99,7 @@ import com.glimpse.files.ui.MusicPlayerOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
 import com.glimpse.files.ui.PdfViewerOverlayScreen
 import com.glimpse.files.ui.PptViewerOverlayScreen
+import com.glimpse.files.ui.DocxViewerOverlayScreen
 import com.glimpse.files.ui.TextViewerOverlayScreen
 import com.glimpse.files.ui.PrivateWalletOverlayScreen
 import com.glimpse.files.ui.PinFolderPickerDialog
@@ -368,6 +369,7 @@ fun GlimpseAppRoot(
                     is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.PptViewer -> PptViewerOverlayScreen(item = screen.item, vm = vm)
+                    is OverlayScreen.DocxViewer -> DocxViewerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.TextViewer -> TextViewerOverlayScreen(item = screen.item, vm = vm)
                     OverlayScreen.PrivateWallet -> PrivateWalletOverlayScreen(vm = vm)
                     null -> Unit

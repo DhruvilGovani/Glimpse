@@ -233,7 +233,7 @@ data class AudioTrackDetails(
 
 enum class VideoAspectMode(val label: String) {
     Fit("Fit"),
-    Fill("Fill"),
+    Crop("Crop"),
     Stretch("Stretch")
 }
 

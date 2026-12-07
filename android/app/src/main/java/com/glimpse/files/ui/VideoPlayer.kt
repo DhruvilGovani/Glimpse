@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -582,7 +584,7 @@ fun VideoPlayerOverlayScreen(
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // Compute SurfaceView dimensions based on Aspect Mode (Fit / Fill / Stretch)
+        // Compute SurfaceView dimensions based on Aspect Mode (Fit / Crop / Stretch)
         val (surfaceWidthDp, surfaceHeightDp) = remember(containerWidthDp, containerHeightDp, videoWidth, videoHeight, aspectMode) {
             if (videoWidth <= 0 || videoHeight <= 0 || aspectMode == VideoAspectMode.Stretch) {
                 containerWidthDp to containerHeightDp
@@ -597,7 +599,7 @@ fun VideoPlayerOverlayScreen(
                             (containerHeightDp * videoRatio) to containerHeightDp
                         }
                     }
-                    VideoAspectMode.Fill -> {
+                    VideoAspectMode.Crop -> {
                         if (videoRatio > screenRatio) {
                             (containerHeightDp * videoRatio) to containerHeightDp
                         } else {
@@ -609,10 +611,12 @@ fun VideoPlayerOverlayScreen(
             }
         }
 
-        // 1. Native Hardware-Accelerated SurfaceView
+        // 1. Native Hardware-Accelerated SurfaceView (unbounded requiredSize + clipToBounds enables true center-crop)
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -640,9 +644,7 @@ fun VideoPlayerOverlayScreen(
                         })
                     }
                 },
-                modifier = Modifier
-                    .width(surfaceWidthDp)
-                    .height(surfaceHeightDp)
+                modifier = Modifier.requiredSize(surfaceWidthDp, surfaceHeightDp)
             )
         }
 
@@ -1092,7 +1094,7 @@ fun VideoPlayerOverlayScreen(
                             )
                         }
 
-                        // Bottom-Right Controls: Lock UI beside Screen Orientation + Fit/Fill/Stretch
+                        // Bottom-Right Controls: Lock UI beside Screen Orientation + Fit/Crop/Stretch
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1127,14 +1129,14 @@ fun VideoPlayerOverlayScreen(
                                 }
                             )
 
-                            // 3. Fit / Fill / Stretch toggle
+                            // 3. Fit / Crop / Stretch toggle
                             BottomHudIconButton(
                                 icon = BrokenIcons.FitScreen,
                                 contentDescription = "Aspect ratio",
                                 onClick = {
                                     aspectMode = when (aspectMode) {
-                                        VideoAspectMode.Fit -> VideoAspectMode.Fill
-                                        VideoAspectMode.Fill -> VideoAspectMode.Stretch
+                                        VideoAspectMode.Fit -> VideoAspectMode.Crop
+                                        VideoAspectMode.Crop -> VideoAspectMode.Stretch
                                         VideoAspectMode.Stretch -> VideoAspectMode.Fit
                                     }
                                     triggerCenterBadge(aspectMode.label)

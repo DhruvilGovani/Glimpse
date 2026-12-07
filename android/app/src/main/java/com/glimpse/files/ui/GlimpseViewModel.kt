@@ -63,6 +63,7 @@ sealed interface OverlayScreen {
     data class VideoPlayer(val item: FileItem) : OverlayScreen
     data class PdfViewer(val item: FileItem) : OverlayScreen
     data class PptViewer(val item: FileItem) : OverlayScreen
+    data class DocxViewer(val item: FileItem) : OverlayScreen
     data class TextViewer(val item: FileItem) : OverlayScreen
     data object PrivateWallet : OverlayScreen
 }
@@ -893,6 +894,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isPptFile(item: FileItem): Boolean =
         !item.isDir && item.ext in setOf("pptx", "ppt")
 
+    fun isDocFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in setOf("docx", "doc")
+
     fun isKnownTextFile(item: FileItem): Boolean =
         repo.isKnownTextFile(item)
 
@@ -934,6 +938,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openOverlay(OverlayScreen.PdfViewer(item))
         } else if (isPptFile(item)) {
             openOverlay(OverlayScreen.PptViewer(item))
+        } else if (isDocFile(item)) {
+            openOverlay(OverlayScreen.DocxViewer(item))
         } else if (isKnownTextFile(item)) {
             openOverlay(OverlayScreen.TextViewer(item))
         } else {
