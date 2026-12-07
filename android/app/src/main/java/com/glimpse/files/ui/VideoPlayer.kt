@@ -341,7 +341,7 @@ fun VideoPlayerOverlayScreen(
 
     // Prepare & manage MediaPlayer asynchronously so large MKV/4K files never freeze the UI thread
     DisposableEffect(activeItem.fullRelativePath) {
-        val file = File(vm.repo.resolveDir(activeItem.pathSegments), activeItem.name)
+        val file = vm.repo.resolveItemFile(activeItem)
         var mp: MediaPlayer? = null
         var disposed = false
 

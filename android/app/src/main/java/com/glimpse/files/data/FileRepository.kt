@@ -20,6 +20,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.nio.charset.Charset
 import android.net.Uri
 import android.os.Build
@@ -65,6 +67,7 @@ data class TextFilePayload(
 class FileRepository(private val ctx: Context) {
     val root: File = Environment.getExternalStorageDirectory()
     private val trashDir = File(root, ".glimpse_trash")
+    private val walletDir = File(ctx.filesDir, "private_wallet")
     private val prefs = ctx.getSharedPreferences("glimpse_prefs", Context.MODE_PRIVATE)
     private var ftpServer: FtpServer? = null
 
@@ -145,6 +148,7 @@ class FileRepository(private val ctx: Context) {
             romanizeMode = RomanizeMode.fromKey(romKey),
             suppressHomeUpdatePrompt = prefs.getBoolean("suppress_home_update_prompt", false),
             rootModeEnabled = prefs.getBoolean("root_mode", false),
+            privateWalletEnabled = prefs.getBoolean("private_wallet_enabled", false),
             largeFileMinMb = prefs.getInt("large_file_min_mb", 50).coerceIn(10, 4096),
             homeShortcuts = shortcuts,
             binRetentionDays = prefs.getInt("bin", 14),
@@ -193,6 +197,7 @@ class FileRepository(private val ctx: Context) {
             .putString("romanize_mode", s.romanizeMode.key)
             .putBoolean("suppress_home_update_prompt", s.suppressHomeUpdatePrompt)
             .putBoolean("root_mode", s.rootModeEnabled)
+            .putBoolean("private_wallet_enabled", s.privateWalletEnabled)
             .putInt("large_file_min_mb", s.largeFileMinMb.coerceIn(10, 4096))
             .putString("home_shortcuts", shortcutsArr.toString())
             .putInt("bin", s.binRetentionDays)
@@ -370,8 +375,30 @@ class FileRepository(private val ctx: Context) {
         return f
     }
 
+    fun resolveItemFile(item: FileItem): File {
+        val direct = item.directFilePath
+        if (!direct.isNullOrEmpty()) return File(direct)
+        return resolveItemFile(item)
+    }
+
+    private fun safeFileProviderUri(file: File, displayName: String = file.name): Uri {
+        return try {
+            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+        } catch (_: IllegalArgumentException) {
+            // Stage app-private vault files into cacheDir which is guaranteed exposed by FileProvider
+            val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "file" }
+            val stageDir = File(ctx.cacheDir, "vault_share").apply { mkdirs() }
+            stageDir.listFiles()?.forEach { old ->
+                if (System.currentTimeMillis() - old.lastModified() > 10 * 60 * 1000L) old.delete()
+            }
+            val staged = File(stageDir, "${System.currentTimeMillis()}_$safeName")
+            file.copyTo(staged, overwrite = true)
+            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", staged)
+        }
+    }
+
     suspend fun resolveReadableFile(item: FileItem, useShizuku: Boolean): File? {
-        val f = File(resolveDir(item.pathSegments), item.name)
+        val f = resolveItemFile(item)
         if (f.isFile && f.canRead()) return f
         if (useShizuku && ShizukuRootManager.isConnected) {
             return ShizukuRootManager.stageFileToCache(ctx, f.absolutePath, item.name)
@@ -787,7 +814,7 @@ class FileRepository(private val ctx: Context) {
 
     suspend fun loadAudioArtwork(item: FileItem, maxDim: Int = 1080): Bitmap? = withContext(Dispatchers.IO) {
         if (item.isDir) return@withContext null
-        val f = File(resolveDir(item.pathSegments), item.name)
+        val f = resolveItemFile(item)
         if (!f.isFile) return@withContext null
         val mmr = MediaMetadataRetriever()
         try {
@@ -814,7 +841,7 @@ class FileRepository(private val ctx: Context) {
     }
 
     suspend fun loadAudioTrackDetails(item: FileItem): AudioTrackDetails = withContext(Dispatchers.IO) {
-        val f = File(resolveDir(item.pathSegments), item.name)
+        val f = resolveItemFile(item)
         val fallbackTitle = item.name.substringBeforeLast('.', item.name)
         var title = fallbackTitle
         var artist = ""
@@ -1505,7 +1532,7 @@ class FileRepository(private val ctx: Context) {
     }
 
     suspend fun loadVideoDetails(item: FileItem): VideoDetails = withContext(Dispatchers.IO) {
-        val f = File(resolveDir(item.pathSegments), item.name)
+        val f = resolveItemFile(item)
         val fallbackTitle = item.name.substringBeforeLast('.', item.name)
         var width = 0
         var height = 0
@@ -1749,7 +1776,7 @@ class FileRepository(private val ctx: Context) {
             return@withContext null
         }
         try {
-            val f = File(resolveDir(item.pathSegments), item.name)
+            val f = resolveItemFile(item)
             if (!f.isFile) return@withContext null
             val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc1" else "${f.canonicalPath}|${f.lastModified()}"
             thumbCache.get(key)?.let { if (!it.isRecycled) return@withContext it }
@@ -1879,7 +1906,7 @@ class FileRepository(private val ctx: Context) {
     fun openFileDirect(file: File, ext: String): Boolean {
         if (!file.isFile) return false
         return try {
-            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val uri = safeFileProviderUri(file)
             val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase()) ?: "*/*"
             val i = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, mime)
@@ -1895,14 +1922,32 @@ class FileRepository(private val ctx: Context) {
     }
 
     fun openFile(item: FileItem): Boolean {
-        val f = File(resolveDir(item.pathSegments), item.name)
-        return openFileDirect(f, item.ext)
+        val f = resolveItemFile(item)
+        return openFileDirect(f, item.ext, item.name)
+    }
+
+    fun openFileDirect(file: File, ext: String, displayName: String): Boolean {
+        if (!file.isFile) return false
+        return try {
+            val uri = safeFileProviderUri(file, displayName)
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase()) ?: "*/*"
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            i.clipData = ClipData.newRawUri("", uri)
+            val chooser = Intent.createChooser(i, "Open with")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun shareFileDirect(file: File, mimeType: String = "*/*"): Boolean {
         if (!file.isFile) return false
         return try {
-            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val uri = safeFileProviderUri(file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -1922,9 +1967,9 @@ class FileRepository(private val ctx: Context) {
         val uris = ArrayList<Uri>()
         var singleMime: String? = null
         for (item in items) {
-            val f = File(resolveDir(item.pathSegments), item.name)
+            val f = resolveItemFile(item)
             if (f.isFile) {
-                uris.add(FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f))
+                uris.add(safeFileProviderUri(f, item.name))
                 if (items.size == 1) {
                     singleMime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.ext) ?: "*/*"
                 }
@@ -2493,7 +2538,7 @@ class FileRepository(private val ctx: Context) {
         useShizuku: Boolean
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val target = File(resolveDir(item.pathSegments), item.name)
+            val target = resolveItemFile(item)
             val outText = if (lineEnding == "\r\n") text.replace("\n", "\r\n") else text
             val bytes = outText.toByteArray(Charsets.UTF_8)
 
@@ -2517,6 +2562,219 @@ class FileRepository(private val ctx: Context) {
             Result.success(Unit)
         } catch (t: Throwable) {
             Result.failure(t)
+        }
+    }
+
+
+    // =========================================================================
+    // Cached GitHub Total Downloads
+    // =========================================================================
+    fun getCachedTotalDownloads(): Long? {
+        val v = prefs.getLong("cached_total_downloads", -1L)
+        return if (v >= 0L) v else null
+    }
+
+    fun saveCachedTotalDownloads(count: Long) {
+        prefs.edit().putLong("cached_total_downloads", count.coerceAtLeast(0L)).apply()
+    }
+
+    // =========================================================================
+    // Private Wallet (Isolated App-Private Vault + Salted SHA-256 Passkey)
+    // =========================================================================
+    fun hasWalletPasskey(): Boolean =
+        !prefs.getString("wallet_passkey_hash", null).isNullOrEmpty()
+
+    private fun hashPasskey(passkey: String, saltHex: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val bytes = md.digest("$saltHex:$passkey".toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun setWalletPasskey(passkey: String) {
+        val saltBytes = ByteArray(16)
+        SecureRandom().nextBytes(saltBytes)
+        val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
+        val hash = hashPasskey(passkey, saltHex)
+        prefs.edit()
+            .putString("wallet_passkey_salt", saltHex)
+            .putString("wallet_passkey_hash", hash)
+            .apply()
+    }
+
+    fun verifyWalletPasskey(passkey: String): Boolean {
+        val salt = prefs.getString("wallet_passkey_salt", null) ?: return false
+        val expected = prefs.getString("wallet_passkey_hash", null) ?: return false
+        return hashPasskey(passkey, salt) == expected
+    }
+
+    fun getWalletFile(id: String): File = File(walletDir, id)
+
+    private fun ensureWalletDir() {
+        if (!walletDir.exists()) walletDir.mkdirs()
+        val nomedia = File(walletDir, ".nomedia")
+        if (!nomedia.exists()) {
+            try { nomedia.createNewFile() } catch (_: Exception) {}
+        }
+    }
+
+    private fun purgeFromMediaStore(file: File) {
+        try {
+            ctx.contentResolver.delete(
+                MediaStore.Files.getContentUri("external"),
+                "${FileColumns.DATA} = ?",
+                arrayOf(file.absolutePath)
+            )
+        } catch (_: Exception) {}
+        notifyMediaStore(file)
+    }
+
+    suspend fun listWalletItems(): List<WalletItem> = withContext(Dispatchers.IO) {
+        try {
+            val idxFile = File(walletDir, "index.json")
+            if (!idxFile.exists()) return@withContext emptyList()
+            val arr = JSONArray(idxFile.readText())
+            val out = ArrayList<WalletItem>()
+            val kept = JSONArray()
+            var dirty = false
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                val f = File(walletDir, id)
+                if (!f.isFile) {
+                    dirty = true
+                    continue
+                }
+                val sz = f.length().takeIf { it > 0L } ?: o.optLong("s", 0L)
+                o.put("s", sz)
+                kept.put(o)
+                out.add(
+                    WalletItem(
+                        id = id,
+                        name = o.optString("name", "Hidden file"),
+                        originalRelPath = o.optString("from", ""),
+                        size = sz,
+                        addedAtMs = o.optLong("t", f.lastModified())
+                    )
+                )
+            }
+            if (dirty) idxFile.writeText(kept.toString())
+            out.sortedByDescending { it.addedAtMs }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun addFilesToWallet(items: List<FileItem>, removeOriginals: Boolean = true): Int = withContext(Dispatchers.IO) {
+        var added = 0
+        try {
+            ensureWalletDir()
+            val idxFile = File(walletDir, "index.json")
+            val arr = if (idxFile.exists()) JSONArray(idxFile.readText()) else JSONArray()
+            for (item in items) {
+                if (item.isDir) continue
+                val src = resolveItemFile(item)
+                if (!src.isFile) continue
+                val extPart = item.ext.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""
+                val id = "v_${System.currentTimeMillis()}_${Math.abs(item.name.hashCode())}_$added$extPart"
+                val dst = File(walletDir, id)
+                val copiedOk = try {
+                    FileInputStream(src).use { input ->
+                        FileOutputStream(dst).use { output ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                val r = input.read(buf)
+                                if (r <= 0) break
+                                output.write(buf, 0, r)
+                            }
+                            output.flush()
+                        }
+                    }
+                    dst.isFile && dst.length() == src.length()
+                } catch (_: Exception) {
+                    try { dst.delete() } catch (_: Exception) {}
+                    false
+                }
+                if (!copiedOk) continue
+
+                val origRel = item.pathSegments.joinToString("/")
+                arr.put(
+                    JSONObject()
+                        .put("id", id)
+                        .put("name", item.name)
+                        .put("from", origRel)
+                        .put("s", dst.length())
+                        .put("t", System.currentTimeMillis())
+                )
+                added++
+                if (removeOriginals) {
+                    try {
+                        if (src.delete()) {
+                            purgeFromMediaStore(src)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+            if (added > 0) {
+                idxFile.writeText(arr.toString())
+            }
+        } catch (_: Exception) {}
+        added
+    }
+
+    suspend fun restoreWalletItem(id: String): File? = withContext(Dispatchers.IO) {
+        try {
+            val idxFile = File(walletDir, "index.json")
+            if (!idxFile.exists()) return@withContext null
+            val arr = JSONArray(idxFile.readText())
+            val kept = JSONArray()
+            var restoredFile: File? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("id") == id) {
+                    val src = File(walletDir, id)
+                    val fromRel = o.optString("from", "")
+                    val name = o.optString("name", "Restored")
+                    val destDir = if (fromRel.isEmpty() || fromRel.startsWith(ROOT_PATH_SENTINEL)) {
+                        File(root, "Download").apply { mkdirs() }
+                    } else {
+                        File(root, fromRel).apply { mkdirs() }
+                    }
+                    val target = uniqueFile(destDir, name)
+                    if (src.isFile) {
+                        src.copyTo(target, overwrite = true)
+                        src.delete()
+                        notifyMediaStore(target)
+                        restoredFile = target
+                    }
+                } else {
+                    kept.put(o)
+                }
+            }
+            idxFile.writeText(kept.toString())
+            restoredFile
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun deleteWalletItem(id: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val idxFile = File(walletDir, "index.json")
+            if (!idxFile.exists()) return@withContext false
+            val arr = JSONArray(idxFile.readText())
+            val kept = JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("id") == id) {
+                    File(walletDir, id).delete()
+                } else {
+                    kept.put(o)
+                }
+            }
+            idxFile.writeText(kept.toString())
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

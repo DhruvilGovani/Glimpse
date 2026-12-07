@@ -41,6 +41,7 @@ import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.StorageInfo
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.TrashItem
+import com.glimpse.files.data.WalletItem
 import com.glimpse.files.data.ZipEntryItem
 import java.io.File
 import kotlinx.coroutines.Job
@@ -63,6 +64,7 @@ sealed interface OverlayScreen {
     data class PdfViewer(val item: FileItem) : OverlayScreen
     data class PptViewer(val item: FileItem) : OverlayScreen
     data class TextViewer(val item: FileItem) : OverlayScreen
+    data object PrivateWallet : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -173,6 +175,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var isCheckingUpdate by mutableStateOf(false)
     var updateCheckError by mutableStateOf<String?>(null)
     var hasFetchedReleaseSuccessfully by mutableStateOf(false)
+    var totalGlimpseDownloads by mutableStateOf<Long?>(repo.getCachedTotalDownloads())
+    var isFetchingTotalDownloads by mutableStateOf(false)
+
+    // Private Wallet state
+    var hasWalletPasskey by mutableStateOf(repo.hasWalletPasskey())
+    var walletItems by mutableStateOf<List<WalletItem>>(emptyList())
+    var isWalletLoading by mutableStateOf(false)
+    var walletSearchQuery by mutableStateOf("")
     var homeUpdatePromptDismissed by mutableStateOf(false)
 
     var isDownloadingUpdate by mutableStateOf(false)
@@ -215,6 +225,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             registerInternetUpdateMonitor()
             if (AppUpdateManager.hasInternet(app)) {
                 checkForAppUpdate(silent = true)
+                refreshTotalDownloads()
             }
         }
     }
@@ -339,6 +350,106 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    fun refreshTotalDownloads() {
+        if (isFetchingTotalDownloads) return
+        val ctx = getApplication<Application>()
+        if (!AppUpdateManager.hasInternet(ctx)) return
+        isFetchingTotalDownloads = true
+        viewModelScope.launch {
+            val res = AppUpdateManager.fetchTotalDownloads()
+            isFetchingTotalDownloads = false
+            res.onSuccess { count ->
+                totalGlimpseDownloads = count
+                repo.saveCachedTotalDownloads(count)
+            }
+        }
+    }
+
+    fun setPrivateWalletEnabled(enabled: Boolean) {
+        updateSettings(settings.copy(privateWalletEnabled = enabled))
+        showToast(if (enabled) "Private Wallet enabled" else "Private Wallet disabled")
+    }
+
+    fun saveWalletPasskey(passkey: String) {
+        repo.setWalletPasskey(passkey)
+        hasWalletPasskey = true
+        if (!settings.privateWalletEnabled) {
+            updateSettings(settings.copy(privateWalletEnabled = true))
+        }
+        showToast("Wallet passkey saved")
+    }
+
+    fun verifyWalletPasskey(passkey: String): Boolean = repo.verifyWalletPasskey(passkey)
+
+    fun loadWalletItems() {
+        isWalletLoading = true
+        viewModelScope.launch {
+            walletItems = repo.listWalletItems()
+            isWalletLoading = false
+        }
+    }
+
+    fun addFilesToWallet(items: List<FileItem>, removeOriginals: Boolean = true, onDone: (Int) -> Unit = {}) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val count = repo.addFilesToWallet(items, removeOriginals)
+            if (count > 0) {
+                walletItems = repo.listWalletItems()
+                if (removeOriginals) {
+                    val movedPaths = items.map { it.fullRelativePath }.toSet()
+                    categoryItems.keys.toList().forEach { cat ->
+                        val cur = categoryItems[cat] ?: return@forEach
+                        categoryItems[cat] = cur.filterNot { it.fullRelativePath in movedPaths }
+                    }
+                    searchResults = searchResults.filterNot { it.fullRelativePath in movedPaths }
+                    loadBrowse(currentPath)
+                    recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                }
+                showToast(
+                    if (removeOriginals) "Moved $count file${if (count == 1) "" else "s"} to Private Wallet"
+                    else "Copied $count file${if (count == 1) "" else "s"} to Private Wallet"
+                )
+            } else {
+                showToast("Could not add selected files")
+            }
+            onDone(count)
+        }
+    }
+
+    fun restoreWalletItem(item: WalletItem) {
+        viewModelScope.launch {
+            val restored = repo.restoreWalletItem(item.id)
+            if (restored != null) {
+                walletItems = repo.listWalletItems()
+                loadBrowse(currentPath)
+                recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                showToast("Moved ${restored.name} out of Wallet")
+            } else {
+                showToast("Could not restore ${item.name}")
+            }
+        }
+    }
+
+    fun deleteWalletItem(item: WalletItem) {
+        viewModelScope.launch {
+            if (repo.deleteWalletItem(item.id)) {
+                walletItems = repo.listWalletItems()
+                showToast("Deleted ${item.name}")
+            }
+        }
+    }
+
+    fun openWalletItem(wItem: WalletItem) {
+        val vaultFile = repo.getWalletFile(wItem.id)
+        if (!vaultFile.isFile) {
+            showToast("File missing from wallet")
+            return
+        }
+        val fItem = wItem.toFileItem(vaultFile)
+        val siblings = walletItems.map { it.toFileItem(repo.getWalletFile(it.id)) }
+        openOrToggle(fItem, siblings)
     }
 
     fun downloadAndInstallUpdate() {
@@ -599,6 +710,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             OverlayScreen.RecycleBin -> {
                 loadTrash()
             }
+            OverlayScreen.PrivateWallet -> {
+                walletSearchQuery = ""
+                loadWalletItems()
+            }
             OverlayScreen.MoreTools -> {
                 loadTrash()
             }
@@ -621,6 +736,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             val popped = overlays.removeAt(overlays.lastIndex)
             if (popped is OverlayScreen.MusicPlayer && !bgPlayEnabled) {
                 stopAndReleaseAudio()
+            }
+            if (popped is OverlayScreen.PrivateWallet) {
+                walletSearchQuery = ""
+                walletItems = emptyList()
             }
             return true
         }
@@ -915,7 +1034,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         audioDurationMs = 0L
         isAudioPlaying = false
 
-        val file = File(repo.resolveDir(item.pathSegments), item.name)
+        val file = repo.resolveItemFile(item)
         if (!file.isFile) {
             showToast("Audio file not found")
             return
@@ -1287,7 +1406,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         if (item.isDir) return
         viewModelScope.launch {
             val readable = repo.resolveReadableFile(item, isShizukuActive)
-            if (readable == null || !repo.openFileDirect(readable, item.ext)) {
+            if (readable == null || !repo.openFileDirect(readable, item.ext, item.name)) {
                 showToast("No app can open this file")
             }
         }

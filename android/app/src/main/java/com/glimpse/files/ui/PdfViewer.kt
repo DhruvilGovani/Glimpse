@@ -1254,7 +1254,7 @@ fun PdfViewerOverlayScreen(
     val scope = rememberCoroutineScope()
 
     val sourceFile = remember(item.fullRelativePath) {
-        File(vm.repo.resolveDir(item.pathSegments), item.name)
+        vm.repo.resolveItemFile(item)
     }
 
     var activeFile by remember(item.fullRelativePath) { mutableStateOf(sourceFile) }

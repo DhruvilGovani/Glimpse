@@ -62,10 +62,11 @@ data class FileItem(
     val size: Long,
     val modifiedMs: Long,
     val itemCount: Int = 0,
-    val computedDirSize: Long? = null
+    val computedDirSize: Long? = null,
+    val directFilePath: String? = null
 ) {
     val fullRelativePath: String
-        get() = (pathSegments + name).joinToString("/")
+        get() = directFilePath ?: (pathSegments + name).joinToString("/")
 
     val ext: String
         get() = if (isDir) "" else name.substringAfterLast('.', "").lowercase()
@@ -171,6 +172,7 @@ data class AppSettings(
     val romanizeMode: RomanizeMode = RomanizeMode.Off,
     val suppressHomeUpdatePrompt: Boolean = false,
     val rootModeEnabled: Boolean = false,
+    val privateWalletEnabled: Boolean = false,
     val largeFileMinMb: Int = 50,
     val homeShortcuts: List<String> = HomeShortcutKey.DEFAULT_KEYS,
     val binRetentionDays: Int = 14,
@@ -278,3 +280,20 @@ data class AppReleaseInfo(
     val htmlUrl: String,
     val publishedAt: String
 )
+
+data class WalletItem(
+    val id: String,
+    val name: String,
+    val originalRelPath: String,
+    val size: Long,
+    val addedAtMs: Long
+) {
+    fun toFileItem(vaultFile: java.io.File): FileItem = FileItem(
+        name = name,
+        pathSegments = emptyList(),
+        isDir = false,
+        size = size,
+        modifiedMs = addedAtMs,
+        directFilePath = vaultFile.absolutePath
+    )
+}

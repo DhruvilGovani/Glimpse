@@ -100,6 +100,7 @@ import com.glimpse.files.ui.OverlayScreen
 import com.glimpse.files.ui.PdfViewerOverlayScreen
 import com.glimpse.files.ui.PptViewerOverlayScreen
 import com.glimpse.files.ui.TextViewerOverlayScreen
+import com.glimpse.files.ui.PrivateWalletOverlayScreen
 import com.glimpse.files.ui.PinFolderPickerDialog
 import com.glimpse.files.ui.RecycleBinOverlayScreen
 import com.glimpse.files.ui.RenameItemDialog
@@ -368,6 +369,7 @@ fun GlimpseAppRoot(
                     is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.PptViewer -> PptViewerOverlayScreen(item = screen.item, vm = vm)
                     is OverlayScreen.TextViewer -> TextViewerOverlayScreen(item = screen.item, vm = vm)
+                    OverlayScreen.PrivateWallet -> PrivateWalletOverlayScreen(vm = vm)
                     null -> Unit
                 }
             }

@@ -91,6 +91,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import com.glimpse.files.data.AppFont
+import com.glimpse.files.data.AppUpdateManager
 import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -884,7 +885,7 @@ private enum class SettingsSection(
     ),
     PowerTools(
         title = "Power Tools & FTP",
-        subtitle = "FTP server port, credentials & default extract folder",
+        subtitle = "Private Wallet, FTP server & archive defaults",
         icon = BrokenIcons.Wifi,
         accentColor = Color(0xFFFFB84D)
     ),
@@ -1395,6 +1396,10 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                 }
 
                 SettingsSection.PowerTools -> {
+                    var showPasskeySetup by remember { mutableStateOf(false) }
+                    var isChangingPasskey by remember { mutableStateOf(false) }
+                    var showPasskeyVerify by remember { mutableStateOf(false) }
+
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -1402,6 +1407,128 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 28.dp)
                     ) {
+                        // Private Wallet Card (On/Off toggle, Passkey Setup, Private Wallet > chip)
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Text("Private Wallet", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SwitchOptionRow(
+                                    title = "Enable Private Wallet",
+                                    subtitle = "Hide files in an isolated passkey-protected vault",
+                                    checked = s.privateWalletEnabled,
+                                    onCheckedChange = { enable ->
+                                        if (enable && !vm.hasWalletPasskey) {
+                                            isChangingPasskey = false
+                                            showPasskeySetup = true
+                                        } else {
+                                            vm.setPrivateWalletEnabled(enable)
+                                        }
+                                    }
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable {
+                                            isChangingPasskey = vm.hasWalletPasskey
+                                            showPasskeySetup = true
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (vm.hasWalletPasskey) BrokenIcons.Lock else BrokenIcons.LockOpen,
+                                        contentDescription = null,
+                                        tint = p.ink,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (vm.hasWalletPasskey) "Change passkey" else "Setup passkey",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = p.ink
+                                        )
+                                        Text(
+                                            text = if (vm.hasWalletPasskey) "Passkey is configured" else "Required before opening wallet",
+                                            fontSize = 11.5.sp,
+                                            color = p.muted
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                if (s.privateWalletEnabled) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(p.accentSoft)
+                                            .border(1.2.dp, p.accent, RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (!vm.hasWalletPasskey) {
+                                                    isChangingPasskey = false
+                                                    showPasskeySetup = true
+                                                } else {
+                                                    showPasskeyVerify = true
+                                                }
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 13.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = BrokenIcons.Lock,
+                                            contentDescription = null,
+                                            tint = p.accent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Private Wallet",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = p.accent,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = BrokenIcons.ChevronRight,
+                                            contentDescription = "Open Private Wallet",
+                                            tint = p.accent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showPasskeySetup) {
+                            WalletPasskeySetupDialog(
+                                isChanging = isChangingPasskey,
+                                vm = vm,
+                                onDismiss = { showPasskeySetup = false },
+                                onSuccess = { showPasskeySetup = false }
+                            )
+                        }
+
+                        if (showPasskeyVerify) {
+                            WalletPasskeyVerifyDialog(
+                                vm = vm,
+                                onDismiss = { showPasskeyVerify = false },
+                                onVerified = {
+                                    showPasskeyVerify = false
+                                    vm.openOverlay(OverlayScreen.PrivateWallet)
+                                }
+                            )
+                        }
+
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
                                 var portText by remember { mutableStateOf(s.ftpPort.toString()) }
@@ -1709,6 +1836,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
         if (!vm.hasFetchedReleaseSuccessfully && !vm.isCheckingUpdate) {
             vm.checkForAppUpdate(silent = true)
         }
+        vm.refreshTotalDownloads()
     }
 
     fun openExternalUrl(url: String) {
@@ -1856,11 +1984,18 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             .border(1.dp, p.cardBorder, CircleShape)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
+                        val dlCount = vm.totalGlimpseDownloads
+                        val buildLabel = if (dlCount != null) {
+                            "Build #$versionCode · ${AppUpdateManager.formatDownloadCount(dlCount)} downloads"
+                        } else {
+                            "Build #$versionCode"
+                        }
                         Text(
-                            text = "Build #$versionCode",
+                            text = buildLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = p.ink
+                            color = p.ink,
+                            maxLines = 1
                         )
                     }
                 }

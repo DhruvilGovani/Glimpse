@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
@@ -27,6 +28,8 @@ enum class InstallApkOutcome {
 object AppUpdateManager {
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/DhruvilGovani/Glimpse/releases/latest"
+    private const val ALL_RELEASES_API =
+        "https://api.github.com/repos/DhruvilGovani/Glimpse/releases?per_page=100"
 
     fun getInstalledVersion(ctx: Context): Pair<String, Long> {
         return try {
@@ -292,6 +295,49 @@ object AppUpdateManager {
             InstallApkOutcome.LaunchedInstaller
         } catch (_: Exception) {
             InstallApkOutcome.Failed
+        }
+    }
+
+    fun formatDownloadCount(count: Long): String {
+        val safe = count.coerceAtLeast(0L)
+        return when {
+            safe >= 1_000_000L -> String.format("%.1fM", safe / 1_000_000.0).replace(".0M", "M")
+            safe >= 10_000L -> "${safe / 1_000L}K"
+            safe >= 1_000L -> String.format("%.1fK", safe / 1_000.0).replace(".0K", "K")
+            else -> safe.toString()
+        }
+    }
+
+    suspend fun fetchTotalDownloads(): Result<Long> = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(ALL_RELEASES_API).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Glimpse-Android")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return@withContext Result.failure(IllegalStateException("GitHub returned HTTP $code"))
+            }
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val releases = JSONArray(body)
+            var total = 0L
+            for (i in 0 until releases.length()) {
+                val rel = releases.optJSONObject(i) ?: continue
+                val assets = rel.optJSONArray("assets") ?: continue
+                for (j in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(j) ?: continue
+                    total += asset.optLong("download_count", 0L).coerceAtLeast(0L)
+                }
+            }
+            Result.success(total)
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
         }
     }
 }
