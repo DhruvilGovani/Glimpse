@@ -55,6 +55,13 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+
+data class TextFilePayload(
+    val text: String,
+    val lineEnding: String,
+    val isTruncated: Boolean
+)
+
 class FileRepository(private val ctx: Context) {
     val root: File = Environment.getExternalStorageDirectory()
     private val trashDir = File(root, ".glimpse_trash")
@@ -2399,5 +2406,151 @@ class FileRepository(private val ctx: Context) {
             stopFtpSync()
             Result.failure(e)
         }
+    }
+
+    fun isKnownTextFile(item: FileItem): Boolean {
+        if (item.isDir) return false
+        val ext = item.ext
+        if (ext in KNOWN_TEXT_EXTS) return true
+        val lowerName = item.name.lowercase()
+        if (lowerName in KNOWN_TEXT_NAMES) return true
+        if (lowerName.startsWith(".env") || lowerName.endsWith("rc") && !lowerName.contains('.')) return true
+        return false
+    }
+
+    suspend fun isLikelyTextFile(item: FileItem, useShizuku: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (item.isDir) return@withContext false
+        if (isKnownTextFile(item)) return@withContext true
+        if (item.ext in KNOWN_BINARY_EXTS) return@withContext false
+        val f = resolveReadableFile(item, useShizuku) ?: return@withContext false
+        if (!f.isFile) return@withContext false
+        val len = f.length()
+        if (len == 0L) return@withContext true
+        if (len > 25L * 1024L * 1024L) return@withContext false
+        try {
+            val sampleSize = minOf(len, 4096L).toInt()
+            val buf = ByteArray(sampleSize)
+            val read = FileInputStream(f).use { it.read(buf) }
+            if (read <= 0) return@withContext true
+            // Accept UTF-16 BOM text files
+            if (read >= 2 && ((buf[0] == 0xFF.toByte() && buf[1] == 0xFE.toByte()) || (buf[0] == 0xFE.toByte() && buf[1] == 0xFF.toByte()))) {
+                return@withContext true
+            }
+            var weirdControl = 0
+            for (i in 0 until read) {
+                val b = buf[i].toInt() and 0xFF
+                if (b == 0) return@withContext false // NUL byte => binary
+                if (b < 0x09 || (b in 0x0E..0x1F && b != 0x1B)) {
+                    weirdControl++
+                }
+            }
+            (weirdControl.toFloat() / read.toFloat()) <= 0.03f
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    suspend fun readTextFile(item: FileItem, useShizuku: Boolean): Result<TextFilePayload> = withContext(Dispatchers.IO) {
+        try {
+            val f = resolveReadableFile(item, useShizuku)
+                ?: return@withContext Result.failure(IllegalStateException("File not found or unreadable"))
+            if (!f.isFile) return@withContext Result.failure(IllegalStateException("File not found"))
+            val maxBytes = 4L * 1024L * 1024L // 4 MB cap for smooth editing & viewing
+            val fileLen = f.length()
+            val truncated = fileLen > maxBytes
+            val toRead = minOf(fileLen, maxBytes).toInt()
+            val bytes = ByteArray(toRead)
+            var offset = 0
+            FileInputStream(f).use { ins ->
+                while (offset < toRead) {
+                    val r = ins.read(bytes, offset, toRead - offset)
+                    if (r <= 0) break
+                    offset += r
+                }
+            }
+            val actualBytes = if (offset == bytes.size) bytes else bytes.copyOf(offset)
+            val rawText = when {
+                actualBytes.size >= 3 && actualBytes[0] == 0xEF.toByte() && actualBytes[1] == 0xBB.toByte() && actualBytes[2] == 0xBF.toByte() ->
+                    String(actualBytes, 3, actualBytes.size - 3, Charsets.UTF_8)
+                actualBytes.size >= 2 && actualBytes[0] == 0xFF.toByte() && actualBytes[1] == 0xFE.toByte() ->
+                    String(actualBytes, 2, actualBytes.size - 2, Charsets.UTF_16LE)
+                actualBytes.size >= 2 && actualBytes[0] == 0xFE.toByte() && actualBytes[1] == 0xFF.toByte() ->
+                    String(actualBytes, 2, actualBytes.size - 2, Charsets.UTF_16BE)
+                else -> String(actualBytes, Charsets.UTF_8)
+            }
+            val lineEnding = if (rawText.contains("\r\n")) "\r\n" else "\n"
+            val normalized = rawText.replace("\r\n", "\n").replace("\r", "\n")
+            Result.success(TextFilePayload(normalized, lineEnding, truncated))
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    suspend fun writeTextFile(
+        item: FileItem,
+        text: String,
+        lineEnding: String,
+        useShizuku: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val target = File(resolveDir(item.pathSegments), item.name)
+            val outText = if (lineEnding == "\r\n") text.replace("\n", "\r\n") else text
+            val bytes = outText.toByteArray(Charsets.UTF_8)
+
+            if (useShizuku && ShizukuRootManager.isConnected && (isPrivilegedPath(item.pathSegments) || !target.canWrite())) {
+                val tmp = File(ctx.cacheDir, "glimpse_txt_save_${System.currentTimeMillis()}.tmp")
+                try {
+                    FileOutputStream(tmp).use { it.write(bytes); it.flush() }
+                    val ok = ShizukuRootManager.transfer(tmp.absolutePath, target.absolutePath, isMove = true)
+                    if (!ok) return@withContext Result.failure(IllegalStateException("Failed to write protected file"))
+                } finally {
+                    try { if (tmp.exists()) tmp.delete() } catch (_: Exception) {}
+                }
+            } else {
+                target.parentFile?.mkdirs()
+                FileOutputStream(target, false).use { fos ->
+                    fos.write(bytes)
+                    fos.flush()
+                }
+            }
+            if (!isRootSegments(item.pathSegments)) notifyMediaStore(target)
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    companion object {
+        private val KNOWN_TEXT_EXTS = setOf(
+            "txt", "md", "markdown", "log", "csv", "tsv", "json", "json5", "jsonc", "jsonl", "ndjson",
+            "xml", "html", "htm", "xhtml", "svg", "css", "scss", "sass", "less", "js", "mjs", "cjs",
+            "jsx", "ts", "tsx", "kt", "kts", "java", "py", "pyw", "pyi", "c", "h", "cpp", "cc", "cxx",
+            "hpp", "hh", "cs", "go", "rs", "rb", "php", "swift", "m", "mm", "scala", "groovy", "gradle",
+            "dart", "lua", "pl", "pm", "r", "sh", "bash", "zsh", "fish", "bat", "cmd", "ps1", "sql",
+            "yml", "yaml", "toml", "ini", "cfg", "conf", "config", "properties", "prop", "env",
+            "gitignore", "gitattributes", "gitmodules", "dockerignore", "editorconfig", "lrc", "srt",
+            "vtt", "ass", "ssa", "sub", "tex", "bib", "diff", "patch", "mk", "cmake", "proto",
+            "graphql", "gql", "vue", "svelte", "astro", "tf", "hcl", "nix", "zig", "v", "nim", "ex",
+            "exs", "erl", "clj", "hs", "ml", "fs", "vb", "asm", "s", "nfo", "rc", "plist", "reg",
+            "inf", "vcf", "ics", "opml", "rss", "atom", "kml", "gpx", "obj", "mtl", "glsl", "vert",
+            "frag", "wgsl", "hlsl", "pro", "rules", "list", "desktop", "service", "socket", "lock",
+            "sum", "mod", "pom", "csproj", "sln", "pbxproj", "xcconfig", "strings", "arb", "po",
+            "pot", "ldif", "pem", "crt", "key", "pub", "asc", "rst", "adoc", "org", "rtf", "text"
+        )
+
+        private val KNOWN_TEXT_NAMES = setOf(
+            "makefile", "dockerfile", "readme", "license", "licence", "changelog", "contributing",
+            "notice", "authors", "procfile", "gemfile", "rakefile", "vagrantfile", "caddyfile",
+            "brewfile", "podfile", "fastfile", "gradlew", "hosts", "fstab", "profile", "bashrc",
+            "zshrc", "vimrc", "build", "workspace", "cmakelists.txt", "pkgbuild", "todo"
+        )
+
+        private val KNOWN_BINARY_EXTS = setOf(
+            "apk", "apks", "xapk", "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst",
+            "doc", "docx", "xls", "xlsx", "odt", "ods", "odp", "epub", "mobi", "pdf", "ppt", "pptx",
+            "so", "dex", "oat", "vdex", "odex", "bin", "exe", "dll", "dmg", "iso", "img",
+            "db", "sqlite", "sqlite3", "ttf", "otf", "woff", "woff2", "class", "jar", "aar",
+            "wasm", "pyc", "pyo", "o", "a", "lib", "psd", "ai", "ico", "icns"
+        )
     }
 }

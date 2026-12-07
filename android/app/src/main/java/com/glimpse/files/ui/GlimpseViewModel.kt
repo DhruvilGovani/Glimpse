@@ -62,6 +62,7 @@ sealed interface OverlayScreen {
     data class VideoPlayer(val item: FileItem) : OverlayScreen
     data class PdfViewer(val item: FileItem) : OverlayScreen
     data class PptViewer(val item: FileItem) : OverlayScreen
+    data class TextViewer(val item: FileItem) : OverlayScreen
 }
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
@@ -773,6 +774,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isPptFile(item: FileItem): Boolean =
         !item.isDir && item.ext in setOf("pptx", "ppt")
 
+    fun isKnownTextFile(item: FileItem): Boolean =
+        repo.isKnownTextFile(item)
+
+    fun onTextFileSaved(item: FileItem) {
+        viewModelScope.launch {
+            loadBrowse(currentPath)
+            recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+        }
+    }
+
     fun onPdfExported(file: File, toastMsg: String) {
         repo.scanFileForMediaStore(file)
         viewModelScope.launch {
@@ -804,9 +815,15 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openOverlay(OverlayScreen.PdfViewer(item))
         } else if (isPptFile(item)) {
             openOverlay(OverlayScreen.PptViewer(item))
+        } else if (isKnownTextFile(item)) {
+            openOverlay(OverlayScreen.TextViewer(item))
         } else {
-            if (!repo.openFile(item)) {
-                showToast("No app can open this file")
+            viewModelScope.launch {
+                if (repo.isLikelyTextFile(item, isShizukuActive)) {
+                    openOverlay(OverlayScreen.TextViewer(item))
+                } else if (!repo.openFile(item)) {
+                    showToast("No app can open this file")
+                }
             }
         }
     }
