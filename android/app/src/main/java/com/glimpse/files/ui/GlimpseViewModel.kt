@@ -1476,8 +1476,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item, useShizuku = isShizukuActive)
 
-    suspend fun getThumbnail(item: FileItem): Bitmap? {
-        val bmp = repo.loadThumbnail(item)
+    suspend fun getThumbnail(item: FileItem, includeDocPreviews: Boolean = false): Bitmap? {
+        val bmp = repo.loadThumbnail(item, includeDocPreviews)
         if (bmp != null) thumbCacheBytes = repo.getThumbCacheBytes()
         return bmp
     }

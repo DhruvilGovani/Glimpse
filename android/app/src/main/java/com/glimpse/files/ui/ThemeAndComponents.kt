@@ -750,7 +750,8 @@ fun GlassCircleButton(
 data class FileVisualSpec(
     val color: Color,
     val icon: ImageVector,
-    val supportsPreview: Boolean
+    val supportsPreview: Boolean,
+    val supportsDocPreview: Boolean = false
 )
 
 fun fileVisualSpec(item: FileItem, accent: Color): FileVisualSpec {
@@ -766,7 +767,15 @@ fun fileVisualSpec(item: FileItem, accent: Color): FileVisualSpec {
             FileVisualSpec(Color(0xFF7B61FF), BrokenIcons.Android, item.ext == "apk")
         "zip", "rar", "7z", "tar", "gz", "bz2" ->
             FileVisualSpec(Color(0xFFE8960F), BrokenIcons.Archive, false)
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "epub" ->
+        "pdf" ->
+            FileVisualSpec(Color(0xFFE5484D), BrokenIcons.PdfDoc, supportsPreview = false, supportsDocPreview = true)
+        "ppt", "pptx" ->
+            FileVisualSpec(Color(0xFFF97316), BrokenIcons.PptSlide, supportsPreview = false, supportsDocPreview = item.ext == "pptx")
+        "doc", "docx" ->
+            FileVisualSpec(Color(0xFF2B7BF6), BrokenIcons.WordDoc, supportsPreview = false, supportsDocPreview = item.ext == "docx")
+        "xls", "xlsx", "csv" ->
+            FileVisualSpec(Color(0xFF10B981), BrokenIcons.Description, false)
+        "txt", "md", "rtf", "epub" ->
             FileVisualSpec(Color(0xFF9B5DE5), BrokenIcons.Description, false)
         "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus" ->
             FileVisualSpec(Color(0xFF12A8C4), BrokenIcons.AudioFile, true)
@@ -794,15 +803,17 @@ fun FileThumbnailBadge(
     vm: GlimpseViewModel,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
-    iconSize: Dp = 24.dp
+    iconSize: Dp = 24.dp,
+    showDocPreview: Boolean = false
 ) {
     val p = LocalGlimpsePalette.current
     val spec = remember(item.name, item.isDir, p.accent) { fileVisualSpec(item, p.accent) }
-    var bitmap by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf<Bitmap?>(null) }
+    val wantDocPreview = showDocPreview && spec.supportsDocPreview
+    var bitmap by remember(item.fullRelativePath, item.modifiedMs, wantDocPreview) { mutableStateOf<Bitmap?>(null) }
 
-    if (spec.supportsPreview) {
-        LaunchedEffect(item.fullRelativePath, item.modifiedMs) {
-            bitmap = vm.getThumbnail(item)
+    if (spec.supportsPreview || wantDocPreview) {
+        LaunchedEffect(item.fullRelativePath, item.modifiedMs, wantDocPreview) {
+            bitmap = vm.getThumbnail(item, includeDocPreviews = wantDocPreview)
         }
     }
 
@@ -820,16 +831,24 @@ fun FileThumbnailBadge(
 
     val currentBmp = bitmap
     val hasLoadedApkBmp = item.ext == "apk" && currentBmp != null && !currentBmp.isRecycled
+    val hasLoadedDocBmp = wantDocPreview && currentBmp != null && !currentBmp.isRecycled
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(shape)
-            .then(if (hasLoadedApkBmp) Modifier else Modifier.background(bgBrush))
+            .then(
+                when {
+                    hasLoadedDocBmp -> Modifier.background(Color.White)
+                    hasLoadedApkBmp -> Modifier
+                    else -> Modifier.background(bgBrush)
+                }
+            )
     ) {
         if (currentBmp != null && !currentBmp.isRecycled) {
             Image(
                 bitmap = currentBmp.asImageBitmap(),
                 contentDescription = null,
+                alignment = if (hasLoadedDocBmp) Alignment.TopCenter else Alignment.Center,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1040,7 +1059,8 @@ fun FileGridItemCard(
                     vm = vm,
                     modifier = Modifier.fillMaxSize(),
                     cornerRadius = 16.dp,
-                    iconSize = 42.dp
+                    iconSize = 42.dp,
+                    showDocPreview = true
                 )
                 Box(
                     contentAlignment = Alignment.Center,

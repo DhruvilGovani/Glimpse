@@ -11,6 +11,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.media.AudioFormat
 import android.media.ExifInterface
 import android.media.MediaExtractor
@@ -1732,16 +1734,17 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    suspend fun loadThumbnail(item: FileItem): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun loadThumbnail(item: FileItem, includeDocPreviews: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         if (item.isDir) return@withContext null
         val ext = item.ext
-        if (ext !in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp", "mp4", "mkv", "avi", "mov", "webm", "3gp", "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus", "apk")) {
+        val isDocPreview = includeDocPreviews && ext in setOf("pdf", "pptx", "docx")
+        if (!isDocPreview && ext !in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "bmp", "mp4", "mkv", "avi", "mov", "webm", "3gp", "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus", "apk")) {
             return@withContext null
         }
         try {
             val f = File(resolveDir(item.pathSegments), item.name)
             if (!f.isFile) return@withContext null
-            val key = "${f.canonicalPath}|${f.lastModified()}"
+            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc1" else "${f.canonicalPath}|${f.lastModified()}"
             thumbCache.get(key)?.let { if (!it.isRecycled) return@withContext it }
 
             val bmp: Bitmap? = when (ext) {
@@ -1813,6 +1816,47 @@ class FileRepository(private val ctx: Context) {
                     } catch (_: Exception) {
                         null
                     }
+                }
+                "pdf" -> {
+                    var pfd: ParcelFileDescriptor? = null
+                    var renderer: PdfRenderer? = null
+                    var page: PdfRenderer.Page? = null
+                    try {
+                        pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+                        renderer = PdfRenderer(pfd)
+                        if (renderer.pageCount > 0) {
+                            page = renderer.openPage(0)
+                            val ratio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
+                            val outW = 420
+                            val outH = (outW / ratio.coerceIn(0.4f, 2.5f)).toInt().coerceIn(200, 760)
+                            val pageBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                            Canvas(pageBmp).drawColor(android.graphics.Color.WHITE)
+                            page.render(pageBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            pageBmp
+                        } else null
+                    } catch (_: Throwable) {
+                        null
+                    } finally {
+                        try { page?.close() } catch (_: Exception) {}
+                        try { renderer?.close() } catch (_: Exception) {}
+                        try { pfd?.close() } catch (_: Exception) {}
+                    }
+                }
+                "pptx" -> {
+                    var pptEngine: PptRenderEngine? = null
+                    try {
+                        pptEngine = PptRenderEngine.open(f).getOrNull()
+                        if (pptEngine != null && pptEngine.slideCount > 0) {
+                            pptEngine.renderSlide(0, 460)
+                        } else null
+                    } catch (_: Throwable) {
+                        null
+                    } finally {
+                        try { pptEngine?.close() } catch (_: Exception) {}
+                    }
+                }
+                "docx" -> {
+                    DocxThumbRenderer.renderFirstPage(f, 420)
                 }
                 else -> null
             }

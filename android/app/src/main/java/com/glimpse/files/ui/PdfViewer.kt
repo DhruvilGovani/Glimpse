@@ -112,7 +112,18 @@ import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.PdfExportFormat
 import com.glimpse.files.data.PdfExporter
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.contentstream.operator.state.Concatenate
+import com.tom_roush.pdfbox.contentstream.operator.state.Restore
+import com.tom_roush.pdfbox.contentstream.operator.state.Save
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSNumber
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import java.io.ByteArrayOutputStream
@@ -202,6 +213,67 @@ private data class PdfSearchMatch(
     val endWordIdx: Int
 )
 
+private enum class PdfElementKind(val label: String) {
+    Image("Image"),
+    Table("Table"),
+    TextBlock("Text block")
+}
+
+private data class PdfElementBox(
+    val id: Int,
+    val kind: PdfElementKind,
+    val label: String,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val text: String = ""
+)
+
+private data class PdfElementSelection(
+    val pageIndex: Int,
+    val element: PdfElementBox
+)
+
+private data class PdfPageAnalysis(
+    val words: List<PdfWordBox>,
+    val elements: List<PdfElementBox>
+)
+
+private fun findPdfElementAt(elements: List<PdfElementBox>, normPt: Offset): PdfElementBox? {
+    if (elements.isEmpty()) return null
+    val pad = 0.014f
+    // Prefer Images first, then Tables, then smallest containing TextBlock
+    val hits = elements.filter { el ->
+        normPt.x in (el.left - pad)..(el.right + pad) && normPt.y in (el.top - pad)..(el.bottom + pad)
+    }
+    if (hits.isEmpty()) return null
+    return hits.minWithOrNull(
+        compareBy<PdfElementBox> {
+            when (it.kind) {
+                PdfElementKind.Image -> 0
+                PdfElementKind.Table -> 1
+                PdfElementKind.TextBlock -> 2
+            }
+        }.thenBy { (it.right - it.left) * (it.bottom - it.top) }
+    )
+}
+
+private fun findContainingPdfElementForWord(elements: List<PdfElementBox>, word: PdfWordBox): PdfElementBox? {
+    val cx = (word.left + word.right) / 2f
+    val cy = (word.top + word.bottom) / 2f
+    val pad = 0.015f
+    val hits = elements.filter { el ->
+        el.kind != PdfElementKind.Image &&
+            cx in (el.left - pad)..(el.right + pad) &&
+            cy in (el.top - pad)..(el.bottom + pad)
+    }
+    return hits.minWithOrNull(
+        compareBy<PdfElementBox> { if (it.kind == PdfElementKind.Table) 0 else 1 }
+            .thenBy { (it.right - it.left) * (it.bottom - it.top) }
+    )
+}
+
 private fun findSearchMatchesInWords(
     pageIndex: Int,
     words: List<PdfWordBox>,
@@ -250,8 +322,424 @@ private class PdfTextEngine(
     @Volatile
     private var closed = false
     private val pageCache = ConcurrentHashMap<Int, List<PdfWordBox>>()
+    private val elementCache = ConcurrentHashMap<Int, List<PdfElementBox>>()
 
     fun getCachedWords(pageIndex: Int): List<PdfWordBox>? = pageCache[pageIndex]
+    fun getCachedElements(pageIndex: Int): List<PdfElementBox>? = elementCache[pageIndex]
+
+    suspend fun getPageElements(pageIndex: Int): List<PdfElementBox> = withContext(Dispatchers.IO) {
+        if (closed || pageIndex < 0) return@withContext emptyList()
+        elementCache[pageIndex]?.let { return@withContext it }
+        val words = getPageWords(pageIndex)
+        mutex.withLock {
+            if (closed) return@withContext emptyList()
+            elementCache[pageIndex]?.let { return@withContext it }
+            try {
+                if (pdfBoxInited.compareAndSet(false, true)) {
+                    PDFBoxResourceLoader.init(appContext)
+                }
+                val doc = document ?: PDDocument.load(file).also { document = it }
+                if (pageIndex >= doc.numberOfPages) {
+                    elementCache[pageIndex] = emptyList()
+                    return@withContext emptyList()
+                }
+                val page = doc.getPage(pageIndex)
+                val extracted = extractPageElements(page, words)
+                elementCache[pageIndex] = extracted
+                extracted
+            } catch (_: Throwable) {
+                val fallback = buildElementsFromWordsOnly(words, emptyList(), emptyList(), 1)
+                elementCache[pageIndex] = fallback
+                fallback
+            }
+        }
+    }
+
+    private fun extractPageElements(page: PDPage, words: List<PdfWordBox>): List<PdfElementBox> {
+        val box = page.cropBox ?: page.mediaBox
+        val boxL = box.lowerLeftX
+        val boxT = box.upperRightY
+        val boxW = box.width.coerceAtLeast(1f)
+        val boxH = box.height.coerceAtLeast(1f)
+        val rot = ((page.rotation % 360) + 360) % 360
+
+        fun toNorm(px: Float, py: Float): Offset {
+            val u = (px - boxL) / boxW
+            val v = (boxT - py) / boxH
+            val pair = when (rot) {
+                90 -> (1f - v) to u
+                180 -> (1f - u) to (1f - v)
+                270 -> v to (1f - u)
+                else -> u to v
+            }
+            return Offset(pair.first.coerceIn(0f, 1f), pair.second.coerceIn(0f, 1f))
+        }
+
+        data class NormBox(val l: Float, val t: Float, val r: Float, val b: Float) {
+            val w: Float get() = (r - l).coerceAtLeast(0f)
+            val h: Float get() = (b - t).coerceAtLeast(0f)
+        }
+
+        val rawImages = ArrayList<NormBox>()
+        val hRules = ArrayList<NormBox>()
+        val vRules = ArrayList<NormBox>()
+        val rectCells = ArrayList<NormBox>()
+
+        val streamInspector = object : PDFStreamEngine() {
+            private var curX = 0f
+            private var curY = 0f
+            private var hasCur = false
+
+            init {
+                addOperator(Concatenate())
+                addOperator(Save())
+                addOperator(Restore())
+            }
+
+            private fun transformByCtm(x: Float, y: Float): Pair<Float, Float> {
+                val m = graphicsState.currentTransformationMatrix
+                val tx = x * m.getValue(0, 0) + y * m.getValue(1, 0) + m.getValue(2, 0)
+                val ty = x * m.getValue(0, 1) + y * m.getValue(1, 1) + m.getValue(2, 1)
+                return tx to ty
+            }
+
+            private fun normBoundsOf(pts: List<Pair<Float, Float>>): NormBox {
+                var minX = Float.MAX_VALUE
+                var minY = Float.MAX_VALUE
+                var maxX = -Float.MAX_VALUE
+                var maxY = -Float.MAX_VALUE
+                for ((ux, uy) in pts) {
+                    val np = toNorm(ux, uy)
+                    if (np.x < minX) minX = np.x
+                    if (np.y < minY) minY = np.y
+                    if (np.x > maxX) maxX = np.x
+                    if (np.y > maxY) maxY = np.y
+                }
+                return NormBox(minX, minY, maxX, maxY)
+            }
+
+            override fun processOperator(operator: Operator, operands: MutableList<COSBase>?) {
+                super.processOperator(operator, operands)
+                val ops = operands ?: return
+                when (operator.name) {
+                    "Do" -> {
+                        val name = ops.firstOrNull() as? COSName ?: return
+                        val xobj = try { resources?.getXObject(name) } catch (_: Throwable) { null } ?: return
+                        if (xobj is PDImageXObject) {
+                            val corners = listOf(
+                                transformByCtm(0f, 0f),
+                                transformByCtm(1f, 0f),
+                                transformByCtm(0f, 1f),
+                                transformByCtm(1f, 1f)
+                            )
+                            val nb = normBoundsOf(corners)
+                            if (nb.w >= 0.045f && nb.h >= 0.035f) {
+                                rawImages.add(nb)
+                            }
+                        } else if (xobj is PDFormXObject) {
+                            try { showForm(xobj) } catch (_: Throwable) {}
+                        }
+                    }
+                    "m" -> {
+                        if (ops.size >= 2) {
+                            val x = (ops[0] as? COSNumber)?.floatValue()
+                            val y = (ops[1] as? COSNumber)?.floatValue()
+                            if (x != null && y != null) {
+                                curX = x; curY = y; hasCur = true
+                            }
+                        }
+                    }
+                    "l" -> {
+                        if (hasCur && ops.size >= 2) {
+                            val x = (ops[0] as? COSNumber)?.floatValue()
+                            val y = (ops[1] as? COSNumber)?.floatValue()
+                            if (x != null && y != null) {
+                                val nb = normBoundsOf(listOf(transformByCtm(curX, curY), transformByCtm(x, y)))
+                                if (nb.w >= 0.06f && nb.h <= 0.012f) hRules.add(nb)
+                                else if (nb.h >= 0.025f && nb.w <= 0.012f) vRules.add(nb)
+                                curX = x; curY = y
+                            }
+                        }
+                    }
+                    "re" -> {
+                        if (ops.size >= 4) {
+                            val x = (ops[0] as? COSNumber)?.floatValue()
+                            val y = (ops[1] as? COSNumber)?.floatValue()
+                            val w = (ops[2] as? COSNumber)?.floatValue()
+                            val h = (ops[3] as? COSNumber)?.floatValue()
+                            if (x != null && y != null && w != null && h != null) {
+                                val nb = normBoundsOf(
+                                    listOf(
+                                        transformByCtm(x, y),
+                                        transformByCtm(x + w, y),
+                                        transformByCtm(x, y + h),
+                                        transformByCtm(x + w, y + h)
+                                    )
+                                )
+                                when {
+                                    nb.w >= 0.06f && nb.h <= 0.012f -> hRules.add(nb)
+                                    nb.h >= 0.025f && nb.w <= 0.012f -> vRules.add(nb)
+                                    nb.w in 0.04f..0.95f && nb.h in 0.014f..0.60f -> rectCells.add(nb)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            streamInspector.processPage(page)
+        } catch (_: Throwable) {}
+
+        val out = ArrayList<PdfElementBox>()
+        var idSeq = 1
+
+        // 1. Add Images (skip full-page background scan if page has plenty of overlaid selectable text)
+        val hasSignificantText = words.size >= 12
+        val dedupImages = ArrayList<NormBox>()
+        for (img in rawImages) {
+            val isFullBg = hasSignificantText && img.w >= 0.94f && img.h >= 0.94f
+            if (isFullBg) continue
+            val dup = dedupImages.any {
+                abs(it.l - img.l) < 0.015f && abs(it.t - img.t) < 0.015f &&
+                    abs(it.r - img.r) < 0.015f && abs(it.b - img.b) < 0.015f
+            }
+            if (!dup) {
+                dedupImages.add(img)
+                out.add(
+                    PdfElementBox(
+                        id = idSeq++,
+                        kind = PdfElementKind.Image,
+                        label = "Image",
+                        left = img.l,
+                        top = img.t,
+                        right = img.r,
+                        bottom = img.b
+                    )
+                )
+            }
+        }
+
+        // 2. Detect Ruled Table Grids from clustered horizontal+vertical rules or grid cell rectangles
+        val gridPrimitives = ArrayList<NormBox>(hRules.size + vRules.size + rectCells.size)
+        gridPrimitives.addAll(hRules)
+        gridPrimitives.addAll(vRules)
+        gridPrimitives.addAll(rectCells)
+
+        val ruledTables = ArrayList<PdfElementBox>()
+        if (gridPrimitives.size >= 4) {
+            val visited = BooleanArray(gridPrimitives.size)
+            val pad = 0.018f
+            for (i in gridPrimitives.indices) {
+                if (visited[i]) continue
+                val queue = ArrayDeque<Int>()
+                val cluster = ArrayList<NormBox>()
+                queue.add(i)
+                visited[i] = true
+                while (queue.isNotEmpty()) {
+                    val cur = queue.removeFirst()
+                    val a = gridPrimitives[cur]
+                    cluster.add(a)
+                    for (j in gridPrimitives.indices) {
+                        if (visited[j]) continue
+                        val b = gridPrimitives[j]
+                        if (a.l - pad <= b.r && a.r + pad >= b.l && a.t - pad <= b.b && a.b + pad >= b.t) {
+                            visited[j] = true
+                            queue.add(j)
+                        }
+                    }
+                }
+                if (cluster.size >= 4) {
+                    val l = cluster.minOf { it.l }
+                    val t = cluster.minOf { it.t }
+                    val r = cluster.maxOf { it.r }
+                    val b = cluster.maxOf { it.b }
+                    val spanW = r - l
+                    val spanH = b - t
+                    val innerWords = words.filter { w ->
+                        val cx = (w.left + w.right) / 2f
+                        val cy = (w.top + w.bottom) / 2f
+                        cx in (l - 0.01f)..(r + 0.01f) && cy in (t - 0.01f)..(b + 0.01f)
+                    }
+                    val distinctRows = innerWords.map { it.lineId }.distinct().size
+                    if (spanW >= 0.18f && spanH >= 0.05f && distinctRows >= 2) {
+                        val tableText = formatTableWordsAsTsv(innerWords)
+                        ruledTables.add(
+                            PdfElementBox(
+                                id = idSeq++,
+                                kind = PdfElementKind.Table,
+                                label = "Table",
+                                left = l,
+                                top = t,
+                                right = r,
+                                bottom = b,
+                                text = tableText
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        out.addAll(ruledTables)
+
+        // 3. Add borderless Tables + Text Blocks from word layout
+        out.addAll(buildElementsFromWordsOnly(words, ruledTables, dedupImages.map { Offset(it.l, it.t) }, idSeq))
+        return out
+    }
+
+    private fun formatTableWordsAsTsv(words: List<PdfWordBox>): String {
+        if (words.isEmpty()) return ""
+        val byLine = words.groupBy { it.lineId }.entries.sortedBy { it.value.minOf { w -> w.top } }
+        val sb = StringBuilder()
+        for ((rowIdx, entry) in byLine.withIndex()) {
+            val rowWords = entry.value.sortedBy { it.left }
+            if (rowIdx > 0) sb.appendLine()
+            for (wi in rowWords.indices) {
+                val cur = rowWords[wi]
+                if (wi > 0) {
+                    val prev = rowWords[wi - 1]
+                    val gap = cur.left - prev.right
+                    if (gap > 0.032f) sb.append('\t') else sb.append(' ')
+                }
+                sb.append(cur.text)
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun buildElementsFromWordsOnly(
+        words: List<PdfWordBox>,
+        existingTables: List<PdfElementBox>,
+        @Suppress("UNUSED_PARAMETER") unusedMarker: List<Offset>,
+        startId: Int
+    ): List<PdfElementBox> {
+        if (words.isEmpty()) return emptyList()
+        var idSeq = startId
+        val out = ArrayList<PdfElementBox>()
+
+        // Exclude words already inside a ruled table
+        val remainingWords = words.filter { w ->
+            val cx = (w.left + w.right) / 2f
+            val cy = (w.top + w.bottom) / 2f
+            existingTables.none { tbl ->
+                cx in (tbl.left - 0.01f)..(tbl.right + 0.01f) && cy in (tbl.top - 0.01f)..(tbl.bottom + 0.01f)
+            }
+        }
+        if (remainingWords.isEmpty()) return out
+
+        data class LineRow(
+            val lineId: Int,
+            val words: List<PdfWordBox>,
+            val l: Float,
+            val t: Float,
+            val r: Float,
+            val b: Float,
+            val colCount: Int
+        )
+
+        val rows = remainingWords.groupBy { it.lineId }.entries
+            .map { (lid, ws) ->
+                val sorted = ws.sortedBy { it.left }
+                var cols = 1
+                for (i in 1 until sorted.size) {
+                    if (sorted[i].left - sorted[i - 1].right > 0.042f) cols++
+                }
+                LineRow(
+                    lineId = lid,
+                    words = sorted,
+                    l = sorted.minOf { it.left },
+                    t = sorted.minOf { it.top },
+                    r = sorted.maxOf { it.right },
+                    b = sorted.maxOf { it.bottom },
+                    colCount = cols
+                )
+            }
+            .sortedBy { it.t }
+
+        // Group consecutive rows into either borderless Tables (>= 3 multi-col rows) or TextBlocks
+        val usedRow = BooleanArray(rows.size)
+        var i = 0
+        while (i < rows.size) {
+            if (rows[i].colCount >= 2) {
+                var j = i + 1
+                while (j < rows.size) {
+                    val prev = rows[j - 1]
+                    val cur = rows[j]
+                    val lh = (prev.b - prev.t).coerceAtLeast(0.012f)
+                    if (cur.colCount >= 2 && (cur.t - prev.b) <= lh * 2.4f) {
+                        j++
+                    } else break
+                }
+                if (j - i >= 3) {
+                    val slice = rows.subList(i, j)
+                    val allWs = slice.flatMap { it.words }
+                    out.add(
+                        PdfElementBox(
+                            id = idSeq++,
+                            kind = PdfElementKind.Table,
+                            label = "Table",
+                            left = slice.minOf { it.l },
+                            top = slice.minOf { it.t },
+                            right = slice.maxOf { it.r },
+                            bottom = slice.maxOf { it.b },
+                            text = formatTableWordsAsTsv(allWs)
+                        )
+                    )
+                    for (k in i until j) usedRow[k] = true
+                    i = j
+                    continue
+                }
+            }
+            i++
+        }
+
+        // Group remaining rows into cohesive TextBlocks (paragraphs)
+        var curGroup = ArrayList<LineRow>()
+        fun flushParagraph() {
+            if (curGroup.isEmpty()) return
+            val txt = curGroup.joinToString("\n") { r -> r.words.joinToString(" ") { it.text } }.trim()
+            if (txt.isNotEmpty()) {
+                out.add(
+                    PdfElementBox(
+                        id = idSeq++,
+                        kind = PdfElementKind.TextBlock,
+                        label = "Text block",
+                        left = curGroup.minOf { it.l },
+                        top = curGroup.minOf { it.t },
+                        right = curGroup.maxOf { it.r },
+                        bottom = curGroup.maxOf { it.b },
+                        text = txt
+                    )
+                )
+            }
+            curGroup = ArrayList()
+        }
+
+        for (idx in rows.indices) {
+            if (usedRow[idx]) {
+                flushParagraph()
+                continue
+            }
+            val row = rows[idx]
+            if (curGroup.isEmpty()) {
+                curGroup.add(row)
+            } else {
+                val prev = curGroup.last()
+                val lh = (prev.b - prev.t).coerceAtLeast(0.012f)
+                val vGap = row.t - prev.b
+                val horizOverlap = minOf(row.r, prev.r) >= maxOf(row.l, prev.l) - 0.08f
+                if (vGap <= lh * 1.65f && vGap >= -lh * 0.5f && horizOverlap) {
+                    curGroup.add(row)
+                } else {
+                    flushParagraph()
+                    curGroup.add(row)
+                }
+            }
+        }
+        flushParagraph()
+        return out
+    }
 
     suspend fun getPageWords(pageIndex: Int): List<PdfWordBox> = withContext(Dispatchers.IO) {
         if (closed || pageIndex < 0) return@withContext emptyList()
@@ -364,6 +852,7 @@ private class PdfTextEngine(
         if (closed) return
         closed = true
         pageCache.clear()
+        elementCache.clear()
         try { document?.close() } catch (_: Throwable) {}
         document = null
     }
@@ -469,6 +958,52 @@ private class PdfRenderEngine(
                 null
             } finally {
                 try { page?.close() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    suspend fun cropPageRegionToPng(
+        pageIndex: Int,
+        leftNorm: Float,
+        topNorm: Float,
+        rightNorm: Float,
+        bottomNorm: Float,
+        destFile: File
+    ): Result<File> = withContext(Dispatchers.IO) {
+        if (closed || pageIndex !in 0 until pageCount) {
+            return@withContext Result.failure(IllegalStateException("Invalid page"))
+        }
+        mutex.withLock {
+            if (closed) return@withContext Result.failure(IllegalStateException("PDF closed"))
+            var page: PdfRenderer.Page? = null
+            var fullBmp: Bitmap? = null
+            var croppedBmp: Bitmap? = null
+            try {
+                page = renderer.openPage(pageIndex)
+                val ratio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
+                val outW = 1800
+                val outH = (outW / ratio.coerceIn(0.35f, 3.0f)).roundToInt().coerceIn(360, 3200)
+                fullBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                android.graphics.Canvas(fullBmp).drawColor(android.graphics.Color.WHITE)
+                page.render(fullBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+
+                val x0 = (leftNorm * outW).roundToInt().coerceIn(0, outW - 2)
+                val y0 = (topNorm * outH).roundToInt().coerceIn(0, outH - 2)
+                val x1 = (rightNorm * outW).roundToInt().coerceIn(x0 + 2, outW)
+                val y1 = (bottomNorm * outH).roundToInt().coerceIn(y0 + 2, outH)
+                croppedBmp = Bitmap.createBitmap(fullBmp, x0, y0, x1 - x0, y1 - y0)
+                FileOutputStream(destFile).use { fos ->
+                    croppedBmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    fos.flush()
+                }
+                Result.success(destFile)
+            } catch (t: Throwable) {
+                try { destFile.delete() } catch (_: Exception) {}
+                Result.failure(t)
+            } finally {
+                try { page?.close() } catch (_: Exception) {}
+                try { croppedBmp?.recycle() } catch (_: Exception) {}
+                try { fullBmp?.recycle() } catch (_: Exception) {}
             }
         }
     }
@@ -751,9 +1286,11 @@ fun PdfViewerOverlayScreen(
     var activeDrawingPage by remember { mutableIntStateOf(-1) }
     var activeDrawingStroke by remember { mutableStateOf<PdfMarkupStroke?>(null) }
 
-    // Selectable text state
+    // Selectable text & elements state
     val pageWordsMap = remember(item.fullRelativePath) { mutableStateMapOf<Int, List<PdfWordBox>>() }
+    val pageElementsMap = remember(item.fullRelativePath) { mutableStateMapOf<Int, List<PdfElementBox>>() }
     var textSelection by remember(item.fullRelativePath) { mutableStateOf<PdfTextSelection?>(null) }
+    var elementSelection by remember(item.fullRelativePath) { mutableStateOf<PdfElementSelection?>(null) }
     var isDraggingSelectionHandle by remember { mutableStateOf(false) }
 
     // Find in PDF state
@@ -908,6 +1445,9 @@ fun PdfViewerOverlayScreen(
             textSelection != null -> {
                 textSelection = null
             }
+            elementSelection != null -> {
+                elementSelection = null
+            }
             markupEnabled -> {
                 markupEnabled = false
                 hudVisible = true
@@ -984,6 +1524,68 @@ fun PdfViewerOverlayScreen(
             vm.showToast("Highlighted selection")
         }
         textSelection = null
+    }
+
+    fun copyPdfTextToClipboard(text: String, toast: String = "Copied to clipboard") {
+        if (text.isBlank()) return
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("PDF Element", text))
+            vm.showToast(toast)
+        } catch (_: Exception) {
+            vm.showToast("Could not copy text")
+        }
+    }
+
+    fun highlightSelectedPdfElement() {
+        val elSel = elementSelection ?: return
+        val el = elSel.element
+        val midY = (el.top + el.bottom) / 2f
+        val hNorm = (el.bottom - el.top).coerceIn(0.02f, 0.14f)
+        val stroke = PdfMarkupStroke(
+            tool = PdfMarkupTool.Highlighter,
+            colorArgb = activeHighlighterColor.toArgb(),
+            widthNorm = hNorm,
+            points = listOf(Offset(el.left, midY), Offset(el.right, midY))
+        )
+        pushUndo(elSel.pageIndex)
+        strokesByPage[elSel.pageIndex] = strokesByPage[elSel.pageIndex].orEmpty() + stroke
+        vm.showToast("Highlighted ${el.kind.label.lowercase()}")
+        elementSelection = null
+    }
+
+    fun exportSelectedPdfImageElement(shareAfter: Boolean) {
+        val eng = engine ?: return
+        val elSel = elementSelection ?: return
+        val el = elSel.element
+        val base = item.name.substringBeforeLast('.', item.name)
+        scope.launch {
+            processingLabel = if (shareAfter) "Preparing image..." else "Saving image..."
+            val outFile = if (shareAfter) {
+                File(context.cacheDir, "${base}_p${elSel.pageIndex + 1}_img_${System.currentTimeMillis()}.png")
+            } else {
+                vm.repo.createUniqueFileIn(item.pathSegments, "${base}_p${elSel.pageIndex + 1}_image.png")
+            }
+            val res = eng.cropPageRegionToPng(
+                pageIndex = elSel.pageIndex,
+                leftNorm = el.left,
+                topNorm = el.top,
+                rightNorm = el.right,
+                bottomNorm = el.bottom,
+                destFile = outFile
+            )
+            processingLabel = null
+            res.onSuccess { saved ->
+                if (shareAfter) {
+                    vm.shareFileWithMime(saved, "image/png")
+                } else {
+                    vm.onPdfExported(saved, "Saved ${saved.name}")
+                }
+            }.onFailure { err ->
+                vm.showToast(err.message ?: "Could not export image")
+            }
+            elementSelection = null
+        }
     }
 
     fun saveAnnotatedPdf() {
@@ -1203,9 +1805,13 @@ fun PdfViewerOverlayScreen(
             }
             val tEng = textEngine ?: return@LaunchedEffect
             for (idx in listOf(currentPage, currentPage + 1, currentPage - 1)) {
-                if (idx in 0 until eng.pageCount && !pageWordsMap.containsKey(idx)) {
-                    val words = tEng.getPageWords(idx)
-                    pageWordsMap[idx] = words
+                if (idx in 0 until eng.pageCount) {
+                    if (!pageWordsMap.containsKey(idx)) {
+                        pageWordsMap[idx] = tEng.getPageWords(idx)
+                    }
+                    if (!pageElementsMap.containsKey(idx)) {
+                        pageElementsMap[idx] = tEng.getPageElements(idx)
+                    }
                 }
             }
         }
@@ -1327,15 +1933,16 @@ fun PdfViewerOverlayScreen(
 
             // Single-finger tap, double-tap zoom, zoomed pan, and Single-Page horizontal swipe (when NOT in markup)
             val normalSingleFingerModifier = Modifier
-                .pointerInput(viewMode, markupEnabled, showSettingsMenu, textSelection) {
+                .pointerInput(viewMode, markupEnabled, showSettingsMenu, textSelection, elementSelection) {
                     if (markupEnabled) return@pointerInput
                     detectTapGestures(
                         onTap = {
                             if (showSettingsMenu) {
                                 showSettingsMenu = false
                                 settingsPage = PdfSettingsPage.Main
-                            } else if (textSelection != null) {
+                            } else if (textSelection != null || elementSelection != null) {
                                 textSelection = null
+                                elementSelection = null
                             } else {
                                 hudVisible = !hudVisible
                             }
@@ -1446,12 +2053,22 @@ fun PdfViewerOverlayScreen(
                                 pointerTrail = pointerTrail.filter { it.pageIndex == pageIdx },
                                 pointerTick = pointerTick,
                                 words = pageWordsMap[pageIdx],
+                                elements = pageElementsMap[pageIdx],
                                 onWordsLoaded = { loaded -> pageWordsMap[pageIdx] = loaded },
+                                onElementsLoaded = { loaded -> pageElementsMap[pageIdx] = loaded },
                                 textSelection = textSelection?.takeIf { it.pageIndex == pageIdx },
+                                elementSelection = elementSelection?.takeIf { it.pageIndex == pageIdx },
                                 searchMatches = searchMatches.filter { it.pageIndex == pageIdx },
                                 activeSearchMatch = searchMatches.getOrNull(activeMatchIndex)?.takeIf { it.pageIndex == pageIdx },
                                 selectionAccent = p.accent,
-                                onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onUpdateTextSelection = { newSel ->
+                                    elementSelection = null
+                                    textSelection = newSel
+                                },
+                                onUpdateElementSelection = { newEl ->
+                                    textSelection = null
+                                    elementSelection = newEl
+                                },
                                 onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
                                 onNoTextFound = { vm.showToast("No selectable text on this page") },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -1535,12 +2152,22 @@ fun PdfViewerOverlayScreen(
                                 pointerTrail = pointerTrail.filter { it.pageIndex == safePage },
                                 pointerTick = pointerTick,
                                 words = pageWordsMap[safePage],
+                                elements = pageElementsMap[safePage],
                                 onWordsLoaded = { loaded -> pageWordsMap[safePage] = loaded },
+                                onElementsLoaded = { loaded -> pageElementsMap[safePage] = loaded },
                                 textSelection = textSelection?.takeIf { it.pageIndex == safePage },
+                                elementSelection = elementSelection?.takeIf { it.pageIndex == safePage },
                                 searchMatches = searchMatches.filter { it.pageIndex == safePage },
                                 activeSearchMatch = searchMatches.getOrNull(activeMatchIndex)?.takeIf { it.pageIndex == safePage },
                                 selectionAccent = p.accent,
-                                onUpdateTextSelection = { newSel -> textSelection = newSel },
+                                onUpdateTextSelection = { newSel ->
+                                    elementSelection = null
+                                    textSelection = newSel
+                                },
+                                onUpdateElementSelection = { newEl ->
+                                    textSelection = null
+                                    elementSelection = newEl
+                                },
                                 onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
                                 onNoTextFound = { vm.showToast("No selectable text on this page") },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -1596,7 +2223,7 @@ fun PdfViewerOverlayScreen(
             item.name.substringBeforeLast('.', item.name).ifBlank { item.name }
         }
         AnimatedVisibility(
-            visible = hudVisible || showSettingsMenu || markupEnabled || textSelection != null || isSearchOpen,
+            visible = hudVisible || showSettingsMenu || markupEnabled || textSelection != null || elementSelection != null || isSearchOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1894,7 +2521,7 @@ fun PdfViewerOverlayScreen(
             )
         }
 
-        // 4. Floating Text Selection Action Bar (Copy / Highlight / Select All / Close)
+        // 4a. Floating Text Selection Action Bar (Copy / Highlight / Element / All / Close)
         AnimatedVisibility(
             visible = textSelection != null && !markupEnabled,
             enter = fadeIn() + slideInVertically { it / 2 },
@@ -1902,16 +2529,25 @@ fun PdfViewerOverlayScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = 14.dp, vertical = 16.dp)
         ) {
+            val curSel = textSelection
+            val containingEl = remember(curSel, pageWordsMap, pageElementsMap) {
+                if (curSel == null) null
+                else {
+                    val word = pageWordsMap[curSel.pageIndex]?.getOrNull(curSel.minIndex)
+                    val els = pageElementsMap[curSel.pageIndex].orEmpty()
+                    if (word != null) findContainingPdfElementForWord(els, word) else null
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(Brush.verticalGradient(listOf(Color(0xF21C2230), Color(0xEE12151D))))
                     .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 SelectionActionPill(
                     icon = BrokenIcons.ContentCopy,
@@ -1927,6 +2563,18 @@ fun PdfViewerOverlayScreen(
                     highlighted = false,
                     onClick = { highlightCurrentTextSelection() }
                 )
+                if (containingEl != null && curSel != null) {
+                    SelectionActionPill(
+                        icon = BrokenIcons.FitScreen,
+                        label = if (containingEl.kind == PdfElementKind.Table) "Table" else "Block",
+                        accentColor = Color.White,
+                        highlighted = false,
+                        onClick = {
+                            textSelection = null
+                            elementSelection = PdfElementSelection(curSel.pageIndex, containingEl)
+                        }
+                    )
+                }
                 SelectionActionPill(
                     icon = BrokenIcons.Check,
                     label = "All",
@@ -1943,7 +2591,7 @@ fun PdfViewerOverlayScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(Color(0x22FFFFFF))
                         .clickable { textSelection = null }
@@ -1952,8 +2600,94 @@ fun PdfViewerOverlayScreen(
                         imageVector = BrokenIcons.Close,
                         contentDescription = "Clear selection",
                         tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
+                }
+            }
+        }
+
+        // 4b. Floating Element Selection Action Bar (Images: Save/Share; Tables/Text Blocks: Copy/Highlight)
+        AnimatedVisibility(
+            visible = elementSelection != null && textSelection == null && !markupEnabled,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 16.dp)
+        ) {
+            elementSelection?.let { elSel ->
+                val el = elSel.element
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xF21C2230), Color(0xEE12151D))))
+                        .border(1.dp, p.accent.copy(alpha = 0.55f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = el.kind.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.accent,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                    if (el.kind == PdfElementKind.Image) {
+                        SelectionActionPill(
+                            icon = BrokenIcons.Save,
+                            label = "Save",
+                            accentColor = p.accent,
+                            highlighted = true,
+                            onClick = { exportSelectedPdfImageElement(shareAfter = false) }
+                        )
+                        SelectionActionPill(
+                            icon = BrokenIcons.Share,
+                            label = "Share",
+                            accentColor = Color.White,
+                            highlighted = false,
+                            onClick = { exportSelectedPdfImageElement(shareAfter = true) }
+                        )
+                    } else {
+                        if (el.text.isNotBlank()) {
+                            SelectionActionPill(
+                                icon = BrokenIcons.ContentCopy,
+                                label = if (el.kind == PdfElementKind.Table) "Copy table" else "Copy text",
+                                accentColor = p.accent,
+                                highlighted = true,
+                                onClick = {
+                                    copyPdfTextToClipboard(
+                                        el.text,
+                                        if (el.kind == PdfElementKind.Table) "Copied table to clipboard" else "Copied text to clipboard"
+                                    )
+                                    elementSelection = null
+                                }
+                            )
+                        }
+                        SelectionActionPill(
+                            icon = BrokenIcons.Highlight,
+                            label = "Highlight",
+                            accentColor = Color(0xFFFFD60A),
+                            highlighted = false,
+                            onClick = { highlightSelectedPdfElement() }
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x22FFFFFF))
+                            .clickable { elementSelection = null }
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.Close,
+                            contentDescription = "Clear element selection",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1961,7 +2695,7 @@ fun PdfViewerOverlayScreen(
         // 5. Minimal Bottom Page Indicator Pill (matching < and > chevrons)
         val totalPages = activeEngine?.pageCount ?: 0
         AnimatedVisibility(
-            visible = hudVisible && !markupEnabled && textSelection == null && totalPages > 0,
+            visible = hudVisible && !markupEnabled && textSelection == null && elementSelection == null && totalPages > 0,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
@@ -2205,12 +2939,16 @@ private fun PdfPageSurface(
     pointerTrail: List<PointerTrailPoint>,
     pointerTick: Int,
     words: List<PdfWordBox>?,
+    elements: List<PdfElementBox>?,
     onWordsLoaded: (List<PdfWordBox>) -> Unit,
+    onElementsLoaded: (List<PdfElementBox>) -> Unit,
     textSelection: PdfTextSelection?,
+    elementSelection: PdfElementSelection?,
     searchMatches: List<PdfSearchMatch>,
     activeSearchMatch: PdfSearchMatch?,
     selectionAccent: Color,
     onUpdateTextSelection: (PdfTextSelection?) -> Unit,
+    onUpdateElementSelection: (PdfElementSelection?) -> Unit,
     onDraggingHandleChange: (Boolean) -> Unit,
     onNoTextFound: () -> Unit,
     onLongPressHaptic: () -> Unit,
@@ -2349,10 +3087,13 @@ private fun PdfPageSurface(
 
     // Keep latest state via rememberUpdatedState so pointerInput NEVER restarts mid-drag!
     val latestWords by rememberUpdatedState(words)
+    val latestElements by rememberUpdatedState(elements)
     val latestSelection by rememberUpdatedState(textSelection)
     val latestOnUpdateSel by rememberUpdatedState(onUpdateTextSelection)
+    val latestOnUpdateElemSel by rememberUpdatedState(onUpdateElementSelection)
     val latestOnDragHandleChange by rememberUpdatedState(onDraggingHandleChange)
     val latestOnWordsLoaded by rememberUpdatedState(onWordsLoaded)
+    val latestOnElementsLoaded by rememberUpdatedState(onElementsLoaded)
     val latestOnNoText by rememberUpdatedState(onNoTextFound)
     val latestOnHaptic by rememberUpdatedState(onLongPressHaptic)
 
@@ -2456,31 +3197,40 @@ private fun PdfPageSurface(
                         if (ev == null) {
                             longPressed = true
                             val resolvedWords = loadedWords ?: latestWords ?: textEngine?.getCachedWords(pageIndex)
-                            if (resolvedWords == null && textEngine != null) {
+                            val resolvedElements = latestElements ?: textEngine?.getCachedElements(pageIndex)
+                            if ((resolvedWords == null || resolvedElements == null) && textEngine != null) {
                                 pageScope.launch {
-                                    val fetched = textEngine.getPageWords(pageIndex)
-                                    latestOnWordsLoaded(fetched)
-                                    val idx = findWordIndexNear(fetched, downNorm, 0.09f)
-                                    if (idx >= 0) {
+                                    val fetchedWords = resolvedWords ?: textEngine.getPageWords(pageIndex).also { latestOnWordsLoaded(it) }
+                                    val fetchedEls = resolvedElements ?: textEngine.getPageElements(pageIndex).also { latestOnElementsLoaded(it) }
+                                    val wordHit = findWordIndexNear(fetchedWords, downNorm, 0.065f)
+                                    val elHit = findPdfElementAt(fetchedEls, downNorm)
+                                    if (wordHit >= 0) {
                                         latestOnHaptic()
-                                        latestOnUpdateSel(PdfTextSelection(pageIndex, idx, idx))
-                                    } else if (fetched.isEmpty()) {
+                                        latestOnUpdateSel(PdfTextSelection(pageIndex, wordHit, wordHit))
+                                    } else if (elHit != null) {
+                                        latestOnHaptic()
+                                        latestOnUpdateElemSel(PdfElementSelection(pageIndex, elHit))
+                                    } else if (fetchedWords.isEmpty() && fetchedEls.isEmpty()) {
                                         latestOnNoText()
                                     }
                                 }
                                 return@awaitEachGesture
-                            } else if (resolvedWords.isNullOrEmpty()) {
-                                latestOnNoText()
-                                return@awaitEachGesture
                             } else {
                                 loadedWords = resolvedWords
-                                val hit = findWordIndexNear(resolvedWords, downNorm, 0.09f)
-                                if (hit >= 0) {
-                                    activeAnchor = hit
+                                val wordHit = if (!resolvedWords.isNullOrEmpty()) findWordIndexNear(resolvedWords, downNorm, 0.065f) else -1
+                                if (wordHit >= 0) {
+                                    activeAnchor = wordHit
                                     latestOnDragHandleChange(true)
                                     latestOnHaptic()
-                                    latestOnUpdateSel(PdfTextSelection(pageIndex, hit, hit))
+                                    latestOnUpdateSel(PdfTextSelection(pageIndex, wordHit, wordHit))
                                 } else {
+                                    val elHit = findPdfElementAt(resolvedElements.orEmpty(), downNorm)
+                                    if (elHit != null) {
+                                        latestOnHaptic()
+                                        latestOnUpdateElemSel(PdfElementSelection(pageIndex, elHit))
+                                    } else if (resolvedWords.isNullOrEmpty()) {
+                                        latestOnNoText()
+                                    }
                                     return@awaitEachGesture
                                 }
                             }
@@ -2548,10 +3298,11 @@ private fun PdfPageSurface(
             )
         }
 
-        // Markup + Find-in-PDF Highlights + Selectable Text Highlight + Laser Pointer Canvas overlay
+        // Markup + Find-in-PDF Highlights + Selected Element + Selectable Text + Laser Pointer Canvas overlay
         val hasSel = textSelection != null && !words.isNullOrEmpty()
+        val hasElSel = elementSelection != null
         val hasSearchHits = searchMatches.isNotEmpty() && !words.isNullOrEmpty()
-        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty() || hasSel || hasSearchHits) {
+        if (strokes.isNotEmpty() || activeStroke != null || pointerTrail.isNotEmpty() || hasSel || hasElSel || hasSearchHits) {
             val tickSnapshot = pointerTick
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -2621,6 +3372,35 @@ private fun PdfPageSurface(
                                 )
                             }
                         }
+                    }
+                }
+
+                // 1c. Selected Element frame + 4 corner handles (Image / Table / Text block)
+                if (elementSelection != null) {
+                    val el = elementSelection.element
+                    val l = el.left * w
+                    val t = el.top * h
+                    val r = el.right * w
+                    val b = el.bottom * h
+                    val tl = Offset(l, t)
+                    val sz = Size((r - l).coerceAtLeast(4f), (b - t).coerceAtLeast(4f))
+                    drawRoundRect(
+                        color = selectionAccent.copy(alpha = 0.14f),
+                        topLeft = tl,
+                        size = sz,
+                        cornerRadius = CornerRadius(6f, 6f)
+                    )
+                    drawRoundRect(
+                        color = selectionAccent,
+                        topLeft = tl,
+                        size = sz,
+                        cornerRadius = CornerRadius(6f, 6f),
+                        style = Stroke(width = 3f)
+                    )
+                    val cornerR = (w * 0.012f).coerceIn(5f, 10f)
+                    for (pt in listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b))) {
+                        drawCircle(selectionAccent, radius = cornerR, center = pt)
+                        drawCircle(Color.White, radius = cornerR * 0.48f, center = pt)
                     }
                 }
 
