@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -131,12 +132,19 @@ jobs:
       - name: Sync App Version and Update Permissions
         env:
           RUN_NUM: ${{ github.run_number }}
+          GH_REF: ${{ github.ref }}
+          GH_REF_NAME: ${{ github.ref_name }}
         run: |
           python3 - << 'PYEOF'
           import os, re
 
           run_num = int(os.environ.get("RUN_NUM", "1") or "1")
-          ver_name = f"2.0.{run_num}"
+          gh_ref = os.environ.get("GH_REF", "")
+          gh_ref_name = os.environ.get("GH_REF_NAME", "")
+          if gh_ref.startswith("refs/tags/") and gh_ref_name:
+              ver_name = gh_ref_name.lstrip("vV") or f"2.0.{run_num}"
+          else:
+              ver_name = f"2.0.{run_num}"
 
           # 1. Stamp versionCode & versionName into build.gradle(.kts)
           gradle_candidates = [
@@ -267,16 +275,22 @@ jobs:
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk out/Glimpse.apk
 
-      - name: Upload Glimpse.apk Artifact
+      # 1. FOR NORMAL PUSHES: Temporary test download (deletes in 3 days)
+      - name: Save Test Build
+        if: "!startsWith(github.ref, 'refs/tags/')"
         uses: actions/upload-artifact@v4
         with:
-          name: Glimpse-apk
+          name: Glimpse-test-build
           path: out/Glimpse.apk
+          retention-days: 3
 
-      - name: Publish to GitHub Release
+      # 2. FOR VERSION TAGS (v*): Official GitHub Release
+      - name: Publish Official Release
+        if: "startsWith(github.ref, 'refs/tags/')"
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: Glimpse v2.0.${{ github.run_number }}
+          tag_name: ${{ github.ref_name }}
+          name: Glimpse ${{ github.ref_name }}
           files: out/Glimpse.apk
+          generate_release_notes: true
           make_latest: true
