@@ -136,8 +136,8 @@ fun HomeTabContent(
         val navPillH = 58.dp * m.scale
         val bottomNavReserve = navBarInset + navPillH + 24.dp
 
-        val sectionCount = 2 + (if (showRecent) 1 else 0) + (if (showPinned) 1 else 0)
-        val totalSectionGaps = fixedSectionGap * (sectionCount - 1)
+        // Reserve full 4-section proportions so hiding Recent or Pinned Folders leaves empty space instead of stretching Storage or Categories
+        val totalSectionGaps = fixedSectionGap * 3
 
         // Exact fixed overhead inside sections (headers, row gaps, label lines)
         val shortcutsHeaderH = 26.dp
@@ -148,7 +148,7 @@ fun HomeTabContent(
             (shortcutsInnerGap * rowCount) +
             ((circleToLabelGap + labelLineH) * rowCount)
 
-        val recentFixedOverhead = if (showRecent) (20.dp + 8.dp) else 0.dp
+        val recentFixedOverhead = 20.dp + 8.dp
 
         val usableH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(300.dp)
         val flexH = (usableH - totalSectionGaps - shortcutsFixedOverhead - recentFixedOverhead).coerceAtLeast(180.dp)
@@ -156,14 +156,14 @@ fun HomeTabContent(
         // Proportional weights summing to 1.0f so Pinned Folders sit cleanly above the nav pill on any screen
         val wStorage = 0.345f
         val wShortcuts = 0.112f * rowCount
-        val wRecent = if (showRecent) 0.333f else 0f
-        val wPinned = if (showPinned) 0.098f else 0f
+        val wRecent = 0.333f
+        val wPinned = 0.098f
         val wTotal = (wStorage + wShortcuts + wRecent + wPinned).coerceAtLeast(0.1f)
 
         val storageH = (flexH * (wStorage / wTotal)).coerceAtLeast(112.dp)
         val circleSize = (flexH * (0.112f / wTotal)).coerceAtLeast(42.dp)
-        val recentCardH = if (showRecent) (flexH * (wRecent / wTotal)).coerceAtLeast(108.dp) else 0.dp
-        val pinPillH = if (showPinned) (flexH * (wPinned / wTotal)).coerceAtLeast(36.dp) else 0.dp
+        val recentCardH = (flexH * (wRecent / wTotal)).coerceAtLeast(108.dp)
+        val pinPillH = (flexH * (wPinned / wTotal)).coerceAtLeast(36.dp)
 
         val elemScale = (storageH / 160.dp).coerceIn(0.84f, 1.45f)
         val isSplitScreenCompact = maxHeight < 460.dp

@@ -537,9 +537,6 @@ fun MusicPlayerOverlayScreen(
                             )
                         }
                         1 -> FullLyricsSection(
-                            item = activeItem,
-                            details = details,
-                            artwork = artwork,
                             lyrics = lyrics,
                             activeLineIndex = activeLineIndex,
                             effectivePosMs = effectivePosMs,
@@ -549,15 +546,11 @@ fun MusicPlayerOverlayScreen(
                             onSeekToMs = { targetMs ->
                                 vm.seekAudioTo((targetMs - vm.lyricsOffsetMs).coerceAtLeast(0L))
                             },
-                            onPickLrc = { lrcPicker.launch(arrayOf("*/*")) },
-                            onOpenMore = { showMoreSheet = true }
+                            onPickLrc = { lrcPicker.launch(arrayOf("*/*")) }
                         )
                         else -> QueueSection(
                             vm = vm,
-                            details = details,
-                            artwork = artwork,
-                            accentColor = accentDot,
-                            onOpenMore = { showMoreSheet = true }
+                            accentColor = accentDot
                         )
                     }
                 }
@@ -579,15 +572,17 @@ fun MusicPlayerOverlayScreen(
                             .background(Color(0x55FFFFFF))
                     )
                     Spacer(Modifier.height(6.dp))
+                    val headerTitle = details?.title ?: activeItem.name.substringBeforeLast('.', activeItem.name)
+                    val headerArtist = details?.artist ?: (activeItem.pathSegments.lastOrNull() ?: "Unknown artist")
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = if (playerPage == 0) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(glassBrush)
                                 .clickable {
@@ -602,7 +597,7 @@ fun MusicPlayerOverlayScreen(
                                 imageVector = BrokenIcons.ArrowBack,
                                 contentDescription = if (playerPage != 0) "Back to player" else "Back",
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             LiquidGlassRimOverlay(
                                 shape = CircleShape,
@@ -612,7 +607,108 @@ fun MusicPlayerOverlayScreen(
                             )
                         }
 
-                        if (vm.bgPlayEnabled) {
+                        if (playerPage != 0) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x28FFFFFF))
+                            ) {
+                                if (artwork != null && !artwork.isRecycled) {
+                                    Image(
+                                        bitmap = artwork.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = BrokenIcons.MusicNote,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (playerPage == 1) headerTitle else "Playing Queue",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (playerPage == 1) {
+                                        headerArtist
+                                    } else {
+                                        "${vm.audioQueue.size} track${if (vm.audioQueue.size == 1) "" else "s"} · $headerTitle"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = Color(0xB8FFFFFF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (vm.bgPlayEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(glassBrush)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(accentDot)
+                                        )
+                                        Text(
+                                            text = "BG",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    LiquidGlassRimOverlay(
+                                        shape = CircleShape,
+                                        isDark = true,
+                                        strokeWidthDp = 1.15f,
+                                        modifier = Modifier.matchParentSize()
+                                    )
+                                }
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(glassBrush)
+                                    .clickable { showMoreSheet = true }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.MoreHoriz,
+                                    contentDescription = "More",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                LiquidGlassRimOverlay(
+                                    shape = CircleShape,
+                                    isDark = true,
+                                    strokeWidthDp = 1.15f,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
+                        } else if (vm.bgPlayEnabled) {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -1026,9 +1122,6 @@ private fun NowPlayingCoverSection(
 
 @Composable
 private fun FullLyricsSection(
-    item: FileItem,
-    details: AudioTrackDetails?,
-    artwork: Bitmap?,
     lyrics: ParsedLyrics?,
     activeLineIndex: Int,
     effectivePosMs: Long,
@@ -1036,11 +1129,8 @@ private fun FullLyricsSection(
     fontScale: Float,
     romanizeMode: RomanizeMode,
     onSeekToMs: (Long) -> Unit,
-    onPickLrc: () -> Unit,
-    onOpenMore: () -> Unit
+    onPickLrc: () -> Unit
 ) {
-    val displayTitle = details?.title ?: item.name.substringBeforeLast('.', item.name)
-    val displayArtist = details?.artist ?: (item.pathSegments.lastOrNull() ?: "Unknown artist")
     val listState = rememberLazyListState()
 
     LaunchedEffect(activeLineIndex) {
@@ -1058,65 +1148,8 @@ private fun FullLyricsSection(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(top = 64.dp, start = 22.dp, end = 22.dp)
+            .padding(top = 68.dp, start = 22.dp, end = 22.dp)
     ) {
-        // Compact Track Header (19312.png: small rounded art + Title/Artist + More button)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x28FFFFFF))
-            ) {
-                if (artwork != null && !artwork.isRecycled) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayTitle,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = displayArtist,
-                    fontSize = 13.sp,
-                    color = Color(0xB8FFFFFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x28FFFFFF))
-                    .border(1.dp, Color(0x36FFFFFF), CircleShape)
-                    .clickable(onClick = onOpenMore)
-            ) {
-                Icon(BrokenIcons.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
 
         // Lyrics body
         if (lyrics == null || lyrics.lines.isEmpty()) {
@@ -1337,75 +1370,14 @@ private fun FullLyricsSection(
 @Composable
 private fun QueueSection(
     vm: GlimpseViewModel,
-    details: AudioTrackDetails?,
-    artwork: Bitmap?,
-    accentColor: Color,
-    onOpenMore: () -> Unit
+    accentColor: Color
 ) {
-    val activeItem = vm.currentAudioTrack
-    val displayTitle = details?.title ?: (activeItem?.name?.substringBeforeLast('.') ?: "Queue")
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(top = 64.dp, start = 20.dp, end = 20.dp)
+            .padding(top = 72.dp, start = 20.dp, end = 20.dp)
     ) {
-        // Compact header
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x28FFFFFF))
-            ) {
-                if (artwork != null && !artwork.isRecycled) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(BrokenIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Playing Queue",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Text(
-                    text = "${vm.audioQueue.size} track${if (vm.audioQueue.size == 1) "" else "s"} · $displayTitle",
-                    fontSize = 12.sp,
-                    color = Color(0xB8FFFFFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x28FFFFFF))
-                    .border(1.dp, Color(0x36FFFFFF), CircleShape)
-                    .clickable(onClick = onOpenMore)
-            ) {
-                Icon(BrokenIcons.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
 
         // Shuffle & Repeat quick chips
         Row(
