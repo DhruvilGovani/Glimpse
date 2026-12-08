@@ -312,6 +312,11 @@ fun TextViewerOverlayScreen(
         Brush.linearGradient(listOf(Color(0x3DFFFFFF), Color(0x18FFFFFF)))
     }
     val glassBorder = Color(0x66FFFFFF)
+    val textBackdrop = rememberLiquidBackdropState()
+    BindLiquidBackdropScroll(readListState, textBackdrop)
+    BindLiquidBackdropScroll(readHorizScroll, textBackdrop)
+    BindLiquidBackdropScroll(editVertScroll, textBackdrop)
+    BindLiquidBackdropScroll(editHorizScroll, textBackdrop)
     val gutterDigits = totalLines.toString().length.coerceAtLeast(2)
     val gutterWidthDp = (gutterDigits * 9 + 18).dp
 
@@ -329,7 +334,12 @@ fun TextViewerOverlayScreen(
             maxOf(viewportWidthDp, gutter + textW)
         }
 
-        // 1. Main Pitch-Black Code / Text Surface
+        // 1. Main Pitch-Black Code / Text Surface (captured into textBackdrop)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .captureLiquidBackdrop(textBackdrop)
+        ) {
         if (isLoading) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Text("Opening file...", color = Color(0x99FFFFFF), fontSize = 14.sp)
@@ -540,6 +550,7 @@ fun TextViewerOverlayScreen(
                 }
             }
         }
+        }
 
         // 2. Top Floating Glass Overlays: Back + Title Pill (with line count & inline Search) + More (•••)
         Column(
@@ -555,41 +566,45 @@ fun TextViewerOverlayScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                DarkViewerLiquidGlassSurface(
+                    shape = CircleShape,
+                    backdrop = textBackdrop,
+                    blurDp = 6f,
+                    tintTop = Color(0x56101522),
+                    tintBottom = Color(0x740A0E16),
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(CircleShape)
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, CircleShape)
                         .clickable { handleBackAction() }
                 ) {
-                    Icon(
-                        imageVector = BrokenIcons.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = BrokenIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                DarkViewerLiquidGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    backdrop = textBackdrop,
+                    blurDp = 6f,
+                    isActive = isSearchOpen,
+                    accentColor = p.accent,
+                    tintTop = if (isSearchOpen) Color(0xCE141822) else Color(0x56101522),
+                    tintBottom = if (isSearchOpen) Color(0xDC0C0F16) else Color(0x740A0E16),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (isSearchOpen) Brush.linearGradient(listOf(Color(0xE6141822), Color(0xDC0C0F16)))
-                            else glassBrush
-                        )
-                        .border(
-                            1.dp,
-                            if (isSearchOpen) p.accent.copy(alpha = 0.85f) else glassBorder,
-                            RoundedCornerShape(24.dp)
-                        )
-                        .padding(start = 16.dp, end = 6.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 16.dp, end = 6.dp)
+                    ) {
                     if (isSearchOpen) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
@@ -690,30 +705,29 @@ fun TextViewerOverlayScreen(
                             )
                         }
                     }
+                    }
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
+                DarkViewerLiquidGlassSurface(
+                    shape = CircleShape,
+                    backdrop = textBackdrop,
+                    blurDp = 6f,
+                    isActive = showMoreMenu,
+                    accentColor = Color.White,
+                    tintTop = Color(0x56101522),
+                    tintBottom = Color(0x740A0E16),
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (showMoreMenu) Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x36FFFFFF)))
-                            else glassBrush
-                        )
-                        .border(
-                            1.dp,
-                            if (showMoreMenu) Color(0xCCFFFFFF) else glassBorder,
-                            CircleShape
-                        )
                         .clickable { showMoreMenu = !showMoreMenu }
                 ) {
-                    Icon(
-                        imageVector = BrokenIcons.MoreHoriz,
-                        contentDescription = "More options",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = BrokenIcons.MoreHoriz,
+                            contentDescription = "More options",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 

@@ -415,6 +415,8 @@ fun PptViewerOverlayScreen(
     var processingLabel by remember { mutableStateOf<String?>(null) }
 
     val continuousListState = rememberLazyListState()
+    val viewerBackdrop = rememberLiquidBackdropState()
+    BindLiquidBackdropScroll(continuousListState, viewerBackdrop)
 
     val hasAnyMarkup by remember {
         derivedStateOf { strokesBySlide.values.any { it.isNotEmpty() } }
@@ -1002,6 +1004,11 @@ fun PptViewerOverlayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .captureLiquidBackdrop(viewerBackdrop)
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .then(twoFingerNavModifier)
                     .then(normalSingleFingerModifier)
                     .graphicsLayer {
@@ -1177,6 +1184,7 @@ fun PptViewerOverlayScreen(
                     }
                 }
             }
+            }
         }
 
         // 2. Minimal Top Overlay (Back + Presentation Title without .pptx/.ppt + inline Search + More)
@@ -1203,13 +1211,12 @@ fun PptViewerOverlayScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    DarkViewerLiquidGlassSurface(
+                        shape = CircleShape,
+                        backdrop = viewerBackdrop,
+                        blurDp = 8f,
                         modifier = Modifier
                             .size(46.dp)
-                            .clip(CircleShape)
-                            .background(glassBrush)
-                            .border(1.dp, glassBorder, CircleShape)
                             .clickable {
                                 if (isSearchOpen) {
                                     isSearchOpen = false
@@ -1221,25 +1228,35 @@ fun PptViewerOverlayScreen(
                                 }
                             }
                     ) {
-                        Icon(
-                            imageVector = BrokenIcons.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = BrokenIcons.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    DarkViewerLiquidGlassSurface(
+                        shape = RoundedCornerShape(23.dp),
+                        backdrop = viewerBackdrop,
+                        blurDp = 8f,
+                        isActive = isSearchOpen,
+                        accentColor = p.accent,
+                        tintTop = if (isSearchOpen) Color(0xCC161C28) else Color(0x700E131E),
+                        tintBottom = if (isSearchOpen) Color(0xDF10141E) else Color(0x900A0E17),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
-                            .clip(RoundedCornerShape(23.dp))
-                            .background(if (isSearchOpen) Brush.linearGradient(listOf(Color(0xD91A1F2B), Color(0xCC12151E))) else glassBrush)
-                            .border(1.dp, if (isSearchOpen) p.accent.copy(alpha = 0.85f) else glassBorder, RoundedCornerShape(23.dp))
-                            .padding(start = 16.dp, end = 6.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 16.dp, end = 6.dp)
+                        ) {
                         if (isSearchOpen) {
                             Box(
                                 contentAlignment = Alignment.CenterStart,
@@ -1328,31 +1345,28 @@ fun PptViewerOverlayScreen(
                                 )
                             }
                         }
+                        }
                     }
 
                     // More button (three dots) in top right
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    DarkViewerLiquidGlassSurface(
+                        shape = CircleShape,
+                        backdrop = viewerBackdrop,
+                        blurDp = 8f,
+                        isActive = showMoreMenu,
+                        accentColor = Color.White,
                         modifier = Modifier
                             .size(46.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (showMoreMenu) Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x36FFFFFF)))
-                                else glassBrush
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (showMoreMenu) Color(0xCCFFFFFF) else glassBorder,
-                                shape = CircleShape
-                            )
                             .clickable { showMoreMenu = !showMoreMenu }
                     ) {
-                        Icon(
-                            imageVector = BrokenIcons.MoreHoriz,
-                            contentDescription = "More options",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = BrokenIcons.MoreHoriz,
+                                contentDescription = "More options",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1628,14 +1642,15 @@ fun PptViewerOverlayScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                DarkViewerLiquidGlassSurface(
+                    shape = CircleShape,
+                    backdrop = viewerBackdrop,
+                    blurDp = 8f
+                ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xCC14171F))
-                        .border(1.dp, Color(0x45FFFFFF), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     if (totalSlides > 1) {
                         Box(
@@ -1691,24 +1706,26 @@ fun PptViewerOverlayScreen(
                         }
                     }
                 }
+                }
 
                 if (zoomScale > 1.05f) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xCC14171F))
-                            .border(1.dp, p.accent.copy(alpha = 0.7f), CircleShape)
-                            .clickable {
-                                zoomScale = 1f
-                                panOffset = Offset.Zero
-                            }
-                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                    DarkViewerLiquidGlassSurface(
+                        shape = CircleShape,
+                        backdrop = viewerBackdrop,
+                        blurDp = 8f,
+                        isActive = true,
+                        accentColor = p.accent,
+                        modifier = Modifier.clickable {
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
+                        }
                     ) {
                         Text(
                             text = String.format("%.1fx · Reset", zoomScale),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = p.accent
+                            color = p.accent,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                         )
                     }
                 }

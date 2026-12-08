@@ -88,10 +88,17 @@ import com.glimpse.files.ui.GlimpseViewModel
 import com.glimpse.files.ui.HomeTabContent
 import com.glimpse.files.ui.HomeUpdatePromptSheet
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
+import com.glimpse.files.ui.LiquidSheetPortalHost
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalGlimpsePalette
+import com.glimpse.files.ui.LocalLiquidSheetPortal
+import com.glimpse.files.ui.LocalSceneBackdrop
+import com.glimpse.files.ui.LocalWallpaperBackdrop
 import com.glimpse.files.ui.LocalWallpaperRootBounds
 import com.glimpse.files.ui.WallpaperRootBounds
+import com.glimpse.files.ui.captureLiquidBackdrop
+import com.glimpse.files.ui.rememberLiquidBackdropState
+import com.glimpse.files.ui.rememberLiquidSheetPortalState
 import com.glimpse.files.ui.MiniMusicPlayerDisc
 import com.glimpse.files.ui.MiniMusicTitleBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
@@ -217,8 +224,16 @@ fun GlimpseAppRoot(
 
     val rootView = LocalView.current
     var rootWallBounds by remember { mutableStateOf(WallpaperRootBounds()) }
+    val wallpaperBackdrop = rememberLiquidBackdropState()
+    val sceneBackdrop = rememberLiquidBackdropState()
+    val sheetPortalState = rememberLiquidSheetPortalState()
 
-    CompositionLocalProvider(LocalWallpaperRootBounds provides rootWallBounds) {
+    CompositionLocalProvider(
+        LocalWallpaperRootBounds provides rootWallBounds,
+        LocalWallpaperBackdrop provides wallpaperBackdrop,
+        LocalSceneBackdrop provides sceneBackdrop,
+        LocalLiquidSheetPortal provides sheetPortalState
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -232,147 +247,160 @@ fun GlimpseAppRoot(
                 )
             }
     ) {
-        LiquidWallpaper()
-
-        // Main Home / Browse Shell
-        Column(
+        // Recorded Scene Layer: Wallpaper + Main Shell + Overlays (floating pill & sheets refract this live)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .captureLiquidBackdrop(sceneBackdrop)
         ) {
-            // Header
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .fillMaxSize()
+                    .captureLiquidBackdrop(wallpaperBackdrop)
             ) {
-                Text(
-                    text = "Glimpse",
-                    fontSize = (24f * m.fontScale).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                    color = p.ink
-                )
+                LiquidWallpaper()
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (vm.activeTab == 1) {
+            // Main Home / Browse Shell
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            ) {
+                // Header
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "Glimpse",
+                        fontSize = (24f * m.fontScale).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
+                        color = p.ink
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (vm.activeTab == 1) {
+                            GlassCircleButton(
+                                icon = BrokenIcons.Add,
+                                contentDescription = "New folder or file",
+                                onClick = { vm.showCreateDialog = true }
+                            )
+                        }
                         GlassCircleButton(
-                            icon = BrokenIcons.Add,
-                            contentDescription = "New folder or file",
-                            onClick = { vm.showCreateDialog = true }
+                            icon = BrokenIcons.Search,
+                            contentDescription = "Search",
+                            onClick = { vm.openOverlay(OverlayScreen.Search) }
+                        )
+                        GlassCircleButton(
+                            icon = BrokenIcons.Settings,
+                            contentDescription = "Settings",
+                            onClick = { vm.openOverlay(OverlayScreen.Settings) }
                         )
                     }
-                    GlassCircleButton(
-                        icon = BrokenIcons.Search,
-                        contentDescription = "Search",
-                        onClick = { vm.openOverlay(OverlayScreen.Search) }
-                    )
-                    GlassCircleButton(
-                        icon = BrokenIcons.Settings,
-                        contentDescription = "Settings",
-                        onClick = { vm.openOverlay(OverlayScreen.Settings) }
-                    )
                 }
-            }
 
-            if (!vm.hasAccess) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    GlassCard(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(24.dp)
-                        ) {
-                            Text("Allow access to your files", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.ink)
-                            Text(
-                                "Glimpse needs All files access permission to manage your storage.",
-                                fontSize = 13.sp,
-                                color = p.muted,
-                                textAlign = TextAlign.Center
-                            )
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(p.accent.copy(alpha = 0.36f))
-                                    .clickable(onClick = onRequestAccess)
-                                    .padding(vertical = 13.dp)
+                if (!vm.hasAccess) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                    ) {
+                        GlassCard(shape = RoundedCornerShape(24.dp), highDetailDispersion = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(24.dp)
                             ) {
-                                Text("Open settings", fontWeight = FontWeight.Bold, color = p.ink)
+                                Text("Allow access to your files", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                                Text(
+                                    "Glimpse needs All files access permission to manage your storage.",
+                                    fontSize = 13.sp,
+                                    color = p.muted,
+                                    textAlign = TextAlign.Center
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(p.accent.copy(alpha = 0.36f))
+                                        .clickable(onClick = onRequestAccess)
+                                        .padding(vertical = 13.dp)
+                                ) {
+                                    Text("Open settings", fontWeight = FontWeight.Bold, color = p.ink)
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                AnimatedContent(
-                    targetState = vm.activeTab,
-                    transitionSpec = {
-                        (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(initialScale = 0.97f)) togetherWith
-                            (fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(targetScale = 0.97f))
-                    },
-                    label = "tabSwitch",
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) { tab ->
-                    if (tab == 0) {
-                        HomeTabContent(vm = vm)
-                    } else {
-                        BrowseTabContent(vm = vm)
+                } else {
+                    AnimatedContent(
+                        targetState = vm.activeTab,
+                        transitionSpec = {
+                            (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(initialScale = 0.97f)) togetherWith
+                                (fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(targetScale = 0.97f))
+                        },
+                        label = "tabSwitch",
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { tab ->
+                        if (tab == 0) {
+                            HomeTabContent(vm = vm)
+                        } else {
+                            BrowseTabContent(vm = vm)
+                        }
                     }
                 }
             }
-        }
 
-        // Overlay Stack (Category, Search, Storage Analytics, More, Recycle Bin, FTP, Settings, Zip Inspector)
-        AnimatedVisibility(
-            visible = topOverlay != null,
-            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { it / 14 },
-            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 14 }
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Full-screen touch barrier behind overlay content so empty-space taps never leak to Home/Browse
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                down.consume()
-                                do {
-                                    val event = awaitPointerEvent()
-                                    event.changes.forEach { it.consume() }
-                                } while (event.changes.any { it.pressed })
+            // Overlay Stack (Category, Search, Storage Analytics, More, Recycle Bin, FTP, Settings, Zip Inspector)
+            AnimatedVisibility(
+                visible = topOverlay != null,
+                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                    slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { it / 14 },
+                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                    slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 14 }
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Full-screen touch barrier behind overlay content so empty-space taps never leak to Home/Browse
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        event.changes.forEach { it.consume() }
+                                    } while (event.changes.any { it.pressed })
+                                }
                             }
-                        }
-                )
-                when (val screen = topOverlay) {
-                    is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
-                    OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
-                    OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
-                    OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
-                    OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
-                    OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
-                    OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
-                    is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.PptViewer -> PptViewerOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.DocxViewer -> DocxViewerOverlayScreen(item = screen.item, vm = vm)
-                    is OverlayScreen.TextViewer -> TextViewerOverlayScreen(item = screen.item, vm = vm)
-                    OverlayScreen.PrivateWallet -> PrivateWalletOverlayScreen(vm = vm)
-                    null -> Unit
+                    )
+                    when (val screen = topOverlay) {
+                        is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
+                        OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
+                        OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
+                        OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
+                        OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
+                        OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
+                        OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
+                        is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.PptViewer -> PptViewerOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.DocxViewer -> DocxViewerOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.TextViewer -> TextViewerOverlayScreen(item = screen.item, vm = vm)
+                        OverlayScreen.PrivateWallet -> PrivateWalletOverlayScreen(vm = vm)
+                        null -> Unit
+                    }
                 }
             }
         }
@@ -500,7 +528,11 @@ fun GlimpseAppRoot(
                 .padding(bottom = 88.dp, start = 24.dp, end = 24.dp)
         ) {
             vm.toastMessage?.let { msg ->
-                GlassCard(shape = RoundedCornerShape(20.dp)) {
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    useSceneBackdrop = true,
+                    highDetailDispersion = true
+                ) {
                     Text(
                         text = msg,
                         fontSize = 13.sp,
@@ -579,6 +611,12 @@ fun GlimpseAppRoot(
                 onDismiss = { vm.dismissHomeUpdatePrompt(neverAgain = false) }
             )
         }
+
+        // In-Window Liquid Glass Bottom Sheet Portal Host (captures live scene underneath)
+        LiquidSheetPortalHost(
+            portalState = sheetPortalState,
+            sceneBackdrop = sceneBackdrop
+        )
     }
     }
 }

@@ -167,18 +167,23 @@ fun HomeTabContent(
 
         val elemScale = (storageH / 160.dp).coerceIn(0.84f, 1.45f)
         val isSplitScreenCompact = maxHeight < 460.dp
+        val compactScrollState = rememberScrollState()
+        if (isSplitScreenCompact) {
+            BindLiquidBackdropScroll(compactScrollState)
+        }
 
         Column(
             verticalArrangement = Arrangement.spacedBy(fixedSectionGap),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isSplitScreenCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .then(if (isSplitScreenCompact) Modifier.verticalScroll(compactScrollState) else Modifier)
                 .padding(start = 16.dp, end = 16.dp, top = topPad, bottom = bottomNavReserve)
         ) {
             // 1. Storage Card (proportional height, compact internal layout matching red box 1)
             val storageInteraction = remember { MutableInteractionSource() }
             GlassCard(
                 shape = RoundedCornerShape(22.dp),
+                highDetailDispersion = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(storageH)
@@ -239,6 +244,7 @@ fun HomeTabContent(
                     }
 
                     val pieBtnSize = 44.dp * elemScale
+                    val pieShape = RoundedCornerShape(15.dp)
                     val pieInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
@@ -246,9 +252,8 @@ fun HomeTabContent(
                             .align(Alignment.BottomEnd)
                             .size(pieBtnSize)
                             .springPress(pieInteraction, 0.90f)
-                            .shadow(8.dp, RoundedCornerShape(15.dp), ambientColor = p.shadowColor, spotColor = p.shadowColor)
-                            .clip(RoundedCornerShape(15.dp))
-                            .border(1.dp, p.pillBorder, RoundedCornerShape(15.dp))
+                            .shadow(8.dp, pieShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                            .clip(pieShape)
                             .clickable(interactionSource = pieInteraction, indication = null) {
                                 vm.openOverlay(OverlayScreen.StorageAnalytics)
                             }
@@ -256,6 +261,8 @@ fun HomeTabContent(
                         FrostedGlassBackdrop(
                             tintTop = p.pillFillTop,
                             tintBottom = p.pillFillBottom,
+                            shape = pieShape,
+                            highDetailDispersion = true,
                             modifier = Modifier.matchParentSize()
                         )
                         Icon(
@@ -263,6 +270,12 @@ fun HomeTabContent(
                             contentDescription = "Storage analytics",
                             tint = p.accent,
                             modifier = Modifier.size(22.dp * elemScale)
+                        )
+                        LiquidGlassRimOverlay(
+                            shape = pieShape,
+                            isDark = p.isDark,
+                            strokeWidthDp = 1.25f,
+                            modifier = Modifier.matchParentSize()
                         )
                     }
                 }
@@ -288,7 +301,6 @@ fun HomeTabContent(
                             .springPress(customInteraction, 0.94f)
                             .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(CircleShape)
-                            .border(1.dp, p.pillBorder, CircleShape)
                             .clickable(interactionSource = customInteraction, indication = null) {
                                 vm.loadTrash()
                                 showCustomizeShortcuts = true
@@ -297,6 +309,8 @@ fun HomeTabContent(
                         FrostedGlassBackdrop(
                             tintTop = p.pillFillTop,
                             tintBottom = p.pillFillBottom,
+                            shape = CircleShape,
+                            highDetailDispersion = true,
                             modifier = Modifier.matchParentSize()
                         )
                         Row(
@@ -317,6 +331,12 @@ fun HomeTabContent(
                                 color = p.ink
                             )
                         }
+                        LiquidGlassRimOverlay(
+                            shape = CircleShape,
+                            isDark = p.isDark,
+                            strokeWidthDp = 1.2f,
+                            modifier = Modifier.matchParentSize()
+                        )
                     }
                 }
 
@@ -342,25 +362,33 @@ fun HomeTabContent(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(circleSize)
-                                        .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                                        .shadow(8.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                                         .clip(CircleShape)
-                                        .border(1.dp, p.cardBorder, CircleShape)
                                 ) {
                                     FrostedGlassBackdrop(
                                         tintTop = p.cardFill,
                                         tintBottom = p.cardFillBottom,
+                                        shape = CircleShape,
+                                        highDetailDispersion = true,
                                         modifier = Modifier.matchParentSize()
                                     )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(spec.color.copy(alpha = if (p.isDark) 0.16f else 0.12f))
+                                            .background(spec.color.copy(alpha = if (p.isDark) 0.14f else 0.10f))
                                     )
                                     Icon(
                                         imageVector = spec.icon,
                                         contentDescription = spec.label,
                                         tint = spec.color,
                                         modifier = Modifier.size(circleIconSize)
+                                    )
+                                    LiquidGlassRimOverlay(
+                                        shape = CircleShape,
+                                        isDark = p.isDark,
+                                        accentGlow = spec.color.copy(alpha = if (p.isDark) 0.55f else 0.42f),
+                                        strokeWidthDp = 1.3f,
+                                        modifier = Modifier.matchParentSize()
                                     )
                                 }
                                 Spacer(Modifier.height(5.dp))
@@ -430,6 +458,8 @@ fun HomeTabContent(
                                     val cardInteraction = remember { MutableInteractionSource() }
                                     GlassCard(
                                         shape = RoundedCornerShape(22.dp),
+                                        selected = false,
+                                        highDetailDispersion = true,
                                         modifier = Modifier
                                             .width(cardWidth)
                                             .height(recentCardH)
@@ -492,6 +522,7 @@ fun HomeTabContent(
                         val pinInteraction = remember { MutableInteractionSource() }
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
+                            highDetailDispersion = true,
                             modifier = Modifier
                                 .height(pinPillH)
                                 .springPress(pinInteraction, 0.94f)
@@ -530,6 +561,7 @@ fun HomeTabContent(
                         val addPinInteraction = remember { MutableInteractionSource() }
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
+                            highDetailDispersion = true,
                             modifier = Modifier
                                 .height(pinPillH)
                                 .springPress(addPinInteraction, 0.94f)
@@ -924,8 +956,10 @@ fun BrowseTabContent(
             }
         } else if (vm.settings.isGridView) {
             val browseScrollKey = "browse:${vm.currentPath.joinToString("/")}"
+            val gridState = vm.gridStateFor(browseScrollKey)
+            BindLiquidBackdropScroll(gridState)
             LazyVerticalGrid(
-                state = vm.gridStateFor(browseScrollKey),
+                state = gridState,
                 columns = GridCells.Fixed(vm.settings.gridColumns),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -947,8 +981,10 @@ fun BrowseTabContent(
             }
         } else {
             val browseScrollKey = "browse:${vm.currentPath.joinToString("/")}"
+            val listState = vm.listStateFor(browseScrollKey)
+            BindLiquidBackdropScroll(listState)
             LazyColumn(
-                state = vm.listStateFor(browseScrollKey),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize()
@@ -997,13 +1033,15 @@ fun FloatingLiquidNavPill(
         modifier = modifier
             .width(pillWidth)
             .height(58.dp * m.scale)
-            .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .shadow(16.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
-            .border(1.dp, p.pillBorder, CircleShape)
     ) {
         FrostedGlassBackdrop(
             tintTop = p.pillFillTop,
             tintBottom = p.pillFillBottom,
+            shape = CircleShape,
+            useSceneBackdrop = true,
+            highDetailDispersion = true,
             modifier = Modifier.matchParentSize()
         )
         Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
@@ -1037,15 +1075,21 @@ fun FloatingLiquidNavPill(
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (p.isDark) 0.22f else 0.78f),
-                                    p.accent.copy(alpha = 0.36f)
+                                    Color.White.copy(alpha = if (p.isDark) 0.24f else 0.72f),
+                                    p.accent.copy(alpha = if (p.isDark) 0.34f else 0.26f)
                                 )
                             )
                         )
-                        .border(0.8.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-                )
+                ) {
+                    LiquidGlassRimOverlay(
+                        shape = CircleShape,
+                        isDark = p.isDark,
+                        strokeWidthDp = 1.2f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavTabBtn(
@@ -1066,6 +1110,12 @@ fun FloatingLiquidNavPill(
             }
         }
         }
+        LiquidGlassRimOverlay(
+            shape = CircleShape,
+            isDark = p.isDark,
+            strokeWidthDp = 1.45f,
+            modifier = Modifier.matchParentSize()
+        )
     }
 }
 

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -221,8 +222,10 @@ fun CategoryOverlayScreen(
                 }
             } else if (vm.settings.isGridView) {
                 val catScrollKey = "cat:${category.key}"
+                val catGridState = vm.gridStateFor(catScrollKey)
+                BindLiquidBackdropScroll(catGridState)
                 LazyVerticalGrid(
-                    state = vm.gridStateFor(catScrollKey),
+                    state = catGridState,
                     columns = GridCells.Fixed(vm.settings.gridColumns),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -244,8 +247,10 @@ fun CategoryOverlayScreen(
                 }
             } else {
                 val catScrollKey = "cat:${category.key}"
+                val catListState = vm.listStateFor(catScrollKey)
+                BindLiquidBackdropScroll(catListState)
                 LazyColumn(
-                    state = vm.listStateFor(catScrollKey),
+                    state = catListState,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
                     modifier = Modifier.fillMaxSize()
@@ -326,8 +331,10 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                     )
                 }
             } else {
+                val searchListState = vm.listStateFor("search")
+                BindLiquidBackdropScroll(searchListState)
                 LazyColumn(
-                    state = vm.listStateFor("search"),
+                    state = searchListState,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     modifier = Modifier.fillMaxSize()
@@ -640,7 +647,10 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                     )
                 }
             } else {
+                val binListState = rememberLazyListState()
+                BindLiquidBackdropScroll(binListState)
                 LazyColumn(
+                    state = binListState,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1165,6 +1175,63 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     )
                                 }
 
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Glass style", color = p.ink)
+                                    val glassPresets = listOf(
+                                        Triple("Clear Liquid", 2f to 0.24f, 1.05f),
+                                        Triple("Soft Liquid", 6f to 0.36f, 0.85f),
+                                        Triple("Frosted", 18f to 0.60f, 0.45f)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        glassPresets.forEach { (label, pair, refr) ->
+                                            val active = kotlin.math.abs(s.blurRadius - pair.first) < 1.5f &&
+                                                kotlin.math.abs(s.glassOpacity - pair.second) < 0.06f &&
+                                                kotlin.math.abs(s.glassRefraction - refr) < 0.12f
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(if (active) p.accentSoft else Color(0x22808080))
+                                                    .border(
+                                                        width = if (active) 1.4.dp else 1.dp,
+                                                        color = if (active) p.accent else Color.Transparent,
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
+                                                    .clickable {
+                                                        vm.updateSettings(
+                                                            s.copy(
+                                                                blurRadius = pair.first,
+                                                                glassOpacity = pair.second,
+                                                                glassRefraction = refr
+                                                            )
+                                                        )
+                                                    }
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (active) p.accent else p.ink,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SliderOptionColumn(
+                                    title = "Liquid refraction",
+                                    valueLabel = "${(s.glassRefraction * 100).roundToInt()}%",
+                                    value = s.glassRefraction,
+                                    range = 0f..1.20f,
+                                    onValueChange = { vm.updateSettings(s.copy(glassRefraction = it)) }
+                                )
+
                                 SliderOptionColumn(
                                     title = "Glass blur",
                                     valueLabel = "${s.blurRadius.roundToInt()} dp",
@@ -1177,7 +1244,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     title = "Glass opacity",
                                     valueLabel = "${(s.glassOpacity * 100).roundToInt()}%",
                                     value = s.glassOpacity,
-                                    range = 0.20f..0.95f,
+                                    range = 0.10f..0.95f,
                                     onValueChange = { vm.updateSettings(s.copy(glassOpacity = it)) }
                                 )
 
@@ -2476,58 +2543,59 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
         }
     }
 
-    val glassBrush = remember {
-        Brush.linearGradient(
-            listOf(Color(0x42FFFFFF), Color(0x1CFFFFFF))
-        )
-    }
-    val glassBorder = Color(0x6EFFFFFF)
+    val imageBackdrop = rememberLiquidBackdropState()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Image canvas with pinch-to-zoom, pan & double-tap zoom
-        val currentBmp = bitmap
-        if (isLoading) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Loading image...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
-            }
-        } else if (currentBmp == null || currentBmp.isRecycled) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Unable to load image.", color = Color(0xB3FFFFFF), fontSize = 14.sp)
-            }
-        } else {
-            Image(
-                bitmap = currentBmp.asImageBitmap(),
-                contentDescription = item.displayName(p.showFileExtensions),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(item.fullRelativePath) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                if (scale > 1.05f) {
-                                    scale = 1f
-                                    offset = Offset.Zero
-                                } else {
-                                    scale = 2.5f
+        // Image canvas with pinch-to-zoom, pan & double-tap zoom (captured into imageBackdrop)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .captureLiquidBackdrop(imageBackdrop)
+        ) {
+            val currentBmp = bitmap
+            if (isLoading) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text("Loading image...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                }
+            } else if (currentBmp == null || currentBmp.isRecycled) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text("Unable to load image.", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                }
+            } else {
+                Image(
+                    bitmap = currentBmp.asImageBitmap(),
+                    contentDescription = item.displayName(p.showFileExtensions),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(item.fullRelativePath) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (scale > 1.05f) {
+                                        scale = 1f
+                                        offset = Offset.Zero
+                                    } else {
+                                        scale = 2.5f
+                                    }
                                 }
-                            }
-                        )
-                    }
-                    .transformable(state = transformState)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x
-                        translationY = offset.y
-                    }
-            )
+                            )
+                        }
+                        .transformable(state = transformState)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
+                )
+            }
         }
 
-        // Two simple unblurred glass overlays: (1) Back button, (2) File name
+        // Two real-time liquid glass overlays: (1) Back button, (2) File name
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2536,43 +2604,53 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // 1. Back button glass overlay (no blur)
-            Box(
-                contentAlignment = Alignment.Center,
+            // 1. Back button liquid glass overlay
+            DarkViewerLiquidGlassSurface(
+                shape = CircleShape,
+                backdrop = imageBackdrop,
+                blurDp = 6f,
+                tintTop = Color(0x460D121E),
+                tintBottom = Color(0x66080B12),
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(CircleShape)
-                    .background(glassBrush)
-                    .border(1.dp, glassBorder, CircleShape)
                     .clickable { vm.popOverlay() }
             ) {
-                Icon(
-                    imageVector = BrokenIcons.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = BrokenIcons.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
-            // 2. File name glass overlay (no blur)
-            Box(
-                contentAlignment = Alignment.CenterStart,
+            // 2. File name liquid glass overlay
+            DarkViewerLiquidGlassSurface(
+                shape = RoundedCornerShape(23.dp),
+                backdrop = imageBackdrop,
+                blurDp = 6f,
+                tintTop = Color(0x460D121E),
+                tintBottom = Color(0x66080B12),
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .height(46.dp)
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(glassBrush)
-                    .border(1.dp, glassBorder, RoundedCornerShape(23.dp))
-                    .padding(horizontal = 16.dp)
             ) {
-                Text(
-                    text = item.displayName(p.showFileExtensions),
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Text(
+                        text = item.displayName(p.showFileExtensions),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

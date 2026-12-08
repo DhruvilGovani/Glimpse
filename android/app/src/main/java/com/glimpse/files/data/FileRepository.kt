@@ -120,14 +120,29 @@ class FileRepository(private val ctx: Context) {
         } else {
             HomeShortcutKey.DEFAULT_KEYS
         }
+        val migratedGlass = prefs.getBoolean("liquid_glass_migrated_v1", false)
+        var loadedBlur = prefs.getFloat("blur", 6f)
+        var loadedOpacity = prefs.getFloat("glass_opacity", 0.36f)
+        if (!migratedGlass) {
+            if (kotlin.math.abs(loadedBlur - 22f) < 0.01f && kotlin.math.abs(loadedOpacity - 0.62f) < 0.01f) {
+                loadedBlur = 6f
+                loadedOpacity = 0.36f
+            }
+            prefs.edit()
+                .putBoolean("liquid_glass_migrated_v1", true)
+                .putFloat("blur", loadedBlur)
+                .putFloat("glass_opacity", loadedOpacity)
+                .apply()
+        }
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             accentHue = prefs.getFloat("hue", 200f),
             wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
             customWallpaperPath = prefs.getString("custom_wallpaper", null),
             wallpaperDim = prefs.getFloat("wallpaper_dim", 0.22f),
-            blurRadius = prefs.getFloat("blur", 22f),
-            glassOpacity = prefs.getFloat("glass_opacity", 0.62f),
+            blurRadius = loadedBlur.coerceIn(0f, 36f),
+            glassOpacity = loadedOpacity.coerceIn(0.10f, 0.95f),
+            glassRefraction = prefs.getFloat("glass_refraction", 0.85f).coerceIn(0f, 1.25f),
             cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
             appFont = AppFont.fromKey(fontKey),
             customFontPath = prefs.getString("custom_font_path", null),
@@ -177,6 +192,8 @@ class FileRepository(private val ctx: Context) {
             .putFloat("wallpaper_dim", s.wallpaperDim)
             .putFloat("blur", s.blurRadius)
             .putFloat("glass_opacity", s.glassOpacity)
+            .putFloat("glass_refraction", s.glassRefraction)
+            .putBoolean("liquid_glass_migrated_v1", true)
             .putString("corner_style", s.cornerStyle.key)
             .putString("app_font", s.appFont.key)
             .putString("custom_font_path", s.customFontPath)

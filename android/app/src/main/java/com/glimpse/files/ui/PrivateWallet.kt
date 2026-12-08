@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -300,7 +301,10 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                 }
 
                 else -> {
+                    val walletListState = rememberLazyListState()
+                    BindLiquidBackdropScroll(walletListState)
                     LazyColumn(
+                        state = walletListState,
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
                         modifier = Modifier.fillMaxSize()

@@ -49,10 +49,12 @@ import androidx.compose.ui.text.font.FontFamily
 import com.glimpse.files.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -117,6 +119,7 @@ data class GlimpsePalette(
     val shadowColor: Color,
     val blurRadius: Float,
     val glassOpacity: Float,
+    val glassRefraction: Float = 0.85f,
     val wallpaperDim: Float,
     val cardRadiusDp: Float,
     val compactRows: Boolean,
@@ -163,8 +166,9 @@ fun buildGlimpsePalette(
     isDark: Boolean,
     hue: Float,
     wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
-    blurRadius: Float = 22f,
-    glassOpacity: Float = 0.62f,
+    blurRadius: Float = 6f,
+    glassOpacity: Float = 0.36f,
+    glassRefraction: Float = 0.85f,
     wallpaperDim: Float = 0.22f,
     cardRadiusDp: Float = 22f,
     compactRows: Boolean = false,
@@ -179,30 +183,32 @@ fun buildGlimpsePalette(
     } else {
         Color.hsl(h, if (isDark) 0.88f else 0.92f, if (isDark) 0.56f else 0.64f)
     }
-    val op = glassOpacity.coerceIn(0.15f, 0.95f)
+    val op = glassOpacity.coerceIn(0.10f, 0.95f)
+    val refr = glassRefraction.coerceIn(0f, 1.25f)
 
     return if (isDark) {
         val acc = Color.hsl(h, 0.90f, 0.62f)
         GlimpsePalette(
             isDark = true,
             ink = Color(0xFFEEF4FF),
-            muted = Color(0xA6EEF4FF),
+            muted = Color(0xAEEEF4FF),
             accent = acc,
             accentSoft = acc.copy(alpha = 0.26f),
             bg1 = bg1,
             bg2 = bg2,
             bg3 = bg3,
             orb1 = orb1,
-            cardFill = Color.White.copy(alpha = (0.34f * op).coerceIn(0.06f, 0.42f)),
-            cardFillBottom = Color.White.copy(alpha = (0.15f * op).coerceIn(0.03f, 0.24f)),
-            cardBorder = Color.White.copy(alpha = (0.42f * op + 0.12f).coerceIn(0.15f, 0.65f)),
-            pillFillTop = Color.White.copy(alpha = (0.44f * op + 0.08f).coerceIn(0.14f, 0.55f)),
-            pillFillBottom = Color.White.copy(alpha = (0.20f * op + 0.04f).coerceIn(0.06f, 0.32f)),
-            pillBorder = Color(0xA6FFFFFF),
+            cardFill = Color.White.copy(alpha = (0.04f + 0.18f * op).coerceIn(0.04f, 0.30f)),
+            cardFillBottom = Color(0xFF0A101E).copy(alpha = (0.10f + 0.28f * op).coerceIn(0.08f, 0.46f)),
+            cardBorder = Color.White.copy(alpha = (0.28f + 0.28f * op).coerceIn(0.24f, 0.68f)),
+            pillFillTop = Color(0xFF1A2236).copy(alpha = (0.20f + 0.34f * op).coerceIn(0.18f, 0.68f)),
+            pillFillBottom = Color(0xFF0A0F1C).copy(alpha = (0.30f + 0.36f * op).coerceIn(0.26f, 0.78f)),
+            pillBorder = Color(0x9EFFFFFF),
             overlayBg = bg1,
-            shadowColor = Color(0x66000000),
+            shadowColor = Color(0x6B000000),
             blurRadius = blurRadius,
             glassOpacity = op,
+            glassRefraction = refr,
             wallpaperDim = wallpaperDim,
             cardRadiusDp = cardRadiusDp,
             compactRows = compactRows,
@@ -215,24 +221,25 @@ fun buildGlimpsePalette(
         val acc = Color.hsl(h, 0.88f, 0.43f)
         GlimpsePalette(
             isDark = false,
-            ink = Color(0xFF14202E),
-            muted = Color(0x9914202E),
+            ink = Color(0xFF101C2B),
+            muted = Color(0xA614202E),
             accent = acc,
             accentSoft = acc.copy(alpha = 0.20f),
             bg1 = bg1,
             bg2 = bg2,
             bg3 = bg3,
             orb1 = orb1,
-            cardFill = Color.White.copy(alpha = (0.96f * op + 0.16f).coerceIn(0.22f, 0.94f)),
-            cardFillBottom = Color.White.copy(alpha = (0.72f * op + 0.10f).coerceIn(0.14f, 0.82f)),
-            cardBorder = Color.White.copy(alpha = (0.95f * op + 0.25f).coerceIn(0.35f, 0.98f)),
-            pillFillTop = Color.White.copy(alpha = (0.95f * op + 0.22f).coerceIn(0.30f, 0.95f)),
-            pillFillBottom = Color.White.copy(alpha = (0.68f * op + 0.12f).coerceIn(0.18f, 0.82f)),
-            pillBorder = Color(0xFAFFFFFF),
+            cardFill = Color.White.copy(alpha = (0.08f + 0.36f * op).coerceIn(0.08f, 0.60f)),
+            cardFillBottom = Color.White.copy(alpha = (0.03f + 0.20f * op).coerceIn(0.04f, 0.40f)),
+            cardBorder = Color.White.copy(alpha = (0.60f + 0.35f * op).coerceIn(0.50f, 0.96f)),
+            pillFillTop = Color.White.copy(alpha = (0.18f + 0.42f * op).coerceIn(0.18f, 0.72f)),
+            pillFillBottom = Color.White.copy(alpha = (0.08f + 0.28f * op).coerceIn(0.08f, 0.54f)),
+            pillBorder = Color(0xF2FFFFFF),
             overlayBg = bg1,
-            shadowColor = Color(0x1F1C305C),
+            shadowColor = Color(0x261C305C),
             blurRadius = blurRadius,
             glassOpacity = op,
+            glassRefraction = refr,
             wallpaperDim = wallpaperDim,
             cardRadiusDp = cardRadiusDp,
             compactRows = compactRows,
@@ -359,6 +366,7 @@ fun GlimpseTheme(
         settings.wallpaper,
         settings.blurRadius,
         settings.glassOpacity,
+        settings.glassRefraction,
         settings.wallpaperDim,
         settings.cornerStyle,
         settings.compactRows,
@@ -372,6 +380,7 @@ fun GlimpseTheme(
             wallpaper = settings.wallpaper,
             blurRadius = settings.blurRadius,
             glassOpacity = settings.glassOpacity,
+            glassRefraction = settings.glassRefraction,
             wallpaperDim = settings.wallpaperDim,
             cardRadiusDp = settings.cornerStyle.radiusDp,
             compactRows = settings.compactRows,
@@ -491,72 +500,31 @@ fun LiquidWallpaper(modifier: Modifier = Modifier) {
 fun FrostedGlassBackdrop(
     tintTop: Color,
     tintBottom: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape? = null,
+    useSceneBackdrop: Boolean = false,
+    highDetailDispersion: Boolean = false,
+    blurDpOverride: Float? = null,
+    drawRimStroke: Boolean = false
 ) {
     val p = LocalGlimpsePalette.current
-    val rootBounds = LocalWallpaperRootBounds.current
-    val view = LocalView.current
-    val dm = LocalContext.current.resources.displayMetrics
-    val fallbackSize = remember(dm.widthPixels, dm.heightPixels) {
-        Size(dm.widthPixels.toFloat().coerceAtLeast(1f), dm.heightPixels.toFloat().coerceAtLeast(1f))
-    }
-    val wallSizePx = if (rootBounds.sizePx.width > 1f && rootBounds.sizePx.height > 1f) {
-        rootBounds.sizePx
+    val resolvedShape = shape ?: RoundedCornerShape(p.cardRadiusDp.dp)
+    val backdrop = if (useSceneBackdrop) {
+        LocalSceneBackdrop.current ?: LocalWallpaperBackdrop.current
     } else {
-        fallbackSize
+        LocalWallpaperBackdrop.current
     }
-    var offsetRelativeToWall by remember { mutableStateOf(Offset.Zero) }
 
-    Box(
-        modifier = modifier.onGloballyPositioned { coords ->
-            val winLoc = IntArray(2)
-            view.getLocationOnScreen(winLoc)
-            val posInWin = coords.positionInWindow()
-            offsetRelativeToWall = Offset(
-                x = winLoc[0].toFloat() + posInWin.x - rootBounds.originOnScreen.x,
-                y = winLoc[1].toFloat() + posInWin.y - rootBounds.originOnScreen.y
-            )
-        }
-    ) {
-        // Real-time GPU blurred wallpaper layer aligned to exact physical screen coordinates
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (p.blurRadius > 0.5f) {
-                        Modifier.blur(p.blurRadius.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            withTransform({
-                translate(left = -offsetRelativeToWall.x, top = -offsetRelativeToWall.y)
-            }) {
-                drawLiquidWallpaper(p, wallSizePx)
-            }
-        }
-
-        // Translucent frosted glass tint
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.linearGradient(listOf(tintTop, tintBottom)))
-        )
-
-        // Subtle top-to-bottom specular glass sheen for uniform glass depth even over dark wallpaper regions
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = if (p.isDark) 0.12f else 0.38f),
-                        0.45f to Color.White.copy(alpha = if (p.isDark) 0.03f else 0.10f),
-                        1.0f to Color.Transparent
-                    )
-                )
-        )
-    }
+    LiquidGlassBackdrop(
+        shape = resolvedShape,
+        tintTop = tintTop,
+        tintBottom = tintBottom,
+        modifier = modifier,
+        backdrop = backdrop,
+        blurDpOverride = blurDpOverride,
+        highDetailDispersion = highDetailDispersion,
+        drawRimStroke = drawRimStroke
+    )
 }
 
 fun Modifier.springPress(
@@ -589,6 +557,9 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
     selected: Boolean = false,
+    useSceneBackdrop: Boolean = false,
+    highDetailDispersion: Boolean = false,
+    blurDpOverride: Float? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -596,39 +567,61 @@ fun GlassCard(
     val insideSheet = LocalInsideGlassSheet.current
     val resolvedShape = shape ?: RoundedCornerShape(p.cardRadiusDp.dp)
     val tintTop = if (selected) p.accentSoft else p.cardFill
-    val tintBottom = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else p.cardFillBottom
-    val borderColor = if (selected) p.accent else p.cardBorder
-    val borderWidth = if (selected) 1.5.dp else 1.dp
+    val tintBottom = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.65f) else p.cardFillBottom
 
     if (insideSheet) {
-        val innerTop = if (selected) p.accentSoft else Color.White.copy(alpha = if (p.isDark) 0.13f else 0.62f)
-        val innerBot = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.7f) else Color.White.copy(alpha = if (p.isDark) 0.06f else 0.36f)
+        val innerTop = if (selected) p.accentSoft else Color.White.copy(alpha = if (p.isDark) 0.12f else 0.44f)
+        val innerBot = if (selected) p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.65f) else Color.White.copy(alpha = if (p.isDark) 0.05f else 0.22f)
         Box(
-            modifier = modifier
-                .clip(resolvedShape)
-                .background(Brush.verticalGradient(listOf(innerTop, innerBot)))
-                .border(borderWidth, borderColor, resolvedShape)
+            modifier = modifier.clip(resolvedShape)
         ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(listOf(innerTop, innerBot)))
+            )
             Box(
                 modifier = Modifier.padding(contentPadding),
                 content = content
+            )
+            LiquidGlassRimOverlay(
+                shape = resolvedShape,
+                isDark = p.isDark,
+                accentGlow = if (selected) p.accent else null,
+                strokeWidthDp = if (selected) 1.5f else 1.15f,
+                modifier = Modifier.matchParentSize()
             )
         }
     } else {
         Box(
             modifier = modifier
-                .shadow(elevation = if (p.isDark) 6.dp else 8.dp, shape = resolvedShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                .shadow(
+                    elevation = if (p.isDark) 8.dp else 10.dp,
+                    shape = resolvedShape,
+                    ambientColor = p.shadowColor,
+                    spotColor = p.shadowColor
+                )
                 .clip(resolvedShape)
-                .border(borderWidth, borderColor, resolvedShape)
         ) {
             FrostedGlassBackdrop(
                 tintTop = tintTop,
                 tintBottom = tintBottom,
+                shape = resolvedShape,
+                useSceneBackdrop = useSceneBackdrop,
+                highDetailDispersion = highDetailDispersion,
+                blurDpOverride = blurDpOverride,
                 modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier.padding(contentPadding),
                 content = content
+            )
+            LiquidGlassRimOverlay(
+                shape = resolvedShape,
+                isDark = p.isDark,
+                accentGlow = if (selected) p.accent else null,
+                strokeWidthDp = if (selected) 1.6f else 1.25f,
+                modifier = Modifier.matchParentSize()
             )
         }
     }
@@ -640,11 +633,29 @@ fun FrostedGlassBottomSheet(
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val portal = LocalLiquidSheetPortal.current
+    if (portal != null) {
+        val key = remember { Any() }
+        val latestDismiss by rememberUpdatedState(onDismissRequest)
+        val latestContent by rememberUpdatedState(content)
+        DisposableEffect(portal, key) {
+            portal.register(
+                key = key,
+                onDismiss = { latestDismiss() },
+                content = { latestContent() }
+            )
+            onDispose {
+                portal.unregister(key)
+            }
+        }
+        return
+    }
+
     val p = LocalGlimpsePalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val tintTop = if (p.isDark) p.bg1.copy(alpha = 0.64f) else Color.White.copy(alpha = 0.76f)
-    val tintBottom = if (p.isDark) p.bg1.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.88f)
+    val tintTop = if (p.isDark) Color(0xFF101624).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.68f)
+    val tintBottom = if (p.isDark) Color(0xFF0A0E18).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.82f)
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -659,11 +670,13 @@ fun FrostedGlassBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .border(1.dp, p.cardBorder, sheetShape)
         ) {
             FrostedGlassBackdrop(
                 tintTop = tintTop,
                 tintBottom = tintBottom,
+                shape = sheetShape,
+                highDetailDispersion = true,
+                blurDpOverride = maxOf(p.blurRadius, 12f),
                 modifier = Modifier.matchParentSize()
             )
             CompositionLocalProvider(LocalInsideGlassSheet provides true) {
@@ -684,6 +697,12 @@ fun FrostedGlassBottomSheet(
                     content()
                 }
             }
+            LiquidGlassRimOverlay(
+                shape = sheetShape,
+                isDark = p.isDark,
+                strokeWidthDp = 1.4f,
+                modifier = Modifier.matchParentSize()
+            )
         }
     }
 }
@@ -695,7 +714,8 @@ fun GlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    tint: Color? = null
+    tint: Color? = null,
+    useSceneBackdrop: Boolean = false
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
@@ -710,8 +730,7 @@ fun GlassCircleButton(
                 .size(scaledSize)
                 .springPress(interaction, 0.92f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.62f))
-                .border(1.dp, p.cardBorder, CircleShape)
+                .background(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.48f))
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
         ) {
             Icon(
@@ -719,6 +738,12 @@ fun GlassCircleButton(
                 contentDescription = contentDescription,
                 tint = tint ?: p.ink,
                 modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+            )
+            LiquidGlassRimOverlay(
+                shape = CircleShape,
+                isDark = p.isDark,
+                strokeWidthDp = 1.2f,
+                modifier = Modifier.matchParentSize()
             )
         }
     } else {
@@ -729,12 +754,14 @@ fun GlassCircleButton(
                 .springPress(interaction, 0.92f)
                 .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                 .clip(CircleShape)
-                .border(1.dp, p.pillBorder, CircleShape)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
         ) {
             FrostedGlassBackdrop(
                 tintTop = p.pillFillTop,
                 tintBottom = p.pillFillBottom,
+                shape = CircleShape,
+                useSceneBackdrop = useSceneBackdrop,
+                highDetailDispersion = true,
                 modifier = Modifier.matchParentSize()
             )
             Icon(
@@ -742,6 +769,12 @@ fun GlassCircleButton(
                 contentDescription = contentDescription,
                 tint = tint ?: p.ink,
                 modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+            )
+            LiquidGlassRimOverlay(
+                shape = CircleShape,
+                isDark = p.isDark,
+                strokeWidthDp = 1.35f,
+                modifier = Modifier.matchParentSize()
             )
         }
     }

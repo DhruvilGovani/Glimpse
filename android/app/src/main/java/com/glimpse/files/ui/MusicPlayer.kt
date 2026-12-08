@@ -442,8 +442,9 @@ fun MusicPlayerOverlayScreen(
 
     val p = LocalGlimpsePalette.current
     val hasPlayerSheetOpen = showMoreSheet || showRomanizeSheet
+    val playerBackdrop = rememberLiquidBackdropState()
     val playerBlurDp by animateDpAsState(
-        targetValue = if (hasPlayerSheetOpen) p.blurRadius.coerceIn(14f, 28f).dp else 0.dp,
+        targetValue = if (hasPlayerSheetOpen) p.blurRadius.coerceIn(10f, 24f).dp else 0.dp,
         animationSpec = tween(220),
         label = "playerSheetBlur"
     )
@@ -455,10 +456,11 @@ fun MusicPlayerOverlayScreen(
             .offset { IntOffset(0, (displayPullDownY * 0.65f).roundToInt()) }
             .background(baseBg)
     ) {
-        // Live Music Player Layer (blurs seamlessly when More / Romanize sheet opens so the player IS the sheet backdrop)
+        // Live Music Player Layer (recorded into playerBackdrop so sheets & chrome refract it live)
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .captureLiquidBackdrop(playerBackdrop)
                 .then(
                     if (playerBlurDp > 0.5.dp) {
                         Modifier.blur(playerBlurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
@@ -602,7 +604,6 @@ fun MusicPlayerOverlayScreen(
                                 .size(46.dp)
                                 .clip(CircleShape)
                                 .background(glassBrush)
-                                .border(1.dp, glassBorder, CircleShape)
                                 .clickable {
                                     if (playerPage != 0) {
                                         playerPage = 0
@@ -617,29 +618,43 @@ fun MusicPlayerOverlayScreen(
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
+                            LiquidGlassRimOverlay(
+                                shape = CircleShape,
+                                isDark = true,
+                                strokeWidthDp = 1.25f,
+                                modifier = Modifier.matchParentSize()
+                            )
                         }
 
                         if (vm.bgPlayEnabled) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(glassBrush)
-                                    .border(1.dp, glassBorder, CircleShape)
-                                    .padding(horizontal = 11.dp, vertical = 6.dp)
                             ) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(accentDot)
-                                )
-                                Text(
-                                    text = "BG",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accentDot)
+                                    )
+                                    Text(
+                                        text = "BG",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                                LiquidGlassRimOverlay(
+                                    shape = CircleShape,
+                                    isDark = true,
+                                    strokeWidthDp = 1.15f,
+                                    modifier = Modifier.matchParentSize()
                                 )
                             }
                         }
@@ -670,11 +685,12 @@ fun MusicPlayerOverlayScreen(
         }
         }
 
-        // In-Player Frosted More Menu (blurred Music Player itself serves as live background)
+        // In-Player Liquid Glass More Menu (live Music Player refracts behind the sheet)
         PlayerGlassBottomSheet(
             visible = showMoreSheet,
-            tintTop = mesh3.copy(alpha = 0.34f),
-            tintBottom = baseBg.copy(alpha = 0.62f),
+            backdrop = playerBackdrop,
+            tintTop = mesh3.copy(alpha = 0.24f),
+            tintBottom = baseBg.copy(alpha = 0.50f),
             onDismiss = { showMoreSheet = false }
         ) {
             MusicPlayerMoreSheetContent(
@@ -705,11 +721,12 @@ fun MusicPlayerOverlayScreen(
             )
         }
 
-        // In-Player Frosted Romanize Sheet (blurred Music Player itself serves as live background)
+        // In-Player Liquid Glass Romanize Sheet (live Music Player refracts behind the sheet)
         PlayerGlassBottomSheet(
             visible = showRomanizeSheet,
-            tintTop = mesh3.copy(alpha = 0.34f),
-            tintBottom = baseBg.copy(alpha = 0.62f),
+            backdrop = playerBackdrop,
+            tintTop = mesh3.copy(alpha = 0.24f),
+            tintBottom = baseBg.copy(alpha = 0.50f),
             onDismiss = { showRomanizeSheet = false }
         ) {
             RomanizeOptionsContent(
@@ -1719,29 +1736,39 @@ private fun BottomTransportDeck(
         Spacer(Modifier.height(22.dp))
 
         // 4. Bottom Lyrics & Playlist/Queue Mode Switcher Pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Box(
             modifier = Modifier
                 .height(54.dp * m.scale)
                 .clip(CircleShape)
-                .background(Color(0x20FFFFFF))
-                .border(1.dp, Color(0x36FFFFFF), CircleShape)
-                .padding(4.dp)
+                .background(Color(0x28FFFFFF))
         ) {
-            ModePillTab(
-                icon = BrokenIcons.ChatBubbleOutline,
-                contentDescription = "Lyrics",
-                active = playerPage == 1,
-                accentDot = accentDot,
-                onClick = onToggleLyricsPage
-            )
-            ModePillTab(
-                icon = BrokenIcons.FormatListBulleted,
-                contentDescription = "Queue",
-                active = playerPage == 2,
-                accentDot = accentDot,
-                onClick = onToggleQueuePage
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(4.dp)
+            ) {
+                ModePillTab(
+                    icon = BrokenIcons.ChatBubbleOutline,
+                    contentDescription = "Lyrics",
+                    active = playerPage == 1,
+                    accentDot = accentDot,
+                    onClick = onToggleLyricsPage
+                )
+                ModePillTab(
+                    icon = BrokenIcons.FormatListBulleted,
+                    contentDescription = "Queue",
+                    active = playerPage == 2,
+                    accentDot = accentDot,
+                    onClick = onToggleQueuePage
+                )
+            }
+            LiquidGlassRimOverlay(
+                shape = CircleShape,
+                isDark = true,
+                strokeWidthDp = 1.25f,
+                modifier = Modifier.matchParentSize()
             )
         }
     }
@@ -1838,6 +1865,7 @@ private fun buildWordSyncedAnnotatedString(
 @Composable
 private fun PlayerGlassBottomSheet(
     visible: Boolean,
+    backdrop: LiquidBackdropState?,
     tintTop: Color,
     tintBottom: Color,
     onDismiss: () -> Unit,
@@ -1887,15 +1915,6 @@ private fun PlayerGlassBottomSheet(
                     .fillMaxWidth()
                     .offset { IntOffset(0, dragY.roundToInt()) }
                     .clip(sheetShape)
-                    .background(Brush.verticalGradient(listOf(tintTop, tintBottom)))
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.14f),
-                            0.35f to Color.White.copy(alpha = 0.04f),
-                            1.0f to Color.Transparent
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.26f), sheetShape)
                     .pointerInput(Unit) {
                         val dismissThreshold = 76.dp.toPx()
                         val touchSlop = viewConfiguration.touchSlop
@@ -1928,6 +1947,17 @@ private fun PlayerGlassBottomSheet(
                         }
                     }
             ) {
+                LiquidGlassBackdrop(
+                    shape = sheetShape,
+                    tintTop = tintTop,
+                    tintBottom = tintBottom,
+                    backdrop = backdrop,
+                    blurDpOverride = 14f,
+                    refractionOverride = 0.95f,
+                    highDetailDispersion = true,
+                    darkGlassMode = true,
+                    modifier = Modifier.matchParentSize()
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1944,6 +1974,12 @@ private fun PlayerGlassBottomSheet(
                     )
                     content()
                 }
+                LiquidGlassRimOverlay(
+                    shape = sheetShape,
+                    isDark = true,
+                    strokeWidthDp = 1.4f,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
     }
@@ -1961,14 +1997,19 @@ private fun PlayerGlassTile(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.07f)
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.06f)
                     )
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
     ) {
         content()
+        LiquidGlassRimOverlay(
+            shape = shape,
+            isDark = true,
+            strokeWidthDp = 1.2f,
+            modifier = Modifier.matchParentSize()
+        )
     }
 }
 
@@ -2608,6 +2649,8 @@ fun MiniMusicTitleBadge(
     MusicPlayerFontScope {
         GlassCard(
             shape = CircleShape,
+            useSceneBackdrop = true,
+            highDetailDispersion = true,
             modifier = modifier.height(58.dp * m.scale)
         ) {
             Box(

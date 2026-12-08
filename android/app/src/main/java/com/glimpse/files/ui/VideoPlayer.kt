@@ -1007,8 +1007,7 @@ fun VideoPlayerOverlayScreen(
                             .size(76.dp * m.scale)
                             .springPress(playInteraction, 0.90f)
                             .clip(CircleShape)
-                            .background(Color(0x6616181E))
-                            .border(1.dp, Color(0x2EFFFFFF), CircleShape)
+                            .background(Color(0x5A16181E))
                             .clickable(interactionSource = playInteraction, indication = null) {
                                 togglePlayPause()
                             }
@@ -1018,6 +1017,12 @@ fun VideoPlayerOverlayScreen(
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(38.dp)
+                        )
+                        LiquidGlassRimOverlay(
+                            shape = CircleShape,
+                            isDark = true,
+                            strokeWidthDp = 1.35f,
+                            modifier = Modifier.matchParentSize()
                         )
                     }
 
@@ -1082,15 +1087,20 @@ fun VideoPlayerOverlayScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x66121419))
-                                .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                                .background(Color(0x5E121419))
                         ) {
                             Text(
                                 text = "${formatVideoClock(positionMs)} / ${formatVideoClock(durationMs)}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color.White
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                            LiquidGlassRimOverlay(
+                                shape = RoundedCornerShape(12.dp),
+                                isDark = true,
+                                strokeWidthDp = 1.2f,
+                                modifier = Modifier.matchParentSize()
                             )
                         }
 
