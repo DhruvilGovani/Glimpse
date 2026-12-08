@@ -6,6 +6,13 @@
  * and dual-lobe specular rim lighting via Android RenderNode + RenderEffect + AGSL (API 33+),
  * with live RenderEffect blur on API 31-32 and optical gradient fallbacks on API 26-30.
  *
+ * Performance architecture:
+ * - Static wallpaper backdrops reuse cached RenderNode display lists and share a single
+ *   0.5x pre-blurred+vibrant RenderNode across all cards/rows, eliminating per-card GPU blur passes.
+ * - Dynamic backdrops only record when active consumers exist, coalesce invalidations on the
+ *   main looper, cache RenderEffect objects & fxNode display lists, and run Gaussian blur at
+ *   0.5x resolution while keeping SDF optical refraction & specular rims at 1.0x native resolution.
+ *
  * AGSL SDF rounded-rect refraction, 7-band dispersion, and dual-lobe specular highlight
  * shader formulations adapted from Kyant0/AndroidLiquidGlass (Apache License 2.0):
  * https://github.com/Kyant0/AndroidLiquidGlass
@@ -19,6 +26,8 @@ import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
@@ -51,10 +60,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -105,6 +114,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -152,7 +162,7 @@ float circleMap(float x) {
 """
 
 /**
- * Fast optical lens refraction + 3-channel RGB micro-dispersion for dense scrollable surfaces.
+ * Fast optical lens refraction + 3-channel RGB dispersion for scrollable cards, lists & large sheets.
  */
 private const val LIQUID_LENS_FAST_AGSL = """
 uniform shader content;
@@ -195,7 +205,7 @@ half4 main(float2 coord) {
         return content.eval(clampCoord(refractedCoord));
     }
 
-    float dispersion = chromaticAberration * 0.65 * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float dispersion = chromaticAberration * 0.72 * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
     float2 dispOffset = d * grad * dispersion;
     half4 rSample = content.eval(clampCoord(refractedCoord + dispOffset));
     half4 gSample = content.eval(clampCoord(refractedCoord));
@@ -205,8 +215,7 @@ half4 main(float2 coord) {
 """
 
 /**
- * High-precision 7-band spectral dispersion (ROYGCBP) + SDF lens refraction for floating chrome,
- * circular controls, navigation pill, and bottom sheets.
+ * High-precision 7-band spectral dispersion (ROYGCBP) + SDF lens refraction for floating hero chrome.
  */
 private const val LIQUID_LENS_DISPERSION_AGSL = """
 uniform shader content;
@@ -292,7 +301,7 @@ half4 main(float2 coord) {
 
 /**
  * Dual-lobe optical rim specular shader (45° primary lobe + opposite secondary bounce lobe
- * + subtle ambient glass edge). Usable directly via Compose ShaderBrush!
+ * + subtle ambient glass edge).
  */
 private const val LIQUID_SPECULAR_RIM_AGSL = """
 uniform float2 size;
@@ -328,10 +337,15 @@ half4 main(float2 coord) {
 // =============================================================================
 
 @Stable
-class LiquidBackdropState {
-    internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
-    internal var isReady by mutableStateOf(false)
-    internal var isRecording: Boolean = false
+class LiquidBackdropState(
+    val enablePreBlur: Boolean = false
+) {
+    @Volatile internal var layerCoordinates: LayoutCoordinates? = null
+    @Volatile internal var isReady: Boolean = false
+    @Volatile internal var isRecording: Boolean = false
+    @Volatile internal var version: Long = 0L
+    @Volatile internal var captureWidth: Int = 0
+    @Volatile internal var captureHeight: Int = 0
 
     internal val renderNode: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         RenderNode("glimpse_liquid_backdrop")
@@ -339,9 +353,30 @@ class LiquidBackdropState {
         null
     }
 
+    private val preBlurNode: Any? = if (enablePreBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        RenderNode("glimpse_preblur_backdrop")
+    } else {
+        null
+    }
+    private var preBlurVersion: Long = -1L
+    private var preBlurWidth: Int = 0
+    private var preBlurHeight: Int = 0
+    private var preBlurRadiusBucket: Int = -1
+    private var preBlurDark: Boolean = false
+    private var preBlurRefrBucket: Int = -1
+
     internal var captureInvalidator: (() -> Unit)? = null
     private val consumers = LinkedHashSet<() -> Unit>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var notifyPosted = false
     private var notifying = false
+
+    private val notifyRunnable = Runnable {
+        notifyPosted = false
+        dispatchNotifyConsumers()
+    }
+
+    fun hasConsumers(): Boolean = consumers.isNotEmpty()
 
     fun addConsumer(callback: () -> Unit) {
         consumers.add(callback)
@@ -351,8 +386,14 @@ class LiquidBackdropState {
         consumers.remove(callback)
     }
 
-    fun notifyConsumers() {
-        if (notifying || isRecording) return
+    fun postNotifyConsumers() {
+        if (consumers.isEmpty() || notifyPosted || isRecording) return
+        notifyPosted = true
+        mainHandler.post(notifyRunnable)
+    }
+
+    private fun dispatchNotifyConsumers() {
+        if (notifying || isRecording || consumers.isEmpty()) return
         notifying = true
         try {
             val snapshot = consumers.toTypedArray()
@@ -366,13 +407,88 @@ class LiquidBackdropState {
 
     fun invalidateCaptureAndConsumers() {
         captureInvalidator?.invoke()
-        notifyConsumers()
+        postNotifyConsumers()
+    }
+
+    /**
+     * Produces and caches ONE 0.5x downsampled blurred + vibrancy RenderNode for static backdrops
+     * (like LiquidWallpaper), so dozens of cards/rows share a single blur pass per wallpaper change.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    internal fun getOrBuildPreBlurredNode(
+        blurPx: Float,
+        isDark: Boolean,
+        refractionStrength: Float
+    ): RenderNode? {
+        if (!enablePreBlur || !isReady || captureWidth <= 1 || captureHeight <= 1) return null
+        val srcRn = renderNode as? RenderNode ?: return null
+        val pNode = preBlurNode as? RenderNode ?: return null
+
+        val rBucket = (blurPx * 2f).roundToInt()
+        val refrBucket = (refractionStrength * 20f).roundToInt()
+        if (preBlurVersion == version &&
+            preBlurWidth == captureWidth &&
+            preBlurHeight == captureHeight &&
+            preBlurRadiusBucket == rBucket &&
+            preBlurDark == isDark &&
+            preBlurRefrBucket == refrBucket &&
+            pNode.hasDisplayList()
+        ) {
+            return pNode
+        }
+
+        val bw = ceil(captureWidth * 0.5f).toInt().coerceAtLeast(1)
+        val bh = ceil(captureHeight * 0.5f).toInt().coerceAtLeast(1)
+        pNode.setPosition(0, 0, bw, bh)
+        val rec = pNode.beginRecording(bw, bh)
+        try {
+            rec.scale(0.5f, 0.5f)
+            rec.drawRenderNode(srcRn)
+        } finally {
+            pNode.endRecording()
+        }
+
+        val sat = if (isDark) 1.46f else 1.34f
+        val vibranceMatrix = buildVibrancyColorMatrix(
+            saturation = 1f + (sat - 1f) * (0.4f + 0.6f * refractionStrength.coerceIn(0f, 1f)),
+            contrast = if (isDark) 1.03f else 1.02f,
+            brightness = if (isDark) 0.01f else 0.03f
+        )
+        val cf = AndroidColorMatrixColorFilter(vibranceMatrix)
+        val effect = if (blurPx > 0.5f) {
+            val scaledBlur = (blurPx * 0.5f).coerceIn(0.5f, 28f)
+            val blurEff = AndroidRenderEffect.createBlurEffect(scaledBlur, scaledBlur, Shader.TileMode.MIRROR)
+            AndroidRenderEffect.createColorFilterEffect(cf, blurEff)
+        } else {
+            AndroidRenderEffect.createColorFilterEffect(cf)
+        }
+        pNode.setRenderEffect(effect)
+
+        preBlurVersion = version
+        preBlurWidth = captureWidth
+        preBlurHeight = captureHeight
+        preBlurRadiusBucket = rBucket
+        preBlurDark = isDark
+        preBlurRefrBucket = refrBucket
+        return pNode
+    }
+
+    internal fun discardCaches() {
+        mainHandler.removeCallbacks(notifyRunnable)
+        notifyPosted = false
+        isReady = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (renderNode as? RenderNode)?.discardDisplayList()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (preBlurNode as? RenderNode)?.discardDisplayList()
+        }
     }
 }
 
 @Composable
-fun rememberLiquidBackdropState(): LiquidBackdropState {
-    return remember { LiquidBackdropState() }
+fun rememberLiquidBackdropState(enablePreBlur: Boolean = false): LiquidBackdropState {
+    return remember(enablePreBlur) { LiquidBackdropState(enablePreBlur = enablePreBlur) }
 }
 
 val LocalWallpaperBackdrop = staticCompositionLocalOf<LiquidBackdropState?> { null }
@@ -380,24 +496,32 @@ val LocalSceneBackdrop = staticCompositionLocalOf<LiquidBackdropState?> { null }
 
 /**
  * Captures the wrapped Compose hierarchy into [state] while drawing it normally to screen,
- * isolating it in its own hardware graphicsLayer and propagating scroll changes automatically.
+ * isolating it in its own hardware graphicsLayer when [enabled] is true.
+ * Pass a [contentKey] on static layers (e.g. wallpaper palette) to reuse the cached display list
+ * across parent/scroll redraws without triggering downstream glass invalidation.
  */
-fun Modifier.captureLiquidBackdrop(state: LiquidBackdropState): Modifier = composed {
-    val scrollSync = remember(state) {
+fun Modifier.captureLiquidBackdrop(
+    state: LiquidBackdropState,
+    enabled: Boolean = true,
+    contentKey: Any? = null
+): Modifier = composed {
+    val scrollSync = remember(state, enabled) {
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (consumed != Offset.Zero) {
+                if (enabled && consumed != Offset.Zero && state.hasConsumers()) {
                     state.invalidateCaptureAndConsumers()
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                state.invalidateCaptureAndConsumers()
+                if (enabled && state.hasConsumers()) {
+                    state.invalidateCaptureAndConsumers()
+                }
                 return Velocity.Zero
             }
         }
@@ -405,18 +529,19 @@ fun Modifier.captureLiquidBackdrop(state: LiquidBackdropState): Modifier = compo
     this
         .nestedScroll(scrollSync)
         .graphicsLayer()
-        .then(CaptureBackdropElement(state))
+        .then(CaptureBackdropElement(state = state, enabled = enabled, contentKey = contentKey))
 }
 
-/**
- * Optional helper for programmatic LazyList/LazyGrid/Scroll jumps so backdrop stays in lockstep.
- */
 @Composable
 fun BindLiquidBackdropScroll(listState: LazyListState, state: LiquidBackdropState? = LocalSceneBackdrop.current) {
     if (state == null) return
     LaunchedEffect(listState, state) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { state.invalidateCaptureAndConsumers() }
+            .collect {
+                if (state.hasConsumers()) {
+                    state.invalidateCaptureAndConsumers()
+                }
+            }
     }
 }
 
@@ -425,7 +550,11 @@ fun BindLiquidBackdropScroll(gridState: LazyGridState, state: LiquidBackdropStat
     if (state == null) return
     LaunchedEffect(gridState, state) {
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
-            .collect { state.invalidateCaptureAndConsumers() }
+            .collect {
+                if (state.hasConsumers()) {
+                    state.invalidateCaptureAndConsumers()
+                }
+            }
     }
 }
 
@@ -434,39 +563,64 @@ fun BindLiquidBackdropScroll(scrollState: ScrollState, state: LiquidBackdropStat
     if (state == null) return
     LaunchedEffect(scrollState, state) {
         snapshotFlow { scrollState.value }
-            .collect { state.invalidateCaptureAndConsumers() }
+            .collect {
+                if (state.hasConsumers()) {
+                    state.invalidateCaptureAndConsumers()
+                }
+            }
     }
 }
 
 private class CaptureBackdropElement(
-    val state: LiquidBackdropState
+    val state: LiquidBackdropState,
+    val enabled: Boolean,
+    val contentKey: Any?
 ) : ModifierNodeElement<CaptureBackdropNode>() {
-    override fun create(): CaptureBackdropNode = CaptureBackdropNode(state)
+    override fun create(): CaptureBackdropNode = CaptureBackdropNode(state, enabled, contentKey)
 
     override fun update(node: CaptureBackdropNode) {
-        if (node.state !== state) {
+        val stateChanged = node.state !== state
+        val changed = stateChanged || node.enabled != enabled || node.contentKey != contentKey
+        if (stateChanged) {
             node.state.captureInvalidator = null
             node.state.layerCoordinates = null
             node.state = state
             node.attachInvalidator()
         }
-        node.invalidateDraw()
+        node.enabled = enabled
+        node.contentKey = contentKey
+        if (changed) {
+            node.invalidateDraw()
+        }
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "captureLiquidBackdrop"
         properties["state"] = state
+        properties["enabled"] = enabled
     }
 
     override fun equals(other: Any?): Boolean =
-        this === other || (other is CaptureBackdropElement && state === other.state)
+        this === other || (other is CaptureBackdropElement &&
+            state === other.state &&
+            enabled == other.enabled &&
+            contentKey == other.contentKey)
 
-    override fun hashCode(): Int = state.hashCode()
+    override fun hashCode(): Int {
+        var r = state.hashCode()
+        r = 31 * r + enabled.hashCode()
+        r = 31 * r + (contentKey?.hashCode() ?: 0)
+        return r
+    }
 }
 
 private class CaptureBackdropNode(
-    var state: LiquidBackdropState
+    var state: LiquidBackdropState,
+    var enabled: Boolean,
+    var contentKey: Any?
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
+
+    private var lastContentKey: Any? = null
 
     private val invalidator: () -> Unit = {
         if (isAttached) invalidateDraw()
@@ -485,7 +639,7 @@ private class CaptureBackdropNode(
             state.captureInvalidator = null
         }
         state.layerCoordinates = null
-        state.isReady = false
+        state.discardCaches()
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -495,12 +649,29 @@ private class CaptureBackdropNode(
     }
 
     override fun ContentDrawScope.draw() {
+        if (!enabled) {
+            drawContent()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val rn = state.renderNode as? RenderNode
             val origCanvas = drawContext.canvas
             val w = size.width.roundToInt()
             val h = size.height.roundToInt()
             if (rn != null && origCanvas.nativeCanvas.isHardwareAccelerated && w > 0 && h > 0) {
+                val canReuseStatic = state.enablePreBlur &&
+                    contentKey != null &&
+                    state.isReady &&
+                    w == state.captureWidth &&
+                    h == state.captureHeight &&
+                    contentKey == lastContentKey &&
+                    rn.hasDisplayList()
+
+                if (canReuseStatic) {
+                    origCanvas.nativeCanvas.drawRenderNode(rn)
+                    return
+                }
+
                 rn.setPosition(0, 0, w, h)
                 val rec = rn.beginRecording(w, h)
                 val composeRec = ComposeCanvas(rec)
@@ -514,9 +685,15 @@ private class CaptureBackdropNode(
                     drawContext.canvas = prevCanvas
                     rn.endRecording()
                 }
+                lastContentKey = contentKey
+                state.captureWidth = w
+                state.captureHeight = h
+                state.version++
+                state.isReady = true
                 origCanvas.nativeCanvas.drawRenderNode(rn)
-                if (!state.isReady) state.isReady = true
-                state.notifyConsumers()
+                if (state.hasConsumers()) {
+                    state.postNotifyConsumers()
+                }
                 return
             }
         }
@@ -570,7 +747,6 @@ fun LiquidGlassBackdrop(
 
 /**
  * Draws only the dual-lobe specular optical rim + top meniscus edge highlight around [shape].
- * Used by glass cards, sheets, circles, and HUD elements for authentic curved glass edges.
  */
 @Composable
 fun LiquidGlassRimOverlay(
@@ -623,6 +799,18 @@ private class LiquidGlassElement(
     )
 
     override fun update(node: LiquidGlassNode) {
+        val changed = node.backdrop !== backdrop ||
+            node.palette != palette ||
+            node.shape != shape ||
+            node.blurDp != blurDp ||
+            node.refractionStrength != refractionStrength ||
+            node.highDetailDispersion != highDetailDispersion ||
+            node.tintTop != tintTop ||
+            node.tintBottom != tintBottom ||
+            node.isDark != isDark ||
+            node.highlightAlpha != highlightAlpha ||
+            node.drawRimStroke != drawRimStroke
+
         if (node.backdrop !== backdrop) {
             node.detachConsumer()
             node.backdrop = backdrop
@@ -638,7 +826,9 @@ private class LiquidGlassElement(
         node.isDark = isDark
         node.highlightAlpha = highlightAlpha
         node.drawRimStroke = drawRimStroke
-        node.invalidateDraw()
+        if (changed) {
+            node.invalidateDraw()
+        }
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -698,10 +888,40 @@ private class LiquidGlassNode(
         RenderNode("glimpse_glass_fx")
     } else null
 
+    private val halfBlurNode: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        RenderNode("glimpse_glass_half_blur")
+    } else null
+
     private var fastLensShader: Any? = null
     private var dispersionLensShader: Any? = null
     private var rimShader: Any? = null
     private var rimBrush: ShaderBrush? = null
+
+    // Geometry & Outline cache
+    private var lastGeomW: Float = -1f
+    private var lastGeomH: Float = -1f
+    private var lastGeomShape: Shape? = null
+    private var lastGeomDir: LayoutDirection? = null
+    private var lastGeomDensity: Float = -1f
+    private var cachedOutline: Outline? = null
+    private var cachedRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+
+    // Fx recording & RenderEffect cache
+    private var cachedHalfBlurEffect: Any? = null
+    private var lastHbBlurBucket: Int = -1
+    private var lastHbDark: Boolean = false
+    private var lastHbRefrBucket: Int = -1
+
+    private var cachedFxEffect: Any? = null
+    private var lastFxEffKey: Long = 0L
+
+    private var lastRecVersion: Long = -1L
+    private var lastRecOx: Float = Float.NaN
+    private var lastRecOy: Float = Float.NaN
+    private var lastRecEw: Int = -1
+    private var lastRecEh: Int = -1
+    private var lastRecEffKey: Long = 0L
+    private var lastRecMode: Int = -1 // 0=preBlur+lens, 1=halfBlur+lens, 2=direct+chain, 3=api29
 
     private val consumerCallback: () -> Unit = {
         if (isAttached) invalidateDraw()
@@ -722,6 +942,13 @@ private class LiquidGlassNode(
     override fun onDetach() {
         detachConsumer()
         layoutCoordinates = null
+        lastRecVersion = -1L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (localEffectNode as? RenderNode)?.discardDisplayList()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (halfBlurNode as? RenderNode)?.discardDisplayList()
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -729,6 +956,32 @@ private class LiquidGlassNode(
             layoutCoordinates = coordinates
             invalidateDraw()
         }
+    }
+
+    private fun DrawScope.ensureGeometryCache(): Pair<Outline, FloatArray> {
+        val w = size.width
+        val h = size.height
+        val existing = cachedOutline
+        if (existing != null &&
+            w == lastGeomW &&
+            h == lastGeomH &&
+            shape == lastGeomShape &&
+            layoutDirection == lastGeomDir &&
+            density == lastGeomDensity
+        ) {
+            return existing to cachedRadii
+        }
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val radii = resolveCornerRadii(shape, size, layoutDirection, this)
+        rebuildClipPath(outline, clipPath)
+        cachedOutline = outline
+        cachedRadii = radii
+        lastGeomW = w
+        lastGeomH = h
+        lastGeomShape = shape
+        lastGeomDir = layoutDirection
+        lastGeomDensity = density
+        return outline to radii
     }
 
     override fun ContentDrawScope.draw() {
@@ -739,10 +992,14 @@ private class LiquidGlassNode(
             return
         }
 
-        val outline = shape.createOutline(size, layoutDirection, this)
+        val (outline, radii) = ensureGeometryCache()
         val activeBackdrop = backdrop
-        val backdropRn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activeBackdrop != null && !activeBackdrop.isRecording && activeBackdrop.isReady) {
-            activeBackdrop.renderNode as? RenderNode
+        val backdropRn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            activeBackdrop != null &&
+            !activeBackdrop.isRecording &&
+            activeBackdrop.isReady
+        ) {
+            (activeBackdrop.renderNode as? RenderNode)?.takeIf { it.hasDisplayList() }
         } else null
 
         val myCoords = layoutCoordinates
@@ -761,62 +1018,256 @@ private class LiquidGlassNode(
 
         var drewLiveBackdrop = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            activeBackdrop != null &&
             backdropRn != null &&
             offsetInBackdrop != null &&
             drawContext.canvas.nativeCanvas.isHardwareAccelerated
         ) {
-            val fxNode = localEffectNode as? RenderNode
-            if (fxNode != null) {
-                val blurPx = (blurDp * density).coerceIn(0f, 90f)
-                val padPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    maxOf(if (blurPx > 0.5f) ceil(blurPx * 1.45f).toInt() else 0, 14).coerceAtMost(72)
-                } else 0
+            val ox = offsetInBackdrop.x
+            val oy = offsetInBackdrop.y
+            val blurPx = (blurDp * density).coerceIn(0f, 54f)
 
+            // Fast Path A: Shared 0.5x Pre-Blurred Static Backdrop (Home/Browse/Category/Search/Settings)
+            val preBlurredRn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activeBackdrop.enablePreBlur) {
+                activeBackdrop.getOrBuildPreBlurredNode(blurPx, isDark, refractionStrength)
+            } else null
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && preBlurredRn != null && preBlurredRn.hasDisplayList()) {
+                val wantLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refractionStrength > 0.02f
+                if (!wantLens) {
+                    // API 31-32 or 0% refraction: zero offscreen fxNode needed! Draw preBlurredRn directly.
+                    drawIntoCanvas { canvas ->
+                        canvas.save()
+                        clipCanvasWithCache(canvas, outline, clipPath)
+                        canvas.translate(-ox, -oy)
+                        canvas.nativeCanvas.scale(2f, 2f)
+                        canvas.nativeCanvas.drawRenderNode(preBlurredRn)
+                        canvas.restore()
+                    }
+                    drewLiveBackdrop = true
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val fxNode = localEffectNode as? RenderNode
+                    if (fxNode != null) {
+                        val padPx = 8
+                        val ew = ceil(w).toInt() + padPx * 2
+                        val eh = ceil(h).toInt() + padPx * 2
+                        val blurBucket = (blurPx * 2f).roundToInt()
+                        val effKey = computeEffectKey(ew, eh, padPx, blurBucket, refractionStrength, highDetailDispersion, isDark, radii, mode = 0)
+                        val needRec = lastRecMode != 0 ||
+                            lastRecVersion != activeBackdrop.version ||
+                            abs(lastRecOx - ox) > 0.25f ||
+                            abs(lastRecOy - oy) > 0.25f ||
+                            lastRecEw != ew ||
+                            lastRecEh != eh ||
+                            lastRecEffKey != effKey ||
+                            !fxNode.hasDisplayList()
+
+                        if (needRec) {
+                            fxNode.setPosition(0, 0, ew, eh)
+                            val rec = fxNode.beginRecording(ew, eh)
+                            try {
+                                rec.translate(padPx.toFloat() - ox, padPx.toFloat() - oy)
+                                rec.scale(2f, 2f)
+                                rec.drawRenderNode(preBlurredRn)
+                            } finally {
+                                fxNode.endRecording()
+                            }
+                            if (lastFxEffKey != effKey || cachedFxEffect == null) {
+                                cachedFxEffect = buildApi33LensEffect(w, h, padPx, ew, eh, radii)
+                                lastFxEffKey = effKey
+                            }
+                            fxNode.setRenderEffect(cachedFxEffect as AndroidRenderEffect)
+                            lastRecMode = 0
+                            lastRecVersion = activeBackdrop.version
+                            lastRecOx = ox
+                            lastRecOy = oy
+                            lastRecEw = ew
+                            lastRecEh = eh
+                            lastRecEffKey = effKey
+                        }
+
+                        drawIntoCanvas { canvas ->
+                            canvas.save()
+                            clipCanvasWithCache(canvas, outline, clipPath)
+                            canvas.translate(-padPx.toFloat(), -padPx.toFloat())
+                            canvas.nativeCanvas.drawRenderNode(fxNode)
+                            canvas.restore()
+                        }
+                        drewLiveBackdrop = true
+                    }
+                }
+            } else {
+                // Path B: Dynamic Live Backdrop (Nav pill, Bottom sheets, Music/Doc/Image HUD)
+                val useHalfBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 3f && halfBlurNode != null
+                val padPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (blurPx > 0.5f) maxOf(ceil(blurPx * 0.75f).toInt(), 12).coerceAtMost(48)
+                    else if (refractionStrength > 0.02f) 10
+                    else 0
+                } else 0
                 val ew = ceil(w).toInt() + padPx * 2
                 val eh = ceil(h).toInt() + padPx * 2
 
-                fxNode.setPosition(0, 0, ew, eh)
-                val rec = fxNode.beginRecording(ew, eh)
-                try {
-                    rec.translate(padPx.toFloat() - offsetInBackdrop.x, padPx.toFloat() - offsetInBackdrop.y)
-                    rec.drawRenderNode(backdropRn)
-                } finally {
-                    fxNode.endRecording()
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && useHalfBlur) {
+                    val hNode = halfBlurNode as RenderNode
+                    val wantLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refractionStrength > 0.02f
+                    val blurBucket = (blurPx * 2f).roundToInt()
+                    val refrBucket = (refractionStrength * 20f).roundToInt()
+                    val effKey = computeEffectKey(ew, eh, padPx, blurBucket, refractionStrength, highDetailDispersion, isDark, radii, mode = 1)
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val effect = buildApi31PlusRenderEffect(
-                        w = w,
-                        h = h,
-                        padPx = padPx,
-                        ew = ew,
-                        eh = eh,
-                        blurPx = blurPx
-                    )
-                    fxNode.setRenderEffect(effect)
-                }
+                    val needHalfRec = lastRecMode != 1 ||
+                        lastRecVersion != activeBackdrop.version ||
+                        abs(lastRecOx - ox) > 0.25f ||
+                        abs(lastRecOy - oy) > 0.25f ||
+                        lastRecEw != ew ||
+                        lastRecEh != eh ||
+                        lastHbBlurBucket != blurBucket ||
+                        lastHbDark != isDark ||
+                        lastHbRefrBucket != refrBucket ||
+                        !hNode.hasDisplayList()
 
-                drawIntoCanvas { canvas ->
-                    canvas.save()
-                    clipCanvasToOutline(canvas, outline, clipPath)
-                    canvas.translate(-padPx.toFloat(), -padPx.toFloat())
-                    canvas.nativeCanvas.drawRenderNode(fxNode)
-                    canvas.restore()
+                    if (needHalfRec) {
+                        val halfW = ceil(ew * 0.5f).toInt().coerceAtLeast(2)
+                        val halfH = ceil(eh * 0.5f).toInt().coerceAtLeast(2)
+                        hNode.setPosition(0, 0, halfW, halfH)
+                        val hRec = hNode.beginRecording(halfW, halfH)
+                        try {
+                            hRec.scale(0.5f, 0.5f)
+                            hRec.translate(padPx.toFloat() - ox, padPx.toFloat() - oy)
+                            hRec.drawRenderNode(backdropRn)
+                        } finally {
+                            hNode.endRecording()
+                        }
+
+                        if (cachedHalfBlurEffect == null ||
+                            lastHbBlurBucket != blurBucket ||
+                            lastHbDark != isDark ||
+                            lastHbRefrBucket != refrBucket
+                        ) {
+                            cachedHalfBlurEffect = buildHalfBlurVibrancyEffect(blurPx * 0.5f, isDark, refractionStrength)
+                            lastHbBlurBucket = blurBucket
+                            lastHbDark = isDark
+                            lastHbRefrBucket = refrBucket
+                        }
+                        hNode.setRenderEffect(cachedHalfBlurEffect as AndroidRenderEffect)
+                    }
+
+                    if (!wantLens) {
+                        drawIntoCanvas { canvas ->
+                            canvas.save()
+                            clipCanvasWithCache(canvas, outline, clipPath)
+                            canvas.translate(-padPx.toFloat(), -padPx.toFloat())
+                            canvas.nativeCanvas.scale(2f, 2f)
+                            canvas.nativeCanvas.drawRenderNode(hNode)
+                            canvas.restore()
+                        }
+                        lastRecMode = 1
+                        lastRecVersion = activeBackdrop.version
+                        lastRecOx = ox
+                        lastRecOy = oy
+                        lastRecEw = ew
+                        lastRecEh = eh
+                        drewLiveBackdrop = true
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val fxNode = localEffectNode as? RenderNode
+                        if (fxNode != null) {
+                            if (needHalfRec || lastRecEffKey != effKey || !fxNode.hasDisplayList()) {
+                                fxNode.setPosition(0, 0, ew, eh)
+                                val rec = fxNode.beginRecording(ew, eh)
+                                try {
+                                    rec.scale(2f, 2f)
+                                    rec.drawRenderNode(hNode)
+                                } finally {
+                                    fxNode.endRecording()
+                                }
+                                if (lastFxEffKey != effKey || cachedFxEffect == null) {
+                                    cachedFxEffect = buildApi33LensEffect(w, h, padPx, ew, eh, radii)
+                                    lastFxEffKey = effKey
+                                }
+                                fxNode.setRenderEffect(cachedFxEffect as AndroidRenderEffect)
+                                lastRecMode = 1
+                                lastRecVersion = activeBackdrop.version
+                                lastRecOx = ox
+                                lastRecOy = oy
+                                lastRecEw = ew
+                                lastRecEh = eh
+                                lastRecEffKey = effKey
+                            }
+                            drawIntoCanvas { canvas ->
+                                canvas.save()
+                                clipCanvasWithCache(canvas, outline, clipPath)
+                                canvas.translate(-padPx.toFloat(), -padPx.toFloat())
+                                canvas.nativeCanvas.drawRenderNode(fxNode)
+                                canvas.restore()
+                            }
+                            drewLiveBackdrop = true
+                        }
+                    }
+                } else {
+                    // Low-blur (<= 3px, e.g. Clear Liquid) or API 29-30 direct path
+                    val fxNode = localEffectNode as? RenderNode
+                    if (fxNode != null) {
+                        val modeId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 2 else 3
+                        val blurBucket = (blurPx * 2f).roundToInt()
+                        val effKey = computeEffectKey(ew, eh, padPx, blurBucket, refractionStrength, highDetailDispersion, isDark, radii, mode = modeId)
+                        val needRec = lastRecMode != modeId ||
+                            lastRecVersion != activeBackdrop.version ||
+                            abs(lastRecOx - ox) > 0.25f ||
+                            abs(lastRecOy - oy) > 0.25f ||
+                            lastRecEw != ew ||
+                            lastRecEh != eh ||
+                            lastRecEffKey != effKey ||
+                            !fxNode.hasDisplayList()
+
+                        if (needRec) {
+                            fxNode.setPosition(0, 0, ew, eh)
+                            val rec = fxNode.beginRecording(ew, eh)
+                            try {
+                                rec.translate(padPx.toFloat() - ox, padPx.toFloat() - oy)
+                                rec.drawRenderNode(backdropRn)
+                            } finally {
+                                fxNode.endRecording()
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                if (lastFxEffKey != effKey || cachedFxEffect == null) {
+                                    cachedFxEffect = buildApi31PlusRenderEffect(w, h, padPx, ew, eh, blurPx, radii)
+                                    lastFxEffKey = effKey
+                                }
+                                fxNode.setRenderEffect(cachedFxEffect as AndroidRenderEffect)
+                            }
+                            lastRecMode = modeId
+                            lastRecVersion = activeBackdrop.version
+                            lastRecOx = ox
+                            lastRecOy = oy
+                            lastRecEw = ew
+                            lastRecEh = eh
+                            lastRecEffKey = effKey
+                        }
+
+                        drawIntoCanvas { canvas ->
+                            canvas.save()
+                            clipCanvasWithCache(canvas, outline, clipPath)
+                            canvas.translate(-padPx.toFloat(), -padPx.toFloat())
+                            canvas.nativeCanvas.drawRenderNode(fxNode)
+                            canvas.restore()
+                        }
+                        drewLiveBackdrop = true
+                    }
                 }
-                drewLiveBackdrop = true
             }
         }
 
         if (!drewLiveBackdrop) {
-            // Fallback for API 26-28 or software/unattached frame
+            // Fallback for API 26-28 or software/unattached first frame
             drawIntoCanvas { canvas ->
                 canvas.save()
-                clipCanvasToOutline(canvas, outline, clipPath)
+                clipCanvasWithCache(canvas, outline, clipPath)
                 if (isDark && palette.isDark != isDark) {
-                    drawRect(Color(0xFF121622), size = size)
+                    drawRect(
+                        brush = Brush.verticalGradient(listOf(Color(0xFF1A2234), Color(0xFF0E1320))),
+                        size = size
+                    )
                 } else if (myCoords != null && myCoords.isAttached) {
                     val pos = try { myCoords.positionInWindow() } catch (_: Throwable) { Offset.Zero }
-                    val rootBounds = palette
                     withTransform({
                         translate(left = -pos.x, top = -pos.y)
                     }) {
@@ -824,7 +1275,7 @@ private class LiquidGlassNode(
                             width = maxOf(w + pos.x, 1080f),
                             height = maxOf(h + pos.y, 2400f)
                         )
-                        drawLiquidWallpaper(rootBounds, dm)
+                        drawLiquidWallpaper(palette, dm)
                     }
                 } else {
                     drawRect(Brush.verticalGradient(listOf(palette.bg1, palette.bg2)))
@@ -836,14 +1287,13 @@ private class LiquidGlassNode(
         // Translucent liquid glass body tint + subtle optical depth sheen
         drawIntoCanvas { canvas ->
             canvas.save()
-            clipCanvasToOutline(canvas, outline, clipPath)
+            clipCanvasWithCache(canvas, outline, clipPath)
 
             drawRect(
                 brush = Brush.verticalGradient(listOf(tintTop, tintBottom)),
                 size = size
             )
 
-            // Top specular caustic meniscus sheen (subtle luminous curved top lip, transparent body)
             val topSheenAlpha = (if (isDark) 0.14f else 0.34f) * highlightAlpha
             val bottomBounceAlpha = (if (isDark) 0.05f else 0.14f) * highlightAlpha
             drawRect(
@@ -857,13 +1307,59 @@ private class LiquidGlassNode(
             )
 
             if (drawRimStroke) {
-                drawSpecularRim(outline, isDark = isDark, accentGlow = null, strokeWidthDp = 1.35f, alphaMultiplier = highlightAlpha)
+                drawSpecularRim(outline, radii, isDark = isDark, accentGlow = null, strokeWidthDp = 1.35f, alphaMultiplier = highlightAlpha)
             }
 
             canvas.restore()
         }
 
         drawContent()
+    }
+
+    private fun computeEffectKey(
+        ew: Int,
+        eh: Int,
+        padPx: Int,
+        blurBucket: Int,
+        refraction: Float,
+        dispersion: Boolean,
+        dark: Boolean,
+        radii: FloatArray,
+        mode: Int
+    ): Long {
+        var h = ew.toLong() * 31L + eh
+        h = h * 31L + padPx
+        h = h * 31L + blurBucket
+        h = h * 31L + (refraction * 100f).roundToInt()
+        h = h * 31L + (if (dispersion) 1L else 0L)
+        h = h * 31L + (if (dark) 1L else 0L)
+        h = h * 31L + mode
+        h = h * 31L + radii[0].roundToInt()
+        h = h * 31L + radii[1].roundToInt()
+        h = h * 31L + radii[2].roundToInt()
+        h = h * 31L + radii[3].roundToInt()
+        return h
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun buildHalfBlurVibrancyEffect(
+        scaledBlurPx: Float,
+        isDark: Boolean,
+        refractionStrength: Float
+    ): AndroidRenderEffect {
+        val sat = if (isDark) 1.46f else 1.34f
+        val vibranceMatrix = buildVibrancyColorMatrix(
+            saturation = 1f + (sat - 1f) * (0.4f + 0.6f * refractionStrength.coerceIn(0f, 1f)),
+            contrast = if (isDark) 1.03f else 1.02f,
+            brightness = if (isDark) 0.01f else 0.03f
+        )
+        val cf = AndroidColorMatrixColorFilter(vibranceMatrix)
+        val blur = AndroidRenderEffect.createBlurEffect(
+            scaledBlurPx.coerceIn(0.5f, 28f),
+            scaledBlurPx.coerceIn(0.5f, 28f),
+            Shader.TileMode.MIRROR
+        )
+        return AndroidRenderEffect.createColorFilterEffect(cf, blur)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -873,16 +1369,15 @@ private class LiquidGlassNode(
         padPx: Int,
         ew: Int,
         eh: Int,
-        blurPx: Float
-    ): AndroidRenderEffect? {
+        blurPx: Float,
+        radii: FloatArray
+    ): AndroidRenderEffect {
         var chain: AndroidRenderEffect? = null
 
-        // 1. Optional smooth backdrop blur (MIRROR tile mode prevents dark border bleeding)
         if (blurPx > 0.5f) {
             chain = AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR)
         }
 
-        // 2. Optical vibrancy (saturation + slight contrast/luminance lift so colors pop through glass)
         val sat = if (isDark) 1.46f else 1.34f
         val vibranceMatrix = buildVibrancyColorMatrix(
             saturation = 1f + (sat - 1f) * (0.4f + 0.6f * refractionStrength.coerceIn(0f, 1f)),
@@ -890,25 +1385,18 @@ private class LiquidGlassNode(
             brightness = if (isDark) 0.01f else 0.03f
         )
         val cf = AndroidColorMatrixColorFilter(vibranceMatrix)
-        chain = if (chain != null) {
+        var combined: AndroidRenderEffect = if (chain != null) {
             AndroidRenderEffect.createColorFilterEffect(cf, chain)
         } else {
             AndroidRenderEffect.createColorFilterEffect(cf)
         }
 
-        // 3. API 33+ AGSL SDF Liquid Lens Refraction + Chromatic Dispersion
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refractionStrength > 0.02f) {
-            val lensEffect = buildApi33LensEffect(
-                w = w,
-                h = h,
-                padPx = padPx,
-                ew = ew,
-                eh = eh
-            )
-            chain = AndroidRenderEffect.createChainEffect(lensEffect, chain)
+            val lensEffect = buildApi33LensEffect(w, h, padPx, ew, eh, radii)
+            combined = AndroidRenderEffect.createChainEffect(lensEffect, combined)
         }
 
-        return chain
+        return combined
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -917,15 +1405,15 @@ private class LiquidGlassNode(
         h: Float,
         padPx: Int,
         ew: Int,
-        eh: Int
+        eh: Int,
+        cornerRadii: FloatArray
     ): AndroidRenderEffect {
         val minDim = minOf(w, h)
         val maxBevel = minDim * 0.45f
-        val desiredBevelPx = (if (highDetailDispersion) 22f else 15f) * density * (0.45f + 0.65f * refractionStrength)
+        val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * refractionStrength)
         val refractionHeight = minOf(desiredBevelPx, maxBevel).coerceAtLeast(1f)
-        val desiredRefractPx = (if (highDetailDispersion) 34f else 22f) * density * refractionStrength
+        val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * refractionStrength
         val refractionAmount = minOf(desiredRefractPx, maxBevel * 1.35f)
-        val cornerRadii = resolveCornerRadii(shape, size, layoutDirection, this)
 
         val shader = if (highDetailDispersion) {
             (dispersionLensShader as? RuntimeShader) ?: RuntimeShader(LIQUID_LENS_DISPERSION_AGSL).also {
@@ -944,11 +1432,11 @@ private class LiquidGlassNode(
             setFloatUniform("cornerRadii", cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
             setFloatUniform("refractionHeight", refractionHeight)
             setFloatUniform("refractionAmount", -refractionAmount)
-            setFloatUniform("depthEffect", (if (highDetailDispersion) 0.34f else 0.22f) * refractionStrength)
+            setFloatUniform("depthEffect", (if (highDetailDispersion) 0.34f else 0.25f) * refractionStrength)
             setFloatUniform(
                 "chromaticAberration",
                 if (highDetailDispersion) (0.95f * refractionStrength).coerceIn(0f, 1.5f)
-                else (0.45f * refractionStrength).coerceIn(0f, 1.0f)
+                else (0.60f * refractionStrength).coerceIn(0f, 1.1f)
             )
         }
 
@@ -957,6 +1445,7 @@ private class LiquidGlassNode(
 
     private fun DrawScope.drawSpecularRim(
         outline: Outline,
+        cornerRadii: FloatArray,
         isDark: Boolean,
         accentGlow: Color?,
         strokeWidthDp: Float,
@@ -969,7 +1458,6 @@ private class LiquidGlassNode(
                 rimShader = it
                 rimBrush = ShaderBrush(it)
             }
-            val cornerRadii = resolveCornerRadii(shape, size, layoutDirection, this)
             val a = ((if (isDark) 0.68f else 0.92f) * alphaMultiplier).coerceIn(0f, 1f)
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
@@ -1017,12 +1505,19 @@ private class LiquidRimElement(
     override fun create(): LiquidRimNode = LiquidRimNode(shape, isDark, accentGlow, strokeWidthDp, alphaMultiplier)
 
     override fun update(node: LiquidRimNode) {
+        val changed = node.shape != shape ||
+            node.isDark != isDark ||
+            node.accentGlow != accentGlow ||
+            node.strokeWidthDp != strokeWidthDp ||
+            node.alphaMultiplier != alphaMultiplier
         node.shape = shape
         node.isDark = isDark
         node.accentGlow = accentGlow
         node.strokeWidthDp = strokeWidthDp
         node.alphaMultiplier = alphaMultiplier
-        node.invalidateDraw()
+        if (changed) {
+            node.invalidateDraw()
+        }
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -1058,25 +1553,59 @@ private class LiquidRimNode(
     private var rimShader: Any? = null
     private var rimBrush: ShaderBrush? = null
 
+    private var lastW: Float = -1f
+    private var lastH: Float = -1f
+    private var lastShape: Shape? = null
+    private var lastDir: LayoutDirection? = null
+    private var lastDensity: Float = -1f
+    private var cachedOutline: Outline? = null
+    private var cachedRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (size.width < 2f || size.height < 2f) return
-        val outline = shape.createOutline(size, layoutDirection, this)
+        val w = size.width
+        val h = size.height
+        if (w < 2f || h < 2f) return
+
+        val outline: Outline
+        val cornerRadii: FloatArray
+        val existing = cachedOutline
+        if (existing != null &&
+            w == lastW &&
+            h == lastH &&
+            shape == lastShape &&
+            layoutDirection == lastDir &&
+            density == lastDensity
+        ) {
+            outline = existing
+            cornerRadii = cachedRadii
+        } else {
+            outline = shape.createOutline(size, layoutDirection, this)
+            cornerRadii = resolveCornerRadii(shape, size, layoutDirection, this)
+            rebuildClipPath(outline, clipPath)
+            cachedOutline = outline
+            cachedRadii = cornerRadii
+            lastW = w
+            lastH = h
+            lastShape = shape
+            lastDir = layoutDirection
+            lastDensity = density
+        }
+
         val strokePx = (strokeWidthDp * density).coerceAtLeast(1.2f)
         val baseColor = accentGlow ?: Color.White
 
         drawIntoCanvas { canvas ->
             canvas.save()
-            clipCanvasToOutline(canvas, outline, clipPath)
+            clipCanvasWithCache(canvas, outline, clipPath)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val shader = (rimShader as? RuntimeShader) ?: RuntimeShader(LIQUID_SPECULAR_RIM_AGSL).also {
                     rimShader = it
                     rimBrush = ShaderBrush(it)
                 }
-                val cornerRadii = resolveCornerRadii(shape, size, layoutDirection, this)
                 val a = ((if (isDark) 0.72f else 0.94f) * alphaMultiplier).coerceIn(0f, 1f)
                 shader.apply {
-                    setFloatUniform("size", size.width, size.height)
+                    setFloatUniform("size", w, h)
                     setFloatUniform("cornerRadii", cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
                     setFloatUniform("rimColor", baseColor.red, baseColor.green, baseColor.blue, a)
                     setFloatUniform("angle", (45f * PI / 180.0).toFloat())
@@ -1103,7 +1632,7 @@ private class LiquidRimNode(
                             baseColor.copy(alpha = botAlpha)
                         ),
                         start = Offset.Zero,
-                        end = Offset(size.width, size.height)
+                        end = Offset(w, h)
                     ),
                     style = Stroke(width = strokePx)
                 )
@@ -1323,9 +1852,9 @@ fun LiquidSheetPortalHost(
                         tintTop = tintTop,
                         tintBottom = tintBottom,
                         backdrop = sceneBackdrop ?: LocalWallpaperBackdrop.current,
-                        blurDpOverride = maxOf(p.blurRadius, 12f),
+                        blurDpOverride = maxOf(p.blurRadius, 10f),
                         refractionOverride = maxOf(0.85f, p.glassRefraction),
-                        highDetailDispersion = true,
+                        highDetailDispersion = false,
                         modifier = Modifier.matchParentSize()
                     )
 
@@ -1365,14 +1894,20 @@ fun LiquidSheetPortalHost(
 // 6. Internal Geometry & Color Utilities
 // =============================================================================
 
-private fun clipCanvasToOutline(canvas: ComposeCanvas, outline: Outline, pathScratch: Path) {
+private fun rebuildClipPath(outline: Outline, pathScratch: Path) {
     when (outline) {
-        is Outline.Rectangle -> canvas.clipRect(outline.rect)
         is Outline.Rounded -> {
             pathScratch.reset()
             pathScratch.addRoundRect(outline.roundRect)
-            canvas.clipPath(pathScratch)
         }
+        else -> Unit
+    }
+}
+
+private fun clipCanvasWithCache(canvas: ComposeCanvas, outline: Outline, cachedRoundedPath: Path) {
+    when (outline) {
+        is Outline.Rectangle -> canvas.clipRect(outline.rect)
+        is Outline.Rounded -> canvas.clipPath(cachedRoundedPath)
         is Outline.Generic -> canvas.clipPath(outline.path)
     }
 }
@@ -1384,7 +1919,7 @@ private fun resolveCornerRadii(
     density: Density
 ): FloatArray {
     val maxR = (size.minDimension / 2f).coerceAtLeast(1f)
-    val cShape = shape as? androidx.compose.foundation.shape.CornerBasedShape
+    val cShape = shape as? CornerBasedShape
         ?: return floatArrayOf(maxR, maxR, maxR, maxR)
 
     val isLtr = layoutDirection == LayoutDirection.Ltr

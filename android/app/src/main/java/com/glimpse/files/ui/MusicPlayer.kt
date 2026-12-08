@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -65,6 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,8 +74,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -442,32 +440,20 @@ fun MusicPlayerOverlayScreen(
 
     val p = LocalGlimpsePalette.current
     val hasPlayerSheetOpen = showMoreSheet || showRomanizeSheet
-    val playerBackdrop = rememberLiquidBackdropState()
-    val playerBlurDp by animateDpAsState(
-        targetValue = if (hasPlayerSheetOpen) p.blurRadius.coerceIn(10f, 24f).dp else 0.dp,
-        animationSpec = tween(220),
-        label = "playerSheetBlur"
-    )
+    val playerBackdrop = rememberLiquidBackdropState(enablePreBlur = false)
 
     MusicPlayerFontScope {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .offset { IntOffset(0, (displayPullDownY * 0.65f).roundToInt()) }
-            .background(baseBg)
     ) {
-        // Live Music Player Layer (recorded into playerBackdrop so sheets & chrome refract it live)
+        // Live Music Player Layer (recorded cleanly into playerBackdrop only when an in-player sheet is open)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .captureLiquidBackdrop(playerBackdrop)
-                .then(
-                    if (playerBlurDp > 0.5.dp) {
-                        Modifier.blur(playerBlurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
-                    } else {
-                        Modifier
-                    }
-                )
+                .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
+                .background(baseBg)
         ) {
         // Multi-node Album Color Mesh background (visible below cover & across lyrics/queue)
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1886,7 +1872,7 @@ private fun PlayerGlassBottomSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f))
+                .background(Color.Black.copy(alpha = 0.42f))
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { onDismiss() })
                 }
@@ -1952,27 +1938,29 @@ private fun PlayerGlassBottomSheet(
                     tintTop = tintTop,
                     tintBottom = tintBottom,
                     backdrop = backdrop,
-                    blurDpOverride = 14f,
-                    refractionOverride = 0.95f,
-                    highDetailDispersion = true,
+                    blurDpOverride = 12f,
+                    refractionOverride = 0.90f,
+                    highDetailDispersion = false,
                     darkGlassMode = true,
                     modifier = Modifier.matchParentSize()
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
-                    Box(
+                CompositionLocalProvider(LocalInsideGlassSheet provides true) {
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = 12.dp, bottom = 8.dp)
-                            .width(38.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.42f))
-                    )
-                    content()
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 12.dp, bottom = 8.dp)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.42f))
+                        )
+                        content()
+                    }
                 }
                 LiquidGlassRimOverlay(
                     shape = sheetShape,

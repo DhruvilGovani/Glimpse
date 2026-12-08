@@ -675,8 +675,8 @@ fun FrostedGlassBottomSheet(
                 tintTop = tintTop,
                 tintBottom = tintBottom,
                 shape = sheetShape,
-                highDetailDispersion = true,
-                blurDpOverride = maxOf(p.blurRadius, 12f),
+                highDetailDispersion = false,
+                blurDpOverride = maxOf(p.blurRadius, 10f),
                 modifier = Modifier.matchParentSize()
             )
             CompositionLocalProvider(LocalInsideGlassSheet provides true) {

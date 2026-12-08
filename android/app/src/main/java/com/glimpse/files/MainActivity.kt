@@ -224,9 +224,13 @@ fun GlimpseAppRoot(
 
     val rootView = LocalView.current
     var rootWallBounds by remember { mutableStateOf(WallpaperRootBounds()) }
-    val wallpaperBackdrop = rememberLiquidBackdropState()
-    val sceneBackdrop = rememberLiquidBackdropState()
+    val wallpaperBackdrop = rememberLiquidBackdropState(enablePreBlur = true)
+    val sceneBackdrop = rememberLiquidBackdropState(enablePreBlur = false)
     val sheetPortalState = rememberLiquidSheetPortalState()
+
+    val showNavPill = vm.hasAccess && (topOverlay == null || isSelecting)
+    val showMiniDisc = vm.bgPlayEnabled && vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
+    val hasSceneConsumers = showNavPill || showMiniDisc || vm.toastMessage != null || sheetPortalState.entries.isNotEmpty()
 
     CompositionLocalProvider(
         LocalWallpaperRootBounds provides rootWallBounds,
@@ -247,16 +251,17 @@ fun GlimpseAppRoot(
                 )
             }
     ) {
-        // Recorded Scene Layer: Wallpaper + Main Shell + Overlays (floating pill & sheets refract this live)
+        // Recorded Scene Layer: Wallpaper + Main Shell + Overlays (active only when floating pill/badge/sheet needs it)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .captureLiquidBackdrop(sceneBackdrop)
+                .captureLiquidBackdrop(sceneBackdrop, enabled = hasSceneConsumers)
         ) {
+            val wallContentKey = remember(p.isDark, p.bg1, p.bg2, p.bg3, p.orb1, p.wallpaperDim, p.customWallpaper) { Any() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .captureLiquidBackdrop(wallpaperBackdrop)
+                    .captureLiquidBackdrop(wallpaperBackdrop, enabled = true, contentKey = wallContentKey)
             ) {
                 LiquidWallpaper()
             }
@@ -406,8 +411,6 @@ fun GlimpseAppRoot(
         }
 
         // Floating Liquid-Glass Nav Pill + Circular Background Mini-Player Disc
-        val showNavPill = vm.hasAccess && (topOverlay == null || isSelecting)
-        val showMiniDisc = vm.bgPlayEnabled && vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
         var isHoldingMiniDisc by remember { mutableStateOf(false) }
 
         if (!showMiniDisc && isHoldingMiniDisc) {

@@ -369,7 +369,7 @@ fun HomeTabContent(
                                         tintTop = p.cardFill,
                                         tintBottom = p.cardFillBottom,
                                         shape = CircleShape,
-                                        highDetailDispersion = true,
+                                        highDetailDispersion = false,
                                         modifier = Modifier.matchParentSize()
                                     )
                                     Box(
@@ -459,7 +459,7 @@ fun HomeTabContent(
                                     GlassCard(
                                         shape = RoundedCornerShape(22.dp),
                                         selected = false,
-                                        highDetailDispersion = true,
+                                        highDetailDispersion = false,
                                         modifier = Modifier
                                             .width(cardWidth)
                                             .height(recentCardH)
@@ -522,7 +522,7 @@ fun HomeTabContent(
                         val pinInteraction = remember { MutableInteractionSource() }
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
-                            highDetailDispersion = true,
+                            highDetailDispersion = false,
                             modifier = Modifier
                                 .height(pinPillH)
                                 .springPress(pinInteraction, 0.94f)
@@ -561,7 +561,7 @@ fun HomeTabContent(
                         val addPinInteraction = remember { MutableInteractionSource() }
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
-                            highDetailDispersion = true,
+                            highDetailDispersion = false,
                             modifier = Modifier
                                 .height(pinPillH)
                                 .springPress(addPinInteraction, 0.94f)
