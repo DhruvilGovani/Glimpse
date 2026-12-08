@@ -5,24 +5,24 @@ import java.util.Locale
 enum class RomanizeMode(val key: String, val label: String) {
     Off("off", "Off"),
     UnderEachLine("under", "Under each line"),
-    UnderEachLineAll("under_all", "Under each line · English lyrics too"),
-    Instead("instead", "Instead"),
-    InsteadAll("instead_all", "Instead · English lyrics too");
+    Instead("instead", "Instead");
 
     val isEnabled: Boolean get() = this != Off
-    val isInstead: Boolean get() = this == Instead || this == InsteadAll
-    val isUnderLine: Boolean get() = this == UnderEachLine || this == UnderEachLineAll
-    val includeEnglish: Boolean get() = this == UnderEachLineAll || this == InsteadAll
+    val isInstead: Boolean get() = this == Instead
+    val isUnderLine: Boolean get() = this == UnderEachLine
 
     companion object {
-        fun fromKey(k: String?): RomanizeMode =
-            entries.firstOrNull { it.key == k } ?: Off
+        fun fromKey(k: String?): RomanizeMode = when (k) {
+            "under", "under_all" -> UnderEachLine
+            "instead", "instead_all" -> Instead
+            else -> Off
+        }
     }
 }
 
 /**
  * Offline lyrics romanizer optimized for Hindi (Devanagari -> natural Hinglish),
- * with fallback support for other Indian/Urdu scripts and optional English phonetic respelling.
+ * with fallback support for other Indian/Urdu scripts.
  */
 object LyricsRomanizer {
 
@@ -45,13 +45,9 @@ object LyricsRomanizer {
     fun romanizeLine(text: String, mode: RomanizeMode): String? {
         if (!mode.isEnabled || text.isBlank()) return null
         val hasNonLatin = containsNonLatinScript(text)
-        if (!hasNonLatin && !mode.includeEnglish) return null
+        if (!hasNonLatin) return null
 
-        val converted = if (hasNonLatin) {
-            transliterateMixedText(text, alsoPhoneticEnglish = mode.includeEnglish)
-        } else {
-            phoneticEnglishLine(text)
-        }
+        val converted = transliterateMixedText(text)
 
         val cleanOrig = text.trim()
         val cleanConv = converted.trim()
@@ -62,7 +58,7 @@ object LyricsRomanizer {
     fun romanizeLineWords(line: LyricLine, mode: RomanizeMode): LyricLine {
         if (!mode.isEnabled || line.isInstrumental) return line
         val hasNonLatin = containsNonLatinScript(line.text)
-        if (!hasNonLatin && !mode.includeEnglish) return line
+        if (!hasNonLatin) return line
 
         if (line.words.isEmpty()) {
             val romText = romanizeLine(line.text, mode) ?: return line
@@ -71,9 +67,7 @@ object LyricsRomanizer {
 
         val mappedWords = line.words.mapIndexed { idx, w ->
             val rawRom = if (containsNonLatinScript(w.text)) {
-                transliterateMixedText(w.text, alsoPhoneticEnglish = mode.includeEnglish)
-            } else if (mode.includeEnglish) {
-                phoneticEnglishWord(w.text)
+                transliterateMixedText(w.text)
             } else {
                 w.text
             }
@@ -93,7 +87,7 @@ object LyricsRomanizer {
         return s.substring(0, idx) + s[idx].uppercaseChar() + s.substring(idx + 1)
     }
 
-    private fun transliterateMixedText(input: String, alsoPhoneticEnglish: Boolean): String {
+    private fun transliterateMixedText(input: String): String {
         val tokenRegex = Regex("""(\s+|[^\s]+)""")
         val sb = StringBuilder(input.length + 12)
         var isFirstWord = true
@@ -107,7 +101,6 @@ object LyricsRomanizer {
             val converted = when {
                 containsDevanagari(token) -> transliterateDevanagariToken(token)
                 containsOtherIndicOrUrdu(token) -> transliterateFallbackScript(token)
-                alsoPhoneticEnglish -> phoneticEnglishWord(token)
                 else -> token
             }
             val cased = if (isFirstWord) {
@@ -487,35 +480,5 @@ object LyricsRomanizer {
             sb.append(mapped)
         }
         return sb.toString()
-    }
-
-    // Lightweight English phonetic / syllable-guided respelling when "English lyrics too" is chosen
-    private fun phoneticEnglishLine(line: String): String {
-        return line.split(Regex("""\s+""")).joinToString(" ") { phoneticEnglishWord(it) }
-    }
-
-    private fun phoneticEnglishWord(word: String): String {
-        if (word.length <= 2) return word.lowercase(Locale.ENGLISH)
-        val leading = word.takeWhile { !it.isLetterOrDigit() }
-        val trailing = word.takeLastWhile { !it.isLetterOrDigit() }
-        val core = word.substring(leading.length, (word.length - trailing.length).coerceAtLeast(leading.length))
-        if (core.isEmpty()) return word
-
-        var p = core.lowercase(Locale.ENGLISH)
-            .replace("tion", "shun")
-            .replace("sion", "zhun")
-            .replace("ight", "ite")
-            .replace("ough", "oh")
-            .replace("ph", "f")
-            .replace("kn", "n")
-            .replace("wr", "r")
-            .replace("qu", "kw")
-            .replace("ck", "k")
-            .replace("ee", "ee")
-            .replace("oo", "oo")
-        if (p.length > 3 && p.endsWith("e") && p[p.length - 2] !in "aeiouy") {
-            p = p.dropLast(1)
-        }
-        return leading + p + trailing
     }
 }

@@ -203,12 +203,14 @@ fun CategoryOverlayScreen(
         onSelectAll = { vm.selectAll(itemsList) },
         onBack = { vm.popOverlay() }
     ) {
+        val isImagesCategory = category == FileCategory.Images
         Column(modifier = Modifier.fillMaxSize()) {
             FilterAndViewBar(
                 currentSort = currentSort,
-                isGridView = vm.settings.isGridView,
+                isGridView = if (isImagesCategory) true else vm.settings.isGridView,
                 onSelectSort = { vm.changeCategorySort(category, it) },
-                onToggleView = { vm.toggleViewMode() }
+                onToggleView = { vm.toggleViewMode() },
+                showViewToggle = !isImagesCategory
             )
             Spacer(Modifier.height(10.dp))
 
@@ -220,29 +222,41 @@ fun CategoryOverlayScreen(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text("Nothing here yet.", color = p.muted)
                 }
-            } else if (vm.settings.isGridView) {
+            } else if (isImagesCategory || vm.settings.isGridView) {
                 val catScrollKey = "cat:${category.key}"
                 val catGridState = vm.gridStateFor(catScrollKey)
                 BindLiquidBackdropScroll(catGridState)
                 LazyVerticalGrid(
                     state = catGridState,
-                    columns = GridCells.Fixed(vm.settings.gridColumns),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = GridCells.Fixed(if (isImagesCategory) 3 else vm.settings.gridColumns),
+                    verticalArrangement = Arrangement.spacedBy(if (isImagesCategory) 8.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isImagesCategory) 8.dp else 12.dp),
                     contentPadding = PaddingValues(bottom = if (isSelecting) 96.dp else 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(itemsList, key = { it.fullRelativePath }) { item ->
                         val selected = isSelecting && vm.selectedKeys.containsKey(item.fullRelativePath)
-                        FileGridItemCard(
-                            item = item,
-                            vm = vm,
-                            isSelecting = isSelecting,
-                            isSelected = selected,
-                            onClick = { vm.openOrToggle(item, itemsList) },
-                            onLongClick = { vm.toggleSelection(item) },
-                            onMoreClick = { vm.actionTarget = item }
-                        )
+                        if (isImagesCategory) {
+                            ImageGallerySquareTile(
+                                item = item,
+                                vm = vm,
+                                isSelecting = isSelecting,
+                                isSelected = selected,
+                                onClick = { vm.openOrToggle(item, itemsList) },
+                                onLongClick = { vm.toggleSelection(item) },
+                                onMoreClick = { vm.actionTarget = item }
+                            )
+                        } else {
+                            FileGridItemCard(
+                                item = item,
+                                vm = vm,
+                                isSelecting = isSelecting,
+                                isSelected = selected,
+                                onClick = { vm.openOrToggle(item, itemsList) },
+                                onLongClick = { vm.toggleSelection(item) },
+                                onMoreClick = { vm.actionTarget = item }
+                            )
+                        }
                     }
                 }
             } else {

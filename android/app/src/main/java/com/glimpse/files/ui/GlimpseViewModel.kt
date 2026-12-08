@@ -1011,6 +1011,23 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         playTrackInternal(item)
     }
 
+    fun playVideoAsAudio(
+        item: FileItem,
+        startPositionMs: Long = 0L,
+        selectedAudioTrackIndex: Int = -1
+    ) {
+        bgPlayEnabled = true
+        val queueSource = videoQueue.takeIf { list -> list.any { it.fullRelativePath == item.fullRelativePath } }
+            ?: listOf(item)
+        audioQueue = queueSource
+        audioQueueIndex = queueSource.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+        playTrackInternal(
+            item = item,
+            initialSeekMs = startPositionMs,
+            preferredAudioTrackIndex = selectedAudioTrackIndex
+        )
+    }
+
     fun playQueueIndex(index: Int) {
         if (index !in audioQueue.indices) return
         audioQueueIndex = index
@@ -1033,10 +1050,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun playTrackInternal(item: FileItem) {
+    private fun playTrackInternal(
+        item: FileItem,
+        initialSeekMs: Long = 0L,
+        preferredAudioTrackIndex: Int = -1
+    ) {
         currentAudioTrack = item
         lyricsOffsetMs = 0L
-        audioPositionMs = 0L
+        audioPositionMs = initialSeekMs.coerceAtLeast(0L)
         audioDurationMs = 0L
         isAudioPlaying = false
 
@@ -1090,7 +1111,19 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     try {
                         audioDurationMs = readyMp.duration.toLong().coerceAtLeast(0L)
+                        if (preferredAudioTrackIndex >= 0) {
+                            try { readyMp.selectTrack(preferredAudioTrackIndex) } catch (_: Exception) {}
+                        }
                         applySpeedAndPitchToPlayer(readyMp, audioSpeed, audioPitch)
+                        if (initialSeekMs > 0L && (audioDurationMs <= 0L || initialSeekMs < audioDurationMs)) {
+                            try {
+                                if (Build.VERSION.SDK_INT >= 26) {
+                                    readyMp.seekTo(initialSeekMs, MediaPlayer.SEEK_CLOSEST)
+                                } else {
+                                    readyMp.seekTo(initialSeekMs.toInt())
+                                }
+                            } catch (_: Exception) {}
+                        }
                         readyMp.start()
                         isAudioPlaying = true
                         startAudioProgressTicker()

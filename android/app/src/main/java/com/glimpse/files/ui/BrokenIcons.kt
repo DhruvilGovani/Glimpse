@@ -203,6 +203,16 @@ object BrokenIcons {
     val Audiotrack: ImageVector by lazy { AudioFile }
     val MusicNote: ImageVector by lazy { AudioFile }
 
+    val Headphones: ImageVector by lazy {
+        brokenIcon(
+            "BrokenHeadphones",
+            "M 4.2 13.2 C 4.2 8.2 7.8 4.4 12.2 4.4 C 15.2 4.4 17.8 6.1 19.0 8.8",
+            "M 19.8 11.4 L 19.8 13.2",
+            "M 4.2 13.4 L 6.8 13.4 C 7.7 13.4 8.4 14.1 8.4 15.0 L 8.4 18.0 C 8.4 18.9 7.7 19.6 6.8 19.6 L 5.8 19.6 C 4.9 19.6 4.2 18.9 4.2 18.0 L 4.2 13.4",
+            "M 19.8 13.4 L 17.2 13.4 C 16.3 13.4 15.6 14.1 15.6 15.0 L 15.6 18.0 C 15.6 18.9 16.3 19.6 17.2 19.6 L 18.2 19.6 C 19.1 19.6 19.8 18.9 19.8 18.0 L 19.8 16.0"
+        )
+    }
+
     val Description: ImageVector by lazy {
         brokenIcon(
             "BrokenDocument",

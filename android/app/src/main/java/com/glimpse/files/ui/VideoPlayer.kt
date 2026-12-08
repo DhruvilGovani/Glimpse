@@ -1157,7 +1157,7 @@ fun VideoPlayerOverlayScreen(
                     }
                 }
 
-                // 8. Right-Side Pop-Up Square Settings Menu (4 Chips: Audio, Subtitles, Repeat, Speed)
+                // 8. Right-Side Pop-Up Square Settings Menu (Audio, Subtitles, Repeat, Speed, Play as audio)
                 AnimatedVisibility(
                     visible = showSettingsMenu,
                     enter = fadeIn() + scaleIn(initialScale = 0.92f),
@@ -1196,6 +1196,28 @@ fun VideoPlayerOverlayScreen(
                             playbackSpeed = nextSpeed
                             mediaPlayerRef?.let { applySpeedToPlayer(it, nextSpeed) }
                             hudInteractionCounter++
+                        },
+                        onPlayAsAudio = {
+                            val curPos = try {
+                                mediaPlayerRef?.currentPosition?.toLong()?.coerceAtLeast(0L) ?: positionMs
+                            } catch (_: Exception) {
+                                positionMs
+                            }
+                            val trackIdx = selectedAudioTrackIndex
+                            showSettingsMenu = false
+                            val mpToStop = mediaPlayerRef
+                            mediaPlayerRef = null
+                            isPlaying = false
+                            if (mpToStop != null) {
+                                try { mpToStop.stop() } catch (_: Exception) {}
+                                try { mpToStop.release() } catch (_: Exception) {}
+                            }
+                            vm.playVideoAsAudio(
+                                item = activeItem,
+                                startPositionMs = curPos,
+                                selectedAudioTrackIndex = trackIdx
+                            )
+                            vm.popOverlay()
                         },
                         onSelectAudioTrack = { trackIdx ->
                             selectedAudioTrackIndex = trackIdx
@@ -1349,6 +1371,7 @@ private fun RightSideSettingsPopup(
     onBackToMain: () -> Unit,
     onCycleRepeat: () -> Unit,
     onCycleSpeed: () -> Unit,
+    onPlayAsAudio: () -> Unit,
     onSelectAudioTrack: (Int) -> Unit,
     onSelectSubtitle: (SubtitleOption) -> Unit,
     onPickExternalSubtitle: () -> Unit
@@ -1356,7 +1379,7 @@ private fun RightSideSettingsPopup(
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .width(222.dp)
+            .width(232.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF01C2230), Color(0xEB12151D))))
             .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(18.dp))
@@ -1364,7 +1387,7 @@ private fun RightSideSettingsPopup(
     ) {
         when (page) {
             SettingsPopupPage.Main -> {
-                // 4 Chips: Audio, Subtitles, Repeat, Speed
+                // 5 Chips: Audio, Subtitles, Repeat, Speed, Play as audio
                 SettingsPopupChip(
                     icon = BrokenIcons.Audiotrack,
                     title = "Audio",
@@ -1398,6 +1421,13 @@ private fun RightSideSettingsPopup(
                     highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
                     accentColor = accentColor,
                     onClick = onCycleSpeed
+                )
+                SettingsPopupChip(
+                    icon = BrokenIcons.Headphones,
+                    title = "Play as audio",
+                    value = "",
+                    showChevron = true,
+                    onClick = onPlayAsAudio
                 )
             }
 
@@ -1518,17 +1548,21 @@ private fun SettingsPopupChip(
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (highlighted) accentColor else Color(0xB3FFFFFF),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 68.dp)
+            modifier = Modifier.weight(1f)
         )
+        if (value.isNotEmpty()) {
+            Text(
+                text = value,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (highlighted) accentColor else Color(0xB3FFFFFF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 68.dp)
+            )
+        }
         if (showChevron) {
             Icon(
                 imageVector = BrokenIcons.ChevronRight,

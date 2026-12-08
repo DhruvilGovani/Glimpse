@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -907,7 +908,8 @@ fun FilterAndViewBar(
     isGridView: Boolean,
     onSelectSort: (SortMode) -> Unit,
     onToggleView: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showViewToggle: Boolean = true
 ) {
     val p = LocalGlimpsePalette.current
     Row(
@@ -949,22 +951,24 @@ fun FilterAndViewBar(
             }
         }
 
-        val m = LocalGlimpseMetrics.current
-        val toggleInteraction = remember { MutableInteractionSource() }
-        GlassCard(
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .size(40.dp * m.scale)
-                .springPress(toggleInteraction, 0.92f)
-                .clickable(interactionSource = toggleInteraction, indication = null, onClick = onToggleView)
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = if (isGridView) BrokenIcons.ViewList else BrokenIcons.GridView,
-                    contentDescription = "Switch view",
-                    tint = p.accent,
-                    modifier = Modifier.size(20.dp)
-                )
+        if (showViewToggle) {
+            val m = LocalGlimpseMetrics.current
+            val toggleInteraction = remember { MutableInteractionSource() }
+            GlassCard(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .size(40.dp * m.scale)
+                    .springPress(toggleInteraction, 0.92f)
+                    .clickable(interactionSource = toggleInteraction, indication = null, onClick = onToggleView)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = if (isGridView) BrokenIcons.ViewList else BrokenIcons.GridView,
+                        contentDescription = "Switch view",
+                        tint = p.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -1142,6 +1146,75 @@ fun FileGridItemCard(
                     color = p.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ImageGallerySquareTile(
+    item: FileItem,
+    vm: GlimpseViewModel,
+    isSelecting: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val tileShape = RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .springPress(interaction, 0.95f)
+            .clip(tileShape)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) p.accent else Color.White.copy(alpha = if (p.isDark) 0.16f else 0.40f),
+                shape = tileShape
+            )
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        FileThumbnailBadge(
+            item = item,
+            vm = vm,
+            modifier = Modifier.fillMaxSize(),
+            cornerRadius = 14.dp,
+            iconSize = 30.dp
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) p.accent else Color(0x880E1224))
+                .clickable { if (isSelecting) onClick() else onMoreClick() }
+        ) {
+            if (isSelecting) {
+                if (isSelected) {
+                    Icon(BrokenIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                } else {
+                    Box(Modifier.size(15.dp).border(1.8.dp, Color.White.copy(alpha = 0.85f), CircleShape))
+                }
+            } else {
+                Icon(
+                    imageVector = BrokenIcons.MoreHoriz,
+                    contentDescription = "Options for ${item.name}",
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }

@@ -296,9 +296,12 @@ fun HomeTabContent(
                     )
 
                     val customInteraction = remember { MutableInteractionSource() }
+                    val customBtnSize = 30.dp * elemScale
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .springPress(customInteraction, 0.94f)
+                            .size(customBtnSize)
+                            .springPress(customInteraction, 0.92f)
                             .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(CircleShape)
                             .clickable(interactionSource = customInteraction, indication = null) {
@@ -313,24 +316,12 @@ fun HomeTabContent(
                             highDetailDispersion = true,
                             modifier = Modifier.matchParentSize()
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = BrokenIcons.Tune,
-                                contentDescription = "Customize shortcuts",
-                                tint = p.accent,
-                                modifier = Modifier.size(14.dp * elemScale)
-                            )
-                            Text(
-                                text = "Customize",
-                                fontSize = (11.5f * elemScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = p.ink
-                            )
-                        }
+                        Icon(
+                            imageVector = BrokenIcons.Tune,
+                            contentDescription = "Customize shortcuts",
+                            tint = p.accent,
+                            modifier = Modifier.size(15.dp * elemScale)
+                        )
                         LiquidGlassRimOverlay(
                             shape = CircleShape,
                             isDark = p.isDark,

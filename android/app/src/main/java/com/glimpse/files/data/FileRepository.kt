@@ -836,20 +836,36 @@ class FileRepository(private val ctx: Context) {
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(f.absolutePath)
-            val pic = mmr.embeddedPicture ?: return@withContext null
-            if (pic.isEmpty()) return@withContext null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(pic, 0, pic.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
-                sample *= 2
+            val pic = mmr.embeddedPicture
+            if (pic != null && pic.isNotEmpty()) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(pic, 0, pic.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                return@withContext BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
             }
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+            if (item.ext in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")) {
+                val frame = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: mmr.frameAtTime
+                    ?: return@withContext null
+                if (frame.width <= maxDim && frame.height <= maxDim) {
+                    return@withContext frame
+                }
+                val scale = minOf(maxDim.toFloat() / frame.width.toFloat(), maxDim.toFloat() / frame.height.toFloat())
+                val tw = (frame.width * scale).toInt().coerceAtLeast(1)
+                val th = (frame.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(frame, tw, th, true)
+                if (scaled !== frame) frame.recycle()
+                return@withContext scaled
             }
-            BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+            null
         } catch (_: Exception) {
             null
         } finally {
