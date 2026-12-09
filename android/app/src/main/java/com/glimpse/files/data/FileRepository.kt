@@ -328,6 +328,7 @@ class FileRepository(private val ctx: Context) {
                 } else {
                     try { tmp.delete() } catch (_: Exception) {}
                 }
+                Unit
             }
         } catch (_: Exception) {}
     }
