@@ -29,6 +29,7 @@ import com.glimpse.files.data.AppUpdateManager
 import com.glimpse.files.data.InstallApkOutcome
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.ClipboardState
+import com.glimpse.files.data.EditableAudioMetadata
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.FileRepository
@@ -159,6 +160,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var lyricsOffsetMs by mutableStateOf(0L)
     var sleepTimerRemainingSec by mutableStateOf<Int?>(null)
     var stopAfterCurrentTrack by mutableStateOf(false)
+    var isSavingAudioMetadata by mutableStateOf(false)
 
     // Video player queue state
     var videoQueue by mutableStateOf<List<FileItem>>(emptyList())
@@ -1054,7 +1056,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     private fun playTrackInternal(
         item: FileItem,
         initialSeekMs: Long = 0L,
-        preferredAudioTrackIndex: Int = -1
+        preferredAudioTrackIndex: Int = -1,
+        autoPlay: Boolean = true
     ) {
         currentAudioTrack = item
         lyricsOffsetMs = 0L
@@ -1125,9 +1128,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                             } catch (_: Exception) {}
                         }
-                        readyMp.start()
-                        isAudioPlaying = true
-                        startAudioProgressTicker()
+                        if (autoPlay) {
+                            readyMp.start()
+                            isAudioPlaying = true
+                            startAudioProgressTicker()
+                        } else {
+                            isAudioPlaying = false
+                        }
                     } catch (_: Exception) {
                         isAudioPlaying = false
                         showToast("Unable to play ${item.name}")
@@ -1339,6 +1346,77 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun adjustLyricsOffset(deltaMs: Long) {
         lyricsOffsetMs = (lyricsOffsetMs + deltaMs).coerceIn(-10_000L, 10_000L)
+    }
+
+    suspend fun loadEditableAudioMetadata(item: FileItem): EditableAudioMetadata =
+        repo.loadEditableAudioMetadata(item)
+
+    suspend fun readImageBytesFromUri(uri: Uri): ByteArray? =
+        repo.readBytesFromUri(uri)
+
+    suspend fun readLyricsTextFromUri(uri: Uri): String? =
+        repo.readTextFromUri(uri)
+
+    fun saveAudioMetadata(
+        item: FileItem,
+        meta: EditableAudioMetadata,
+        onComplete: (Boolean, String?) -> Unit
+    ) {
+        if (isSavingAudioMetadata) return
+        val isActiveTrack = currentAudioTrack?.fullRelativePath == item.fullRelativePath
+        val wasPlaying = if (isActiveTrack) isAudioPlaying else false
+        val resumePosMs = if (isActiveTrack) {
+            try {
+                mediaPlayer?.currentPosition?.toLong()?.coerceAtLeast(audioPositionMs) ?: audioPositionMs
+            } catch (_: Exception) {
+                audioPositionMs
+            }
+        } else 0L
+
+        if (isActiveTrack) {
+            try { mediaPlayer?.pause() } catch (_: Exception) {}
+            try { mediaPlayer?.release() } catch (_: Exception) {}
+            mediaPlayer = null
+            isAudioPlaying = false
+        }
+
+        isSavingAudioMetadata = true
+        viewModelScope.launch {
+            val result = repo.saveEditableAudioMetadata(item, meta)
+            isSavingAudioMetadata = false
+            result.fold(
+                onSuccess = { updatedItem ->
+                    thumbCacheBytes = repo.getThumbCacheBytes()
+                    audioQueue = audioQueue.map {
+                        if (it.fullRelativePath == item.fullRelativePath) updatedItem else it
+                    }
+                    if (isActiveTrack) {
+                        currentAudioTrack = updatedItem
+                        playTrackInternal(
+                            item = updatedItem,
+                            initialSeekMs = resumePosMs,
+                            autoPlay = wasPlaying
+                        )
+                    }
+                    loadHome()
+                    if (activeTab == 1) loadBrowse(currentPath)
+                    showToast("Metadata saved")
+                    onComplete(true, null)
+                },
+                onFailure = { err ->
+                    if (isActiveTrack) {
+                        playTrackInternal(
+                            item = item,
+                            initialSeekMs = resumePosMs,
+                            autoPlay = wasPlaying
+                        )
+                    }
+                    val msg = err.message ?: "Failed to update metadata"
+                    showToast(msg)
+                    onComplete(false, msg)
+                }
+            )
+        }
     }
 
     fun importLrcFromUri(uri: Uri) {

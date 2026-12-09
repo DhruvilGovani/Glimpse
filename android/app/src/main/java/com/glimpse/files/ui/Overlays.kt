@@ -897,7 +897,7 @@ private enum class SettingsSection(
     val accentColor: Color
 ) {
     Appearance(
-        title = "Appearance & Glassmorphism",
+        title = "Appearance",
         subtitle = "Theme, app font, wallpaper, glass blur & accent",
         icon = BrokenIcons.Palette,
         accentColor = Color(0xFF38BDF8)

@@ -1,6 +1,7 @@
 package com.glimpse.files.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,12 +44,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -85,7 +89,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,6 +116,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.glimpse.files.data.AudioTrackDetails
+import com.glimpse.files.data.EditableAudioMetadata
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.LyricLine
 import com.glimpse.files.data.LyricsRomanizer
@@ -326,6 +334,7 @@ fun MusicPlayerOverlayScreen(
     var showSpeedPitchDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMetadataDialog by remember { mutableStateOf(false) }
+    var showMetadataEditor by remember { mutableStateOf(false) }
 
     val lrcPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -861,9 +870,26 @@ fun MusicPlayerOverlayScreen(
         AudioMetadataDialog(
             item = activeItem,
             details = details,
+            artwork = artwork,
             bgColor = baseBg,
             accentColor = playFill,
+            onEdit = {
+                showMetadataDialog = false
+                showMetadataEditor = true
+            },
             onDismiss = { showMetadataDialog = false }
+        )
+    }
+
+    if (showMetadataEditor) {
+        AudioMetadataEditorDialog(
+            item = activeItem,
+            vm = vm,
+            fallbackArtwork = artwork,
+            bgColor = baseBg,
+            accentColor = playFill,
+            accentContentColor = rawPalette.playButtonIcon,
+            onDismiss = { showMetadataEditor = false }
         )
     }
     }
@@ -1020,8 +1046,8 @@ private fun NowPlayingCoverSection(
                         progress = breakProg,
                         isActive = true,
                         isPast = false,
-                        dotSize = 7.dp,
-                        spacing = 3.dp,
+                        dotSize = 8.5.dp,
+                        spacing = 2.dp,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                     Spacer(Modifier.width(6.dp))
@@ -1241,8 +1267,8 @@ private fun FullLyricsSection(
                                 progress = breakProg,
                                 isActive = isActive,
                                 isPast = isPast,
-                                dotSize = (10.5f * clampedScale).dp,
-                                spacing = (6f * clampedScale).dp
+                                dotSize = (13.5f * clampedScale).dp,
+                                spacing = (3f * clampedScale).dp
                             )
                         }
                     } else {
@@ -2341,20 +2367,36 @@ private fun SleepTimerDialog(
 private fun AudioMetadataDialog(
     item: FileItem,
     details: AudioTrackDetails?,
+    artwork: Bitmap?,
     bgColor: Color,
     accentColor: Color,
+    onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val rows = listOf(
-        "Title" to (details?.title ?: item.name),
-        "Artist" to (details?.artist ?: "Unknown"),
-        "Album" to (details?.album ?: "Unknown"),
-        "Year" to (details?.year?.ifEmpty { "—" } ?: "—"),
-        "Format" to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")),
-        "Duration" to formatTrackTime(details?.durationMs ?: 0L),
-        "File size" to formatBytes(item.size),
-        "Location" to (item.pathSegments.joinToString("/").ifEmpty { "Internal storage" })
-    )
+    val lyricsSummary = when {
+        details?.lyrics != null && details.lyrics.hasWordSync -> "Embedded / Word-Sync (${details.lyrics.lines.size} lines)"
+        details?.lyrics != null && details.lyrics.isSynced -> "${details.lyrics.sourceLabel} · Synced (${details.lyrics.lines.size} lines)"
+        details?.lyrics != null -> "${details.lyrics.sourceLabel} · Plain (${details.lyrics.lines.size} lines)"
+        details?.rawEmbeddedLyrics?.isNotBlank() == true -> "Embedded (${details.rawEmbeddedLyrics.lines().size} lines)"
+        else -> "None"
+    }
+    val rows = buildList {
+        add("Title" to (details?.title ?: item.name))
+        add("Artist" to (details?.artist ?: "Unknown"))
+        add("Album" to (details?.album ?: "Unknown"))
+        if (!details?.albumArtist.isNullOrEmpty()) add("Album artist" to details!!.albumArtist)
+        add("Year" to (details?.year?.ifEmpty { "—" } ?: "—"))
+        if (!details?.genre.isNullOrEmpty()) add("Genre" to details!!.genre)
+        if (!details?.trackNumber.isNullOrEmpty()) add("Track #" to details!!.trackNumber)
+        if (!details?.discNumber.isNullOrEmpty()) add("Disc #" to details!!.discNumber)
+        if (!details?.composer.isNullOrEmpty()) add("Composer" to details!!.composer)
+        if (!details?.comment.isNullOrEmpty()) add("Comment" to details!!.comment)
+        add("Lyrics" to lyricsSummary)
+        add("Format" to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")))
+        add("Duration" to formatTrackTime(details?.durationMs ?: 0L))
+        add("File size" to formatBytes(item.size))
+        add("Location" to (item.pathSegments.joinToString("/").ifEmpty { "Internal storage" }))
+    }
 
     MusicPlayerFontScope {
     AlertDialog(
@@ -2363,34 +2405,653 @@ private fun AudioMetadataDialog(
         modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
         titleContentColor = Color.White,
         textContentColor = Color.White,
-        title = { Text("Audio metadata", fontWeight = FontWeight.Bold) },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Audio metadata", fontWeight = FontWeight.Bold)
+                val editInteraction = remember { MutableInteractionSource() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .springPress(editInteraction, 0.88f)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.22f))
+                        .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape)
+                        .clickable(interactionSource = editInteraction, indication = null, onClick = onEdit)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.Edit,
+                        contentDescription = "Edit metadata",
+                        tint = accentColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Edit",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor
+                    )
+                }
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { (k, v) ->
-                    Row(verticalAlignment = Alignment.Top) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .padding(10.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                    ) {
+                        if (artwork != null && !artwork.isRecycled) {
+                            Image(
+                                bitmap = artwork.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(BrokenIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = k,
+                            text = details?.title ?: item.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = details?.artist ?: "Unknown artist",
                             fontSize = 12.sp,
                             color = Color(0xB8FFFFFF),
-                            modifier = Modifier.width(76.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = v,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { (k, v) ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(
+                                text = k,
+                                fontSize = 12.sp,
+                                color = Color(0xB8FFFFFF),
+                                modifier = Modifier.width(84.dp)
+                            )
+                            Text(
+                                text = v,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                maxLines = if (k == "Lyrics" || k == "Location" || k == "Comment") 3 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
         },
+        dismissButton = {
+            TextButton(onClick = onEdit) {
+                Text("Edit tags", fontWeight = FontWeight.SemiBold, color = accentColor)
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold, color = accentColor)
+                Text("Close", fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     )
+    }
+}
+
+@Composable
+private fun AudioMetadataEditorDialog(
+    item: FileItem,
+    vm: GlimpseViewModel,
+    fallbackArtwork: Bitmap?,
+    bgColor: Color,
+    accentColor: Color,
+    accentContentColor: Color,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var isLoadingTags by remember { mutableStateOf(true) }
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("") }
+    var album by remember { mutableStateOf("") }
+    var albumArtist by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf("") }
+    var trackNumber by remember { mutableStateOf("") }
+    var discNumber by remember { mutableStateOf("") }
+    var composer by remember { mutableStateOf("") }
+    var comment by remember { mutableStateOf("") }
+    var lyricsText by remember { mutableStateOf("") }
+    var coverBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var coverMime by remember { mutableStateOf("image/jpeg") }
+
+    LaunchedEffect(item.fullRelativePath) {
+        isLoadingTags = true
+        val loaded = vm.loadEditableAudioMetadata(item)
+        title = loaded.title
+        artist = loaded.artist
+        album = loaded.album
+        albumArtist = loaded.albumArtist
+        year = loaded.year
+        genre = loaded.genre
+        trackNumber = loaded.trackNumber
+        discNumber = loaded.discNumber
+        composer = loaded.composer
+        comment = loaded.comment
+        lyricsText = loaded.lyrics
+        coverBytes = loaded.coverBytes
+        coverMime = loaded.coverMime
+        isLoadingTags = false
+    }
+
+    val coverPreviewBmp = remember(coverBytes) {
+        coverBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+            try {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var s = 1
+                while (bounds.outWidth / (s * 2) >= 240 && bounds.outHeight / (s * 2) >= 240) s *= 2
+                opts.inSampleSize = s
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = vm.readImageBytesFromUri(uri)
+                if (bytes != null && bytes.isNotEmpty()) {
+                    coverBytes = bytes
+                    coverMime = if (bytes.size >= 4 &&
+                        bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                        bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+                    ) "image/png" else "image/jpeg"
+                } else {
+                    vm.showToast("Could not read selected image")
+                }
+            }
+        }
+    }
+
+    val lyricsPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val txt = vm.readLyricsTextFromUri(uri)
+                if (!txt.isNullOrBlank()) {
+                    lyricsText = txt
+                    vm.showToast("Loaded lyrics into editor")
+                } else {
+                    vm.showToast("Could not read lyrics file")
+                }
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { if (!vm.isSavingAudioMetadata) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        MusicPlayerFontScope {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .heightIn(max = 720.dp)
+                    .imePadding()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(bgColor.copy(alpha = 0.97f))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+            ) {
+                // Top Bar
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .springPress(closeInteraction, 0.86f)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = null,
+                                enabled = !vm.isSavingAudioMetadata,
+                                onClick = onDismiss
+                            )
+                    ) {
+                        Icon(BrokenIcons.Close, contentDescription = "Cancel", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+
+                    Text(
+                        text = "Edit metadata",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    val saveInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .springPress(saveInteraction, 0.90f)
+                            .clip(CircleShape)
+                            .background(if (vm.isSavingAudioMetadata || isLoadingTags) Color.White.copy(alpha = 0.22f) else accentColor)
+                            .clickable(
+                                interactionSource = saveInteraction,
+                                indication = null,
+                                enabled = !vm.isSavingAudioMetadata && !isLoadingTags
+                            ) {
+                                vm.saveAudioMetadata(
+                                    item = item,
+                                    meta = EditableAudioMetadata(
+                                        title = title,
+                                        artist = artist,
+                                        album = album,
+                                        albumArtist = albumArtist,
+                                        year = year,
+                                        genre = genre,
+                                        trackNumber = trackNumber,
+                                        discNumber = discNumber,
+                                        composer = composer,
+                                        comment = comment,
+                                        lyrics = lyricsText,
+                                        coverBytes = coverBytes,
+                                        coverMime = coverMime
+                                    )
+                                ) { ok, _ ->
+                                    if (ok) onDismiss()
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (vm.isSavingAudioMetadata) "Saving..." else "Save",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (vm.isSavingAudioMetadata || isLoadingTags) Color.White else accentContentColor
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                if (isLoadingTags) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                    ) {
+                        Text("Loading tags...", fontSize = 14.sp, color = Color(0xB8FFFFFF))
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(11.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        // 1. Cover Art Editor Card
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.09f))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                                .padding(12.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(86.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                            ) {
+                                val shownBmp = coverPreviewBmp ?: if (coverBytes != null) fallbackArtwork else null
+                                if (shownBmp != null && !shownBmp.isRecycled) {
+                                    Image(
+                                        bitmap = shownBmp.asImageBitmap(),
+                                        contentDescription = "Cover preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = BrokenIcons.MusicNote,
+                                        contentDescription = null,
+                                        tint = Color(0x99FFFFFF),
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
+                            }
+
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Cover artwork",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = coverBytes?.let { "${formatBytes(it.size.toLong())} · ${coverMime.substringAfter('/').uppercase()}" }
+                                        ?: "No embedded cover",
+                                    fontSize = 11.sp,
+                                    color = Color(0xA8FFFFFF)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val pickCoverInteraction = remember { MutableInteractionSource() }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier
+                                            .springPress(pickCoverInteraction, 0.89f)
+                                            .clip(CircleShape)
+                                            .background(accentColor.copy(alpha = 0.24f))
+                                            .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape)
+                                            .clickable(interactionSource = pickCoverInteraction, indication = null) {
+                                                coverPicker.launch("image/*")
+                                            }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(BrokenIcons.Image, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
+                                        Text("Change", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                    }
+
+                                    if (coverBytes != null) {
+                                        val rmCoverInteraction = remember { MutableInteractionSource() }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier
+                                                .springPress(rmCoverInteraction, 0.89f)
+                                                .clip(CircleShape)
+                                                .background(Color(0x28E5484D))
+                                                .border(1.dp, Color(0x55E5484D), CircleShape)
+                                                .clickable(interactionSource = rmCoverInteraction, indication = null) {
+                                                    coverBytes = null
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(BrokenIcons.Delete, contentDescription = null, tint = Color(0xFFFF8589), modifier = Modifier.size(14.dp))
+                                            Text("Remove", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF8589))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. All Metadata Tag Fields
+                        GlassMetaTextField(
+                            label = "Title",
+                            value = title,
+                            onValueChange = { title = it },
+                            accentColor = accentColor,
+                            placeholder = "Track title"
+                        )
+                        GlassMetaTextField(
+                            label = "Artist",
+                            value = artist,
+                            onValueChange = { artist = it },
+                            accentColor = accentColor,
+                            placeholder = "Artist name"
+                        )
+                        GlassMetaTextField(
+                            label = "Album",
+                            value = album,
+                            onValueChange = { album = it },
+                            accentColor = accentColor,
+                            placeholder = "Album name"
+                        )
+                        GlassMetaTextField(
+                            label = "Album artist",
+                            value = albumArtist,
+                            onValueChange = { albumArtist = it },
+                            accentColor = accentColor,
+                            placeholder = "Album artist (optional)"
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            GlassMetaTextField(
+                                label = "Year",
+                                value = year,
+                                onValueChange = { year = it.take(10) },
+                                accentColor = accentColor,
+                                placeholder = "2026",
+                                modifier = Modifier.weight(0.85f)
+                            )
+                            GlassMetaTextField(
+                                label = "Genre",
+                                value = genre,
+                                onValueChange = { genre = it },
+                                accentColor = accentColor,
+                                placeholder = "Pop, Rock, Indie...",
+                                modifier = Modifier.weight(1.25f)
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            GlassMetaTextField(
+                                label = "Track #",
+                                value = trackNumber,
+                                onValueChange = { trackNumber = it },
+                                accentColor = accentColor,
+                                placeholder = "1 or 1/12",
+                                modifier = Modifier.weight(1f)
+                            )
+                            GlassMetaTextField(
+                                label = "Disc #",
+                                value = discNumber,
+                                onValueChange = { discNumber = it },
+                                accentColor = accentColor,
+                                placeholder = "1 or 1/2",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        GlassMetaTextField(
+                            label = "Composer",
+                            value = composer,
+                            onValueChange = { composer = it },
+                            accentColor = accentColor,
+                            placeholder = "Composer (optional)"
+                        )
+
+                        GlassMetaTextField(
+                            label = "Comment",
+                            value = comment,
+                            onValueChange = { comment = it },
+                            accentColor = accentColor,
+                            placeholder = "Notes or comment (optional)",
+                            singleLine = false,
+                            maxLines = 3
+                        )
+
+                        // 3. Embedded Lyrics Editor
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Embedded lyrics (LRC / Plain)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xCCFFFFFF)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val importInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .springPress(importInteraction, 0.89f)
+                                            .clip(CircleShape)
+                                            .background(accentColor.copy(alpha = 0.22f))
+                                            .border(1.dp, accentColor.copy(alpha = 0.60f), CircleShape)
+                                            .clickable(interactionSource = importInteraction, indication = null) {
+                                                lyricsPicker.launch(arrayOf("*/*"))
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Import .lrc", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                    }
+
+                                    if (lyricsText.isNotEmpty()) {
+                                        val clearLrcInteraction = remember { MutableInteractionSource() }
+                                        Box(
+                                            modifier = Modifier
+                                                .springPress(clearLrcInteraction, 0.89f)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .clickable(interactionSource = clearLrcInteraction, indication = null) {
+                                                    lyricsText = ""
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("Clear", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCFFFFFF))
+                                        }
+                                    }
+                                }
+                            }
+
+                            GlassMetaTextField(
+                                label = "",
+                                value = lyricsText,
+                                onValueChange = { lyricsText = it },
+                                accentColor = accentColor,
+                                placeholder = "[00:12.34] Enter synced LRC or plain lyrics to embed into audio file...",
+                                singleLine = false,
+                                minLines = 5,
+                                maxLines = 12
+                            )
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassMetaTextField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    accentColor: Color,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 6
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        if (label.isNotEmpty()) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xB8FFFFFF)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(
+                    width = 1.dp,
+                    color = if (value.isNotEmpty()) accentColor.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.18f),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 13.sp,
+                    color = Color(0x66FFFFFF),
+                    maxLines = if (singleLine) 1 else 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = TextStyle(
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontFamily = GlimpseFontFamily,
+                    lineHeight = 19.sp
+                ),
+                singleLine = singleLine,
+                minLines = minLines,
+                maxLines = maxLines,
+                cursorBrush = SolidColor(accentColor),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -2817,7 +3478,7 @@ private fun InstrumentalBreakDots(
             val dotScale = if (isActive) (0.84f + 0.26f * dotProgress) else 0.90f
 
             Canvas(
-                modifier = Modifier.size(dotSize * 1.65f)
+                modifier = Modifier.size(dotSize * 1.25f)
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val baseRadius = (dotSize.toPx() / 2f) * dotScale

@@ -976,6 +976,28 @@ class FileRepository(private val ctx: Context) {
                 if (artBmp != null) audioArtCache.put(artKey, artBmp)
                 return@withContext artBmp
             }
+            if (item.ext !in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")) {
+                val rawFallback = AudioTagEditor.readCoverBytes(f)
+                if (rawFallback != null && rawFallback.isNotEmpty()) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(rawFallback, 0, rawFallback.size, bounds)
+                    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+                            sample *= 2
+                        }
+                        val opts = BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                        val artBmp = BitmapFactory.decodeByteArray(rawFallback, 0, rawFallback.size, opts)
+                        if (artBmp != null) {
+                            audioArtCache.put(artKey, artBmp)
+                            return@withContext artBmp
+                        }
+                    }
+                }
+            }
             if (item.ext in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")) {
                 val frame = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                     ?: mmr.frameAtTime
@@ -1011,7 +1033,12 @@ class FileRepository(private val ctx: Context) {
         var title = fallbackTitle
         var artist = ""
         var album = ""
+        var albumArtist = ""
         var year = ""
+        var genre = ""
+        var trackNumber = ""
+        var discNumber = ""
+        var composer = ""
         var durationMs = 0L
         var bitrateBps = 0L
 
@@ -1021,6 +1048,7 @@ class FileRepository(private val ctx: Context) {
             mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.takeIf { it.isNotEmpty() }?.let { title = it }
             val a1 = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
             val a2 = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim().orEmpty()
+            albumArtist = a2
             artist = when {
                 a1.isNotEmpty() && a2.isNotEmpty() && !a2.equals(a1, ignoreCase = true) && !a1.contains(a2, ignoreCase = true) -> "$a1, $a2"
                 a1.isNotEmpty() -> a1
@@ -1031,6 +1059,10 @@ class FileRepository(private val ctx: Context) {
                 ?: (item.pathSegments.lastOrNull() ?: "Internal storage")
             year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.trim()
                 ?: mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.trim()?.take(4).orEmpty()
+            genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)?.trim().orEmpty()
+            trackNumber = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.trim().orEmpty()
+            discNumber = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.trim().orEmpty()
+            composer = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.trim().orEmpty()
             durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             bitrateBps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
         } catch (_: Exception) {
@@ -1039,6 +1071,13 @@ class FileRepository(private val ctx: Context) {
         } finally {
             try { mmr.release() } catch (_: Exception) {}
         }
+
+        val tagExtras = AudioTagEditor.readContainerExtras(f)
+        if (albumArtist.isEmpty()) albumArtist = tagExtras.albumArtist
+        if (genre.isEmpty()) genre = tagExtras.genre
+        if (trackNumber.isEmpty()) trackNumber = tagExtras.trackNumber
+        if (discNumber.isEmpty()) discNumber = tagExtras.discNumber
+        if (composer.isEmpty()) composer = tagExtras.composer
 
         var codecName = item.ext.uppercase().let { if (it == "WAV") "FLAC" else it }.ifEmpty { "AUDIO" }
         var sampleRateHz = 0
@@ -1102,6 +1141,7 @@ class FileRepository(private val ctx: Context) {
             .filter { it.isNotEmpty() }
             .joinToString(" · ")
 
+        val embeddedRaw = extractEmbeddedLyrics(f).orEmpty()
         val lyrics = findAndParseLyricsForTrack(f, fallbackTitle)
 
         AudioTrackDetails(
@@ -1115,8 +1155,57 @@ class FileRepository(private val ctx: Context) {
             codecName = codecName,
             sampleRateLabel = sampleRateLabel,
             bitDepthOrRateLabel = bitDepthOrRateLabel,
-            lyrics = lyrics
+            lyrics = lyrics,
+            albumArtist = albumArtist,
+            genre = genre,
+            trackNumber = trackNumber,
+            discNumber = discNumber,
+            composer = composer,
+            comment = tagExtras.comment,
+            rawEmbeddedLyrics = embeddedRaw
         ).also { audioDetailsCache.put(detailsKey, it) }
+    }
+
+    suspend fun loadEditableAudioMetadata(item: FileItem): EditableAudioMetadata = withContext(Dispatchers.IO) {
+        val f = resolveItemFile(item)
+        if (!f.isFile) return@withContext EditableAudioMetadata()
+        val embeddedRaw = extractEmbeddedLyrics(f)
+        AudioTagEditor.readEditableMetadata(f, embeddedRaw)
+    }
+
+    suspend fun saveEditableAudioMetadata(item: FileItem, meta: EditableAudioMetadata): Result<FileItem> = withContext(Dispatchers.IO) {
+        val f = resolveItemFile(item)
+        val res = AudioTagEditor.writeEditableMetadata(f, meta)
+        res.fold(
+            onSuccess = {
+                audioDetailsCache.evictAll()
+                audioArtCache.evictAll()
+                thumbCache.evictAll()
+                try {
+                    MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), null, null)
+                } catch (_: Exception) {}
+                Result.success(item.copy(size = f.length(), modifiedMs = f.lastModified()))
+            },
+            onFailure = { err ->
+                Result.failure(err)
+            }
+        )
+    }
+
+    suspend fun readBytesFromUri(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun readTextFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            ctx.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readFlacBitDepth(f: File): Int? {
@@ -1234,6 +1323,7 @@ class FileRepository(private val ctx: Context) {
         }
 
         var usltText: String? = null
+        var syltText: String? = null
         while (raf.filePointer + 10L <= maxEnd) {
             val fHdr = ByteArray(10)
             raf.readFully(fHdr)
@@ -1271,12 +1361,17 @@ class FileRepository(private val ctx: Context) {
                 val payload = ByteArray(frameSize)
                 raf.readFully(payload)
                 val parsedSylt = parseId3SyltPayload(payload)
-                if (!parsedSylt.isNullOrEmpty()) return parsedSylt
+                if (!parsedSylt.isNullOrEmpty()) syltText = parsedSylt
             } else {
                 raf.seek(raf.filePointer + frameSize)
             }
         }
-        return usltText
+        val wordTagRegex = Regex("""<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>""")
+        val lineTagRegex = Regex("""\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?]""")
+        if (usltText != null && (wordTagRegex.containsMatchIn(usltText) || (syltText == null && lineTagRegex.containsMatchIn(usltText)))) {
+            return usltText
+        }
+        return syltText ?: usltText
     }
 
     private fun parseId3SyltPayload(payload: ByteArray): String? {

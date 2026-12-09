@@ -228,7 +228,30 @@ data class AudioTrackDetails(
     val codecName: String,
     val sampleRateLabel: String,
     val bitDepthOrRateLabel: String,
-    val lyrics: ParsedLyrics?
+    val lyrics: ParsedLyrics?,
+    val albumArtist: String = "",
+    val genre: String = "",
+    val trackNumber: String = "",
+    val discNumber: String = "",
+    val composer: String = "",
+    val comment: String = "",
+    val rawEmbeddedLyrics: String = ""
+)
+
+data class EditableAudioMetadata(
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val albumArtist: String = "",
+    val year: String = "",
+    val genre: String = "",
+    val trackNumber: String = "",
+    val discNumber: String = "",
+    val composer: String = "",
+    val comment: String = "",
+    val lyrics: String = "",
+    val coverBytes: ByteArray? = null,
+    val coverMime: String = "image/jpeg"
 )
 
 
