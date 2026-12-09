@@ -1398,7 +1398,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                             autoPlay = wasPlaying
                         )
                     }
-                    loadHome()
+                    viewModelScope.launch {
+                        recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                    }
                     if (activeTab == 1) loadBrowse(currentPath)
                     showToast("Metadata saved")
                     onComplete(true, null)
