@@ -21,6 +21,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -1160,8 +1162,14 @@ fun VideoPlayerOverlayScreen(
                 // 8. Right-Side Pop-Up Square Settings Menu (Audio, Subtitles, Repeat, Speed, Play as audio)
                 AnimatedVisibility(
                     visible = showSettingsMenu,
-                    enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    enter = fadeIn(tween(140)) + scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 540f)
+                    ),
+                    exit = fadeOut(tween(120)) + scaleOut(
+                        targetScale = 0.88f,
+                        animationSpec = tween(120)
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
@@ -1522,11 +1530,13 @@ private fun SettingsPopupChip(
     accentColor: Color = Color.White,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .springPress(interaction, 0.91f)
             .clip(RoundedCornerShape(12.dp))
             .background(if (highlighted) accentColor.copy(alpha = 0.22f) else Color(0x1EFFFFFF))
             .border(
@@ -1534,7 +1544,7 @@ private fun SettingsPopupChip(
                 color = if (highlighted) accentColor.copy(alpha = 0.65f) else Color(0x1CFFFFFF),
                 shape = RoundedCornerShape(12.dp)
             )
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
         Icon(
@@ -1610,14 +1620,16 @@ private fun PopupSelectionRow(
     accentColor: Color,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .springPress(interaction, 0.91f)
             .clip(RoundedCornerShape(11.dp))
             .background(if (selected) accentColor.copy(alpha = 0.22f) else Color(0x16FFFFFF))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(

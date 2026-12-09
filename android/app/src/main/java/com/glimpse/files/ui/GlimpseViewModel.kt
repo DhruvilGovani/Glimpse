@@ -609,8 +609,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearThumbnailCache() {
         repo.clearThumbCache()
+        clearLiquidGlassCaches()
         thumbCacheBytes = 0L
-        showToast("Thumbnail cache cleared")
+        showToast("Cache cleared")
     }
 
     fun resetAllSettings() {

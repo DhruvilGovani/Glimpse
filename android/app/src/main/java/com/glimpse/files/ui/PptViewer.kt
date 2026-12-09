@@ -1001,10 +1001,11 @@ fun PptViewerOverlayScreen(
                     }
                 }
 
+            val hasViewerHud = hudVisible || showMoreMenu || markupEnabled || textSelection != null || elementSelection != null || isSearchOpen
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .captureLiquidBackdrop(viewerBackdrop)
+                    .captureLiquidBackdrop(viewerBackdrop, enabled = hasViewerHud)
             ) {
             Box(
                 modifier = Modifier

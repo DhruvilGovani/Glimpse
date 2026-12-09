@@ -1,9 +1,12 @@
 package com.glimpse.files.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -12,7 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +61,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -530,20 +535,70 @@ fun FrostedGlassBackdrop(
 
 fun Modifier.springPress(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.96f
+    pressedScale: Float = 0.94f
 ): Modifier = composed {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "springPress"
-    )
+    val scaleXAnim = remember { Animatable(1f) }
+    val scaleYAnim = remember { Animatable(1f) }
+
+    LaunchedEffect(interactionSource) {
+        var pressStartNs = 0L
+        var activePressJob: kotlinx.coroutines.Job? = null
+        coroutineScope {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        pressStartNs = System.nanoTime()
+                        activePressJob?.cancel()
+                        val dip = (1f - pressedScale).coerceIn(0.02f, 0.25f)
+                        val pressX = (pressedScale + dip * 0.14f).coerceAtMost(0.99f)
+                        val pressY = (pressedScale - dip * 0.14f).coerceAtLeast(0.75f)
+                        activePressJob = launch {
+                            launch {
+                                scaleXAnim.animateTo(
+                                    targetValue = pressX,
+                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 1150f)
+                                )
+                            }
+                            launch {
+                                scaleYAnim.animateTo(
+                                    targetValue = pressY,
+                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = 1150f)
+                                )
+                            }
+                        }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        activePressJob?.cancel()
+                        val heldMs = (System.nanoTime() - pressStartNs) / 1_000_000L
+                        val dip = (1f - pressedScale).coerceIn(0.02f, 0.25f)
+                        activePressJob = launch {
+                            // Ensure even quick taps hit a visible liquid squish before rebounding
+                            if (heldMs < 85L && scaleYAnim.value > 1f - dip * 0.68f) {
+                                val quickX = (1f - dip * 0.62f).coerceAtMost(0.99f)
+                                val quickY = (1f - dip * 0.95f).coerceAtLeast(0.78f)
+                                launch { scaleXAnim.animateTo(quickX, tween(34)) }
+                                scaleYAnim.animateTo(quickY, tween(34))
+                            }
+                            launch {
+                                scaleXAnim.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(dampingRatio = 0.38f, stiffness = 620f)
+                                )
+                            }
+                            scaleYAnim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = 0.33f, stiffness = 500f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = scaleXAnim.value
+        scaleY = scaleYAnim.value
     }
 }
 
@@ -561,6 +616,7 @@ fun GlassCard(
     useSceneBackdrop: Boolean = false,
     highDetailDispersion: Boolean = false,
     blurDpOverride: Float? = null,
+    hasShadow: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -594,15 +650,16 @@ fun GlassCard(
             )
         }
     } else {
+        val baseMod = if (hasShadow) {
+            modifier.shadow(
+                elevation = if (p.isDark) 8.dp else 10.dp,
+                shape = resolvedShape,
+                ambientColor = p.shadowColor,
+                spotColor = p.shadowColor
+            )
+        } else modifier
         Box(
-            modifier = modifier
-                .shadow(
-                    elevation = if (p.isDark) 8.dp else 10.dp,
-                    shape = resolvedShape,
-                    ambientColor = p.shadowColor,
-                    spotColor = p.shadowColor
-                )
-                .clip(resolvedShape)
+            modifier = baseMod.clip(resolvedShape)
         ) {
             FrostedGlassBackdrop(
                 tintTop = tintTop,
@@ -729,7 +786,7 @@ fun GlassCircleButton(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .size(scaledSize)
-                .springPress(interaction, 0.92f)
+                .springPress(interaction, 0.85f)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.48f))
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -752,8 +809,8 @@ fun GlassCircleButton(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .size(scaledSize)
-                .springPress(interaction, 0.92f)
-                .shadow(10.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                .springPress(interaction, 0.85f)
+                .shadow(8.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                 .clip(CircleShape)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
         ) {
@@ -762,7 +819,7 @@ fun GlassCircleButton(
                 tintBottom = p.pillFillBottom,
                 shape = CircleShape,
                 useSceneBackdrop = useSceneBackdrop,
-                highDetailDispersion = true,
+                highDetailDispersion = false,
                 modifier = Modifier.matchParentSize()
             )
             Icon(
@@ -930,13 +987,20 @@ fun FilterAndViewBar(
             ) {
                 SortMode.entries.forEach { mode ->
                     val active = mode == currentSort
+                    val chipInteraction = remember(mode) { MutableInteractionSource() }
+                    val chipBg by animateColorAsState(
+                        targetValue = if (active) p.accent.copy(alpha = 0.28f) else Color.Transparent,
+                        animationSpec = tween(150),
+                        label = "sortBg"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
+                            .springPress(chipInteraction, 0.89f)
                             .clip(RoundedCornerShape(13.dp))
-                            .background(if (active) p.accent.copy(alpha = 0.28f) else Color.Transparent)
-                            .clickable { onSelectSort(mode) }
+                            .background(chipBg)
+                            .clickable(interactionSource = chipInteraction, indication = null) { onSelectSort(mode) }
                             .padding(horizontal = 6.dp, vertical = 7.dp)
                     ) {
                         Text(
@@ -956,9 +1020,10 @@ fun FilterAndViewBar(
             val toggleInteraction = remember { MutableInteractionSource() }
             GlassCard(
                 shape = RoundedCornerShape(16.dp),
+                hasShadow = false,
                 modifier = Modifier
                     .size(40.dp * m.scale)
-                    .springPress(toggleInteraction, 0.92f)
+                    .springPress(toggleInteraction, 0.85f)
                     .clickable(interactionSource = toggleInteraction, indication = null, onClick = onToggleView)
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -993,9 +1058,10 @@ fun FileListItemRow(
     val badgeSize = (if (p.compactRows) 38.dp else 44.dp) * m.scale
     GlassCard(
         selected = isSelected,
+        hasShadow = false,
         modifier = modifier
             .fillMaxWidth()
-            .springPress(interaction, 0.97f)
+            .springPress(interaction, 0.955f)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1044,11 +1110,20 @@ fun FileListItemRow(
             if (isSelecting) {
                 SelectionCircle(checked = isSelected)
             } else {
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
+                val moreInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .springPress(moreInteraction, 0.84f)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = moreInteraction, indication = null, onClick = onMoreClick)
+                ) {
                     Icon(
                         imageVector = BrokenIcons.MoreHoriz,
                         contentDescription = "Options for ${item.name}",
-                        tint = p.muted
+                        tint = p.muted,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1074,9 +1149,10 @@ fun FileGridItemCard(
     GlassCard(
         shape = RoundedCornerShape(22.dp),
         selected = isSelected,
+        hasShadow = false,
         modifier = modifier
             .fillMaxWidth()
-            .springPress(interaction, 0.96f)
+            .springPress(interaction, 0.935f)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1099,15 +1175,19 @@ fun FileGridItemCard(
                     iconSize = 42.dp,
                     showDocPreview = true
                 )
+                val badgeInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
                         .size(30.dp)
+                        .springPress(badgeInteraction, 0.82f)
                         .clip(CircleShape)
                         .background(if (isSelected) p.accent else Color(0x880E1224))
-                        .clickable { if (isSelecting) onClick() else onMoreClick() }
+                        .clickable(interactionSource = badgeInteraction, indication = null) {
+                            if (isSelecting) onClick() else onMoreClick()
+                        }
                 ) {
                     if (isSelecting) {
                         if (isSelected) {
@@ -1172,7 +1252,7 @@ fun ImageGallerySquareTile(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .springPress(interaction, 0.95f)
+            .springPress(interaction, 0.90f)
             .clip(tileShape)
             .border(
                 width = if (isSelected) 2.dp else 1.dp,
@@ -1193,15 +1273,19 @@ fun ImageGallerySquareTile(
             cornerRadius = 14.dp,
             iconSize = 30.dp
         )
+        val moreInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(6.dp)
                 .size(28.dp)
+                .springPress(moreInteraction, 0.82f)
                 .clip(CircleShape)
                 .background(if (isSelected) p.accent else Color(0x880E1224))
-                .clickable { if (isSelecting) onClick() else onMoreClick() }
+                .clickable(interactionSource = moreInteraction, indication = null) {
+                    if (isSelecting) onClick() else onMoreClick()
+                }
         ) {
             if (isSelecting) {
                 if (isSelected) {
@@ -1225,10 +1309,19 @@ fun ImageGallerySquareTile(
 fun SelectionCircle(checked: Boolean) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val popScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.86f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 620f),
+        label = "selectionPop"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(26.dp * m.scale)
+            .graphicsLayer {
+                scaleX = popScale
+                scaleY = popScale
+            }
             .clip(CircleShape)
             .background(if (checked) p.accent else Color.Transparent)
             .border(2.dp, if (checked) p.accent else p.muted, CircleShape)

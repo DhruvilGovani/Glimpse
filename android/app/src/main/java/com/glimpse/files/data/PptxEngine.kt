@@ -367,14 +367,14 @@ class PptRenderEngine private constructor(
     private val themeCache = HashMap<String, PptThemeData>()
 
     private val maxCacheBytes = minOf(
-        40 * 1024 * 1024,
-        (Runtime.getRuntime().maxMemory() / 6L).toInt().coerceAtLeast(16 * 1024 * 1024)
+        22 * 1024 * 1024,
+        (Runtime.getRuntime().maxMemory() / 8L).toInt().coerceAtLeast(12 * 1024 * 1024)
     )
     private val bitmapCache = object : LruCache<Int, Bitmap>(maxCacheBytes) {
         override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
     }
 
-    private val mediaCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    private val mediaCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 

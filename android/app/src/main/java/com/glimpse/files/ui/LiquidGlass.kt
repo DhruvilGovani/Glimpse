@@ -19,8 +19,13 @@
  */
 package com.glimpse.files.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas as AndroidCanvas
 import android.graphics.ColorMatrix as AndroidColorMatrix
 import android.graphics.ColorMatrixColorFilter as AndroidColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
@@ -28,6 +33,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
@@ -37,6 +43,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
@@ -89,6 +97,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -112,7 +121,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -205,12 +218,86 @@ half4 main(float2 coord) {
         return content.eval(clampCoord(refractedCoord));
     }
 
-    float dispersion = chromaticAberration * 0.72 * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float dispersion = chromaticAberration * 0.85 * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
     float2 dispOffset = d * grad * dispersion;
     half4 rSample = content.eval(clampCoord(refractedCoord + dispOffset));
     half4 gSample = content.eval(clampCoord(refractedCoord));
     half4 bSample = content.eval(clampCoord(refractedCoord - dispOffset));
     return half4(rSample.r, gSample.g, bSample.b, (rSample.a + gSample.a + bSample.a) / 3.0);
+}
+"""
+
+/**
+ * Direct single-pass optical lens + RGB dispersion + glass tint + sheen over a pre-blurred
+ * wallpaper BitmapShader (zero offscreen FBO or RenderNode re-recording per card during scroll).
+ */
+private const val LIQUID_WALLPAPER_DIRECT_AGSL = """
+uniform shader content;
+uniform float2 size;
+uniform float4 cornerRadii;
+uniform float2 backdropOffset;
+uniform float2 backdropScale;
+uniform float2 bitmapSize;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+uniform float chromaticAberration;
+uniform float4 tintTop;
+uniform float4 tintBottom;
+uniform float topSheenAlpha;
+uniform float bottomBounceAlpha;
+
+$AGSL_ROUNDED_RECT_SDF
+
+float2 toBmpCoord(float2 localCoord, float2 bOff, float2 bScale, float2 bSize) {
+    return clamp((localCoord + bOff) * bScale, float2(0.5, 0.5), max(float2(1.0, 1.0), bSize - float2(0.5, 0.5)));
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = max(size * 0.5, float2(1.0, 1.0));
+    float2 centeredCoord = coord - halfSize;
+    float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    half3 bg;
+    if (-sd >= refractionHeight || refractionHeight <= 0.01) {
+        bg = content.eval(toBmpCoord(coord, backdropOffset, backdropScale, bitmapSize)).rgb;
+    } else {
+        sd = min(sd, 0.0);
+        float d = circleMap(1.0 - (-sd / refractionHeight)) * refractionAmount;
+        float gradRadius = min(radius * 1.45, min(halfSize.x, halfSize.y));
+        float cLen = length(centeredCoord);
+        float2 radialDir = cLen > 0.001 ? (centeredCoord / cLen) : float2(0.0, 0.0);
+        float2 rawGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * radialDir;
+        float gLen = length(rawGrad);
+        float2 grad = gLen > 0.001 ? (rawGrad / gLen) : float2(0.0, 0.0);
+
+        float2 refractedCoord = coord + d * grad;
+        if (chromaticAberration <= 0.01) {
+            bg = content.eval(toBmpCoord(refractedCoord, backdropOffset, backdropScale, bitmapSize)).rgb;
+        } else {
+            float dispersion = chromaticAberration * 0.85 * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+            float2 dispOffset = d * grad * dispersion;
+            bg.r = content.eval(toBmpCoord(refractedCoord + dispOffset, backdropOffset, backdropScale, bitmapSize)).r;
+            bg.g = content.eval(toBmpCoord(refractedCoord, backdropOffset, backdropScale, bitmapSize)).g;
+            bg.b = content.eval(toBmpCoord(refractedCoord - dispOffset, backdropOffset, backdropScale, bitmapSize)).b;
+        }
+    }
+
+    float yNorm = clamp(coord.y / max(size.y, 1.0), 0.0, 1.0);
+    float4 tint = mix(tintTop, tintBottom, yNorm);
+    bg = mix(bg, half3(tint.rgb), clamp(tint.a, 0.0, 1.0));
+
+    float sheenA;
+    if (yNorm < 0.18) {
+        sheenA = mix(topSheenAlpha, topSheenAlpha * 0.28, yNorm / 0.18);
+    } else if (yNorm < 0.75) {
+        sheenA = mix(topSheenAlpha * 0.28, 0.0, (yNorm - 0.18) / 0.57);
+    } else {
+        sheenA = mix(0.0, bottomBounceAlpha, (yNorm - 0.75) / 0.25);
+    }
+    bg = mix(bg, half3(1.0), clamp(sheenA, 0.0, 1.0));
+    return half4(clamp(bg, 0.0, 1.0), 1.0);
 }
 """
 
@@ -333,6 +420,225 @@ half4 main(float2 coord) {
 """
 
 // =============================================================================
+// 1b. Static Blurred Wallpaper Cache (4 MB budget, async linear-time box blur)
+// =============================================================================
+
+internal data class CachedWallpaperBlur(
+    val bitmap: Bitmap,
+    val capW: Int,
+    val capH: Int
+)
+
+private data class WallpaperBlurKey(
+    val paletteDark: Boolean,
+    val bg1: ULong,
+    val bg2: ULong,
+    val bg3: ULong,
+    val orb1: ULong,
+    val wallDim: Float,
+    val customWallId: Int,
+    val customWallW: Int,
+    val capW: Int,
+    val capH: Int,
+    val blurBucket: Int,
+    val refrBucket: Int,
+    val cardDark: Boolean
+)
+
+internal object StaticWallpaperBlurCache {
+    private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val cache = object : LruCache<WallpaperBlurKey, CachedWallpaperBlur>(4 * 1024 * 1024) {
+        override fun sizeOf(key: WallpaperBlurKey, value: CachedWallpaperBlur): Int =
+            if (value.bitmap.isRecycled) 1 else value.bitmap.byteCount
+    }
+    private val inFlight = ConcurrentHashMap.newKeySet<WallpaperBlurKey>()
+
+    @Volatile
+    private var generation = 0
+
+    fun evictAll() {
+        generation++
+        cache.evictAll()
+        inFlight.clear()
+    }
+
+    fun getOrRequest(
+        backdrop: LiquidBackdropState,
+        palette: GlimpsePalette,
+        capW: Int,
+        capH: Int,
+        blurPx: Float,
+        isDark: Boolean,
+        refractionStrength: Float,
+        densityVal: Float,
+        layoutDir: LayoutDirection
+    ): CachedWallpaperBlur? {
+        if (capW <= 4 || capH <= 4) return null
+        val blurBucket = (blurPx * 2f).roundToInt()
+        val refrBucket = (refractionStrength * 20f).roundToInt()
+        val customImg = palette.customWallpaper
+        val key = WallpaperBlurKey(
+            paletteDark = palette.isDark,
+            bg1 = palette.bg1.value,
+            bg2 = palette.bg2.value,
+            bg3 = palette.bg3.value,
+            orb1 = palette.orb1.value,
+            wallDim = palette.wallpaperDim,
+            customWallId = if (customImg != null) System.identityHashCode(customImg) else 0,
+            customWallW = customImg?.width ?: 0,
+            capW = capW,
+            capH = capH,
+            blurBucket = blurBucket,
+            refrBucket = refrBucket,
+            cardDark = isDark
+        )
+        cache.get(key)?.let { hit ->
+            if (!hit.bitmap.isRecycled) return hit
+            cache.remove(key)
+        }
+        if (inFlight.add(key)) {
+            val expectedGen = generation
+            cacheScope.launch {
+                try {
+                    val built = buildBlurredWallpaperBitmap(
+                        palette = palette,
+                        capW = capW,
+                        capH = capH,
+                        blurPx = blurPx,
+                        isDark = isDark,
+                        refractionStrength = refractionStrength,
+                        densityVal = densityVal,
+                        layoutDir = layoutDir
+                    )
+                    if (built != null && generation == expectedGen) {
+                        cache.put(key, built)
+                        backdrop.postNotifyConsumers()
+                    }
+                } catch (_: Throwable) {
+                    // Falls back seamlessly to preBlurredRn
+                } finally {
+                    inFlight.remove(key)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun buildBlurredWallpaperBitmap(
+        palette: GlimpsePalette,
+        capW: Int,
+        capH: Int,
+        blurPx: Float,
+        isDark: Boolean,
+        refractionStrength: Float,
+        densityVal: Float,
+        layoutDir: LayoutDirection
+    ): CachedWallpaperBlur? {
+        val scale = if (blurPx > 6f) 0.35f else 0.48f
+        val bw = (capW * scale).roundToInt().coerceIn(24, 560)
+        val bh = (capH * scale).roundToInt().coerceIn(24, 1200)
+        val rawBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(rawBmp)
+        CanvasDrawScope().draw(
+            density = Density(densityVal.coerceAtLeast(1f)),
+            layoutDirection = layoutDir,
+            canvas = ComposeCanvas(canvas),
+            size = Size(bw.toFloat(), bh.toFloat())
+        ) {
+            drawLiquidWallpaper(palette, Size(bw.toFloat(), bh.toFloat()))
+        }
+
+        val blurRad = (blurPx * scale).roundToInt().coerceIn(0, 26)
+        if (blurRad >= 1) {
+            val pixels = IntArray(bw * bh)
+            val tmp = IntArray(bw * bh)
+            rawBmp.getPixels(pixels, 0, bw, 0, 0, bw, bh)
+            val r1 = maxOf(1, (blurRad * 0.78f).roundToInt())
+            val r2 = maxOf(1, (blurRad * 0.62f).roundToInt())
+            fastBoxBlurArgb(pixels, tmp, bw, bh, r1)
+            fastBoxBlurArgb(pixels, tmp, bw, bh, r2)
+            rawBmp.setPixels(pixels, 0, bw, 0, 0, bw, bh)
+        }
+
+        val outBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val sat = if (isDark) 1.46f else 1.34f
+        val vibranceMatrix = buildVibrancyColorMatrix(
+            saturation = 1f + (sat - 1f) * (0.4f + 0.6f * refractionStrength.coerceIn(0f, 1f)),
+            contrast = if (isDark) 1.03f else 1.02f,
+            brightness = if (isDark) 0.01f else 0.03f
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = AndroidColorMatrixColorFilter(vibranceMatrix)
+        }
+        AndroidCanvas(outBmp).drawBitmap(rawBmp, 0f, 0f, paint)
+        rawBmp.recycle()
+        return CachedWallpaperBlur(bitmap = outBmp, capW = capW, capH = capH)
+    }
+
+    private fun fastBoxBlurArgb(
+        srcDst: IntArray,
+        tmp: IntArray,
+        w: Int,
+        h: Int,
+        radius: Int
+    ) {
+        if (radius <= 0 || w <= 1 || h <= 1) return
+        val div = radius * 2 + 1
+        // Horizontal pass: srcDst -> tmp
+        for (y in 0 until h) {
+            val rowOff = y * w
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = srcDst[rowOff + k.coerceIn(0, w - 1)]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (x in 0 until w) {
+                tmp[rowOff + x] = (0xFF shl 24) or
+                    (((rSum / div).coerceIn(0, 255)) shl 16) or
+                    (((gSum / div).coerceIn(0, 255)) shl 8) or
+                    ((bSum / div).coerceIn(0, 255))
+                val subPx = srcDst[rowOff + (x - radius).coerceIn(0, w - 1)]
+                val addPx = srcDst[rowOff + (x + radius + 1).coerceIn(0, w - 1)]
+                rSum += ((addPx ushr 16) and 0xFF) - ((subPx ushr 16) and 0xFF)
+                gSum += ((addPx ushr 8) and 0xFF) - ((subPx ushr 8) and 0xFF)
+                bSum += (addPx and 0xFF) - (subPx and 0xFF)
+            }
+        }
+        // Vertical pass: tmp -> srcDst
+        for (x in 0 until w) {
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = tmp[k.coerceIn(0, h - 1) * w + x]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (y in 0 until h) {
+                srcDst[y * w + x] = (0xFF shl 24) or
+                    (((rSum / div).coerceIn(0, 255)) shl 16) or
+                    (((gSum / div).coerceIn(0, 255)) shl 8) or
+                    ((bSum / div).coerceIn(0, 255))
+                val subPx = tmp[(y - radius).coerceIn(0, h - 1) * w + x]
+                val addPx = tmp[(y + radius + 1).coerceIn(0, h - 1) * w + x]
+                rSum += ((addPx ushr 16) and 0xFF) - ((subPx ushr 16) and 0xFF)
+                gSum += ((addPx ushr 8) and 0xFF) - ((subPx ushr 8) and 0xFF)
+                bSum += (addPx and 0xFF) - (subPx and 0xFF)
+            }
+        }
+    }
+}
+
+fun clearLiquidGlassCaches() {
+    StaticWallpaperBlurCache.evictAll()
+}
+
+// =============================================================================
 // 2. Backdrop State & Capture Modifier
 // =============================================================================
 
@@ -370,6 +676,7 @@ class LiquidBackdropState(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var notifyPosted = false
     private var notifying = false
+    @Volatile private var lastInvalidateNanos = 0L
 
     private val notifyRunnable = Runnable {
         notifyPosted = false
@@ -406,6 +713,9 @@ class LiquidBackdropState(
     }
 
     fun invalidateCaptureAndConsumers() {
+        val now = System.nanoTime()
+        if (now - lastInvalidateNanos < 2_000_000L) return
+        lastInvalidateNanos = now
         captureInvalidator?.invoke()
         postNotifyConsumers()
     }
@@ -697,6 +1007,8 @@ private class CaptureBackdropNode(
                 return
             }
         }
+        state.captureWidth = size.width.roundToInt()
+        state.captureHeight = size.height.roundToInt()
         drawContent()
     }
 }
@@ -726,7 +1038,6 @@ fun LiquidGlassBackdrop(
 
     Box(
         modifier = modifier
-            .graphicsLayer()
             .then(
                 LiquidGlassElement(
                     backdrop = backdrop,
@@ -882,6 +1193,8 @@ private class LiquidGlassNode(
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     private var layoutCoordinates: LayoutCoordinates? = null
+    private var lastPosWinX: Float = Float.NaN
+    private var lastPosWinY: Float = Float.NaN
     private val clipPath = Path()
 
     private val localEffectNode: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -894,8 +1207,22 @@ private class LiquidGlassNode(
 
     private var fastLensShader: Any? = null
     private var dispersionLensShader: Any? = null
+    private var directWallpaperShader: Any? = null
+    private var directWallpaperBrush: ShaderBrush? = null
+    private var nodeBmpShader: BitmapShader? = null
+    private var nodeBmpBrush: ShaderBrush? = null
+    private var nodeBmpRef: Bitmap? = null
+    private val nodeBmpMatrix = Matrix()
     private var rimShader: Any? = null
     private var rimBrush: ShaderBrush? = null
+
+    private var cachedTintBrush: Brush? = null
+    private var cachedSheenBrush: Brush? = null
+    private var lastBrushH: Float = -1f
+    private var lastBrushTintTop: Color = Color.Unspecified
+    private var lastBrushTintBot: Color = Color.Unspecified
+    private var lastBrushDark: Boolean = false
+    private var lastBrushAlpha: Float = -1f
 
     // Geometry & Outline cache
     private var lastGeomW: Float = -1f
@@ -942,7 +1269,12 @@ private class LiquidGlassNode(
     override fun onDetach() {
         detachConsumer()
         layoutCoordinates = null
+        lastPosWinX = Float.NaN
+        lastPosWinY = Float.NaN
         lastRecVersion = -1L
+        nodeBmpRef = null
+        nodeBmpShader = null
+        nodeBmpBrush = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             (localEffectNode as? RenderNode)?.discardDisplayList()
         }
@@ -953,9 +1285,53 @@ private class LiquidGlassNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (coordinates.isAttached) {
+            val wasNull = layoutCoordinates == null
             layoutCoordinates = coordinates
-            invalidateDraw()
+            val winPos = try { coordinates.positionInWindow() } catch (_: Throwable) { null }
+            if (wasNull || winPos == null ||
+                abs(winPos.x - lastPosWinX) > 0.35f ||
+                abs(winPos.y - lastPosWinY) > 0.35f
+            ) {
+                if (winPos != null) {
+                    lastPosWinX = winPos.x
+                    lastPosWinY = winPos.y
+                }
+                invalidateDraw()
+            }
         }
+    }
+
+    private fun ensureTintAndSheenBrushes(h: Float): Pair<Brush, Brush> {
+        val tBrush = cachedTintBrush
+        val sBrush = cachedSheenBrush
+        if (tBrush != null && sBrush != null &&
+            h == lastBrushH &&
+            tintTop == lastBrushTintTop &&
+            tintBottom == lastBrushTintBot &&
+            isDark == lastBrushDark &&
+            highlightAlpha == lastBrushAlpha
+        ) {
+            return tBrush to sBrush
+        }
+        val newTint = Brush.verticalGradient(listOf(tintTop, tintBottom), startY = 0f, endY = h)
+        val topSheenAlpha = (if (isDark) 0.14f else 0.34f) * highlightAlpha
+        val bottomBounceAlpha = (if (isDark) 0.05f else 0.14f) * highlightAlpha
+        val newSheen = Brush.verticalGradient(
+            0.00f to Color.White.copy(alpha = topSheenAlpha),
+            0.18f to Color.White.copy(alpha = topSheenAlpha * 0.28f),
+            0.75f to Color.Transparent,
+            1.00f to Color.White.copy(alpha = bottomBounceAlpha),
+            startY = 0f,
+            endY = h
+        )
+        cachedTintBrush = newTint
+        cachedSheenBrush = newSheen
+        lastBrushH = h
+        lastBrushTintTop = tintTop
+        lastBrushTintBot = tintBottom
+        lastBrushDark = isDark
+        lastBrushAlpha = highlightAlpha
+        return newTint to newSheen
     }
 
     private fun DrawScope.ensureGeometryCache(): Pair<Outline, FloatArray> {
@@ -1017,7 +1393,106 @@ private class LiquidGlassNode(
         } else null
 
         var drewLiveBackdrop = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        val blurPx = (blurDp * density).coerceIn(0f, 54f)
+
+        // Ultra-fast Fast Path A0: Cached blurred wallpaper BitmapShader + 1-pass AGSL / Matrix draw (0 offscreen FBOs!)
+        if (activeBackdrop != null && activeBackdrop.enablePreBlur && offsetInBackdrop != null) {
+            val capW = activeBackdrop.captureWidth.takeIf { it > 4 } ?: layerCoords?.size?.width ?: 0
+            val capH = activeBackdrop.captureHeight.takeIf { it > 4 } ?: layerCoords?.size?.height ?: 0
+            val cachedBlur = StaticWallpaperBlurCache.getOrRequest(
+                backdrop = activeBackdrop,
+                palette = palette,
+                capW = capW,
+                capH = capH,
+                blurPx = blurPx,
+                isDark = isDark,
+                refractionStrength = refractionStrength,
+                densityVal = density,
+                layoutDir = layoutDirection
+            )
+            if (cachedBlur != null && !cachedBlur.bitmap.isRecycled) {
+                val bmp = cachedBlur.bitmap
+                val bs = if (nodeBmpShader == null || nodeBmpRef !== bmp) {
+                    BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+                        nodeBmpShader = it
+                        nodeBmpBrush = ShaderBrush(it)
+                        nodeBmpRef = bmp
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            (directWallpaperShader as? RuntimeShader)?.setInputShader("content", it)
+                        }
+                    }
+                } else {
+                    nodeBmpShader!!
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val shader = (directWallpaperShader as? RuntimeShader)
+                        ?: RuntimeShader(LIQUID_WALLPAPER_DIRECT_AGSL).also {
+                            it.setInputShader("content", bs)
+                            directWallpaperShader = it
+                            directWallpaperBrush = ShaderBrush(it)
+                        }
+                    val brush = directWallpaperBrush ?: ShaderBrush(shader).also { directWallpaperBrush = it }
+
+                    val minDim = minOf(w, h)
+                    val maxBevel = minDim * 0.45f
+                    val activeRefr = if (refractionStrength > 0.02f) refractionStrength else 0f
+                    val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * activeRefr)
+                    val refractionHeight = if (activeRefr > 0f) minOf(desiredBevelPx, maxBevel).coerceAtLeast(1f) else 0f
+                    val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * activeRefr
+                    val refractionAmount = if (activeRefr > 0f) minOf(desiredRefractPx, maxBevel * 1.35f) else 0f
+                    val topSheenAlpha = (if (isDark) 0.14f else 0.34f) * highlightAlpha
+                    val bottomBounceAlpha = (if (isDark) 0.05f else 0.14f) * highlightAlpha
+
+                    shader.apply {
+                        setFloatUniform("size", w, h)
+                        setFloatUniform("cornerRadii", radii[0], radii[1], radii[2], radii[3])
+                        setFloatUniform("backdropOffset", offsetInBackdrop.x, offsetInBackdrop.y)
+                        setFloatUniform(
+                            "backdropScale",
+                            bmp.width.toFloat() / cachedBlur.capW.toFloat().coerceAtLeast(1f),
+                            bmp.height.toFloat() / cachedBlur.capH.toFloat().coerceAtLeast(1f)
+                        )
+                        setFloatUniform("bitmapSize", bmp.width.toFloat(), bmp.height.toFloat())
+                        setFloatUniform("refractionHeight", refractionHeight)
+                        setFloatUniform("refractionAmount", -refractionAmount)
+                        setFloatUniform("depthEffect", (if (highDetailDispersion) 0.34f else 0.25f) * activeRefr)
+                        setFloatUniform("chromaticAberration", (0.78f * activeRefr).coerceIn(0f, 1.3f))
+                        setFloatUniform("tintTop", tintTop.red, tintTop.green, tintTop.blue, tintTop.alpha)
+                        setFloatUniform("tintBottom", tintBottom.red, tintBottom.green, tintBottom.blue, tintBottom.alpha)
+                        setFloatUniform("topSheenAlpha", topSheenAlpha)
+                        setFloatUniform("bottomBounceAlpha", bottomBounceAlpha)
+                    }
+
+                    drawOutline(outline = outline, brush = brush)
+                    if (drawRimStroke) {
+                        drawIntoCanvas { canvas ->
+                            canvas.save()
+                            clipCanvasWithCache(canvas, outline, clipPath)
+                            drawSpecularRim(outline, radii, isDark = isDark, accentGlow = null, strokeWidthDp = 1.35f, alphaMultiplier = highlightAlpha)
+                            canvas.restore()
+                        }
+                    }
+                    drawContent()
+                    return
+                } else {
+                    nodeBmpMatrix.reset()
+                    nodeBmpMatrix.setScale(
+                        cachedBlur.capW.toFloat() / bmp.width.toFloat().coerceAtLeast(1f),
+                        cachedBlur.capH.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
+                    )
+                    nodeBmpMatrix.postTranslate(-offsetInBackdrop.x, -offsetInBackdrop.y)
+                    bs.setLocalMatrix(nodeBmpMatrix)
+                    nodeBmpBrush?.let { bmpBrush ->
+                        drawOutline(outline = outline, brush = bmpBrush)
+                        drewLiveBackdrop = true
+                    }
+                }
+            }
+        }
+
+        if (!drewLiveBackdrop &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             activeBackdrop != null &&
             backdropRn != null &&
             offsetInBackdrop != null &&
@@ -1025,9 +1500,8 @@ private class LiquidGlassNode(
         ) {
             val ox = offsetInBackdrop.x
             val oy = offsetInBackdrop.y
-            val blurPx = (blurDp * density).coerceIn(0f, 54f)
 
-            // Fast Path A: Shared 0.5x Pre-Blurred Static Backdrop (Home/Browse/Category/Search/Settings)
+            // Fast Path A: Shared 0.5x Pre-Blurred Static Backdrop (first frame while BitmapShader builds)
             val preBlurredRn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activeBackdrop.enablePreBlur) {
                 activeBackdrop.getOrBuildPreBlurredNode(blurPx, isDark, refractionStrength)
             } else null
@@ -1284,33 +1758,17 @@ private class LiquidGlassNode(
             }
         }
 
-        // Translucent liquid glass body tint + subtle optical depth sheen
-        drawIntoCanvas { canvas ->
-            canvas.save()
-            clipCanvasWithCache(canvas, outline, clipPath)
-
-            drawRect(
-                brush = Brush.verticalGradient(listOf(tintTop, tintBottom)),
-                size = size
-            )
-
-            val topSheenAlpha = (if (isDark) 0.14f else 0.34f) * highlightAlpha
-            val bottomBounceAlpha = (if (isDark) 0.05f else 0.14f) * highlightAlpha
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0.00f to Color.White.copy(alpha = topSheenAlpha),
-                    0.18f to Color.White.copy(alpha = topSheenAlpha * 0.28f),
-                    0.75f to Color.Transparent,
-                    1.00f to Color.White.copy(alpha = bottomBounceAlpha)
-                ),
-                size = size
-            )
-
-            if (drawRimStroke) {
+        // Translucent liquid glass body tint + subtle optical depth sheen (cached Brushes, zero stencil clipPath)
+        val (tintBrush, sheenBrush) = ensureTintAndSheenBrushes(h)
+        drawOutline(outline = outline, brush = tintBrush)
+        drawOutline(outline = outline, brush = sheenBrush)
+        if (drawRimStroke) {
+            drawIntoCanvas { canvas ->
+                canvas.save()
+                clipCanvasWithCache(canvas, outline, clipPath)
                 drawSpecularRim(outline, radii, isDark = isDark, accentGlow = null, strokeWidthDp = 1.35f, alphaMultiplier = highlightAlpha)
+                canvas.restore()
             }
-
-            canvas.restore()
         }
 
         drawContent()
@@ -1436,7 +1894,7 @@ private class LiquidGlassNode(
             setFloatUniform(
                 "chromaticAberration",
                 if (highDetailDispersion) (0.95f * refractionStrength).coerceIn(0f, 1.5f)
-                else (0.60f * refractionStrength).coerceIn(0f, 1.1f)
+                else (0.78f * refractionStrength).coerceIn(0f, 1.3f)
             )
         }
 
@@ -1669,7 +2127,7 @@ fun DarkViewerLiquidGlassSurface(
             backdrop = backdrop,
             blurDpOverride = blurDp,
             refractionOverride = maxOf(0.75f, p.glassRefraction),
-            highDetailDispersion = true,
+            highDetailDispersion = false,
             darkGlassMode = true,
             highlightAlpha = if (isActive) 1f else 0.88f,
             modifier = Modifier.matchParentSize()
@@ -1771,17 +2229,27 @@ fun LiquidSheetPortalHost(
 
             AnimatedVisibility(
                 visible = entered,
-                enter = fadeIn(tween(180)) + slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
+                enter = fadeIn(tween(150)) +
+                    slideInVertically(
+                        animationSpec = spring(
+                            dampingRatio = 0.66f,
+                            stiffness = 480f
+                        ),
+                        initialOffsetY = { it / 2 }
+                    ) +
+                    scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = spring(
+                            dampingRatio = 0.66f,
+                            stiffness = 500f
+                        )
                     ),
-                    initialOffsetY = { it / 2 }
-                ),
-                exit = fadeOut(tween(160)) + slideOutVertically(
-                    animationSpec = tween(160),
-                    targetOffsetY = { it / 2 }
-                ),
+                exit = fadeOut(tween(140)) +
+                    slideOutVertically(
+                        animationSpec = tween(150),
+                        targetOffsetY = { it / 2 }
+                    ) +
+                    scaleOut(targetScale = 0.95f, animationSpec = tween(140)),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 val dragState = rememberDraggableState { delta ->

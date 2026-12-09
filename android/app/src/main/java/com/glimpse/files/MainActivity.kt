@@ -16,6 +16,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -348,8 +349,13 @@ fun GlimpseAppRoot(
                     AnimatedContent(
                         targetState = vm.activeTab,
                         transitionSpec = {
-                            (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(initialScale = 0.97f)) togetherWith
-                                (fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(targetScale = 0.97f))
+                            val dir = if (targetState > initialState) 1 else -1
+                            (fadeIn(tween(150)) +
+                                slideInHorizontally(spring(dampingRatio = 0.68f, stiffness = 520f)) { it / 7 * dir } +
+                                scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f))) togetherWith
+                                (fadeOut(tween(120)) +
+                                    slideOutHorizontally(tween(150)) { -it / 10 * dir } +
+                                    scaleOut(targetScale = 0.94f, animationSpec = tween(140)))
                         },
                         label = "tabSwitch",
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -366,10 +372,12 @@ fun GlimpseAppRoot(
             // Overlay Stack (Category, Search, Storage Analytics, More, Recycle Bin, FTP, Settings, Zip Inspector)
             AnimatedVisibility(
                 visible = topOverlay != null,
-                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                    slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { it / 14 },
-                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                    slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 14 }
+                enter = fadeIn(tween(150)) +
+                    slideInVertically(spring(dampingRatio = 0.66f, stiffness = 520f)) { it / 8 } +
+                    scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f)),
+                exit = fadeOut(tween(130)) +
+                    slideOutVertically(tween(140)) { it / 10 } +
+                    scaleOut(targetScale = 0.94f, animationSpec = tween(130))
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Full-screen touch barrier behind overlay content so empty-space taps never leak to Home/Browse
@@ -419,8 +427,8 @@ fun GlimpseAppRoot(
 
         AnimatedVisibility(
             visible = showNavPill || showMiniDisc,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
+            enter = fadeIn(tween(150)) + slideInVertically(spring(dampingRatio = 0.56f, stiffness = 480f)) { it },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(150)) { it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -453,8 +461,12 @@ fun GlimpseAppRoot(
                 ) {
                     AnimatedVisibility(
                         visible = showNavPill,
-                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                        enter = fadeIn(tween(140)) +
+                            scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.54f, stiffness = 520f)) +
+                            expandHorizontally(spring(dampingRatio = 0.58f, stiffness = 500f), expandFrom = Alignment.Start),
+                        exit = fadeOut(tween(120)) +
+                            scaleOut(targetScale = 0.88f, animationSpec = tween(120)) +
+                            shrinkHorizontally(tween(140), shrinkTowards = Alignment.Start)
                     ) {
                         FloatingLiquidNavPill(
                             activeTab = vm.activeTab,
@@ -483,8 +495,12 @@ fun GlimpseAppRoot(
 
                     AnimatedVisibility(
                         visible = showMiniDisc,
-                        enter = fadeIn() + scaleIn(initialScale = 0.82f) + expandHorizontally(expandFrom = Alignment.Start),
-                        exit = fadeOut() + scaleOut(targetScale = 0.82f) + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                        enter = fadeIn(tween(140)) +
+                            scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f)) +
+                            expandHorizontally(spring(dampingRatio = 0.50f, stiffness = 500f), expandFrom = Alignment.Start),
+                        exit = fadeOut(tween(120)) +
+                            scaleOut(targetScale = 0.65f, animationSpec = tween(130)) +
+                            shrinkHorizontally(tween(140), shrinkTowards = Alignment.Start)
                     ) {
                         MiniMusicPlayerDisc(
                             vm = vm,
@@ -502,12 +518,12 @@ fun GlimpseAppRoot(
                 // Song title pill anchored strictly left of the disc without shifting the Row's layout
                 AnimatedVisibility(
                     visible = showMiniDisc && isHoldingMiniDisc,
-                    enter = fadeIn(androidx.compose.animation.core.tween(140)) +
-                        scaleIn(initialScale = 0.94f) +
-                        slideInHorizontally { it / 4 },
-                    exit = fadeOut(androidx.compose.animation.core.tween(140)) +
-                        scaleOut(targetScale = 0.94f) +
-                        slideOutHorizontally { it / 4 },
+                    enter = fadeIn(tween(120)) +
+                        scaleIn(initialScale = 0.76f, animationSpec = spring(dampingRatio = 0.46f, stiffness = 560f)) +
+                        slideInHorizontally(spring(dampingRatio = 0.52f, stiffness = 540f)) { it / 3 },
+                    exit = fadeOut(tween(120)) +
+                        scaleOut(targetScale = 0.84f, animationSpec = tween(120)) +
+                        slideOutHorizontally(tween(120)) { it / 4 },
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(badgeOffsetX, 0) }
@@ -523,8 +539,12 @@ fun GlimpseAppRoot(
         // Toast Pill
         AnimatedVisibility(
             visible = vm.toastMessage != null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+            enter = fadeIn(tween(130)) +
+                slideInVertically(spring(dampingRatio = 0.48f, stiffness = 540f)) { it / 2 } +
+                scaleIn(initialScale = 0.84f, animationSpec = spring(dampingRatio = 0.46f, stiffness = 540f)),
+            exit = fadeOut(tween(130)) +
+                slideOutVertically(tween(140)) { it / 2 } +
+                scaleOut(targetScale = 0.90f, animationSpec = tween(130)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -534,7 +554,7 @@ fun GlimpseAppRoot(
                 GlassCard(
                     shape = RoundedCornerShape(22.dp),
                     useSceneBackdrop = true,
-                    highDetailDispersion = true
+                    highDetailDispersion = false
                 ) {
                     Text(
                         text = msg,

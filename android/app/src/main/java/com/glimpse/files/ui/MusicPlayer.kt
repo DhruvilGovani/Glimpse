@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -516,7 +517,9 @@ fun MusicPlayerOverlayScreen(
                 AnimatedContent(
                     targetState = playerPage,
                     transitionSpec = {
-                        fadeIn(tween(240)) togetherWith fadeOut(tween(200))
+                        (fadeIn(tween(170)) +
+                            scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f))) togetherWith
+                            (fadeOut(tween(130)) + scaleOut(targetScale = 0.96f, animationSpec = tween(130)))
                     },
                     label = "playerPageSwitch",
                     modifier = Modifier.fillMaxSize()
@@ -1631,7 +1634,7 @@ private fun BottomTransportDeck(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(52.dp)
-                    .springPress(prevInteraction, 0.88f)
+                    .springPress(prevInteraction, 0.84f)
                     .clip(CircleShape)
                     .clickable(interactionSource = prevInteraction, indication = null, onClick = onPrevious)
             ) {
@@ -1656,7 +1659,7 @@ private fun BottomTransportDeck(
                 modifier = Modifier
                     .width(74.dp * m.scale)
                     .height(68.dp * m.scale)
-                    .springPress(playInteraction, 0.90f)
+                    .springPress(playInteraction, 0.86f)
                     .rotate(-16f)
                     .shadow(12.dp, pebbleShape, ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
                     .clip(pebbleShape)
@@ -1678,7 +1681,7 @@ private fun BottomTransportDeck(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(52.dp)
-                    .springPress(nextInteraction, 0.88f)
+                    .springPress(nextInteraction, 0.84f)
                     .clip(CircleShape)
                     .clickable(interactionSource = nextInteraction, indication = null, onClick = onNext)
             ) {
@@ -1741,14 +1744,16 @@ private fun ModePillTab(
     onClick: () -> Unit
 ) {
     val m = LocalGlimpseMetrics.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(58.dp * m.scale)
             .fillMaxHeight()
+            .springPress(interaction, 0.85f)
             .clip(CircleShape)
             .background(if (active) Color(0x2EFFFFFF) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Icon(
             imageVector = icon,
@@ -1853,14 +1858,21 @@ private fun PlayerGlassBottomSheet(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)) + slideInVertically(
-            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-            initialOffsetY = { it / 2 }
-        ),
-        exit = fadeOut(tween(180)) + slideOutVertically(
-            animationSpec = tween(180),
-            targetOffsetY = { it / 2 }
-        ),
+        enter = fadeIn(tween(150)) +
+            slideInVertically(
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
+                initialOffsetY = { it / 2 }
+            ) +
+            scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f)
+            ),
+        exit = fadeOut(tween(140)) +
+            slideOutVertically(
+                animationSpec = tween(150),
+                targetOffsetY = { it / 2 }
+            ) +
+            scaleOut(targetScale = 0.95f, animationSpec = tween(140)),
         modifier = Modifier.fillMaxSize()
     ) {
         val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -2412,17 +2424,22 @@ fun MiniMusicPlayerDisc(
     val ringStrokeDp = 3.dp * m.scale
     val innerPadDp = 4.5.dp * m.scale
 
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val dragAnimX = remember { Animatable(0f) }
+    val dragAnimY = remember { Animatable(0f) }
+    val touchScale = remember { Animatable(1f) }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .offset {
                 IntOffset(
-                    x = (dragOffsetX * 0.35f).roundToInt(),
-                    y = (dragOffsetY * 0.45f).roundToInt()
+                    x = (dragAnimX.value * 0.35f).roundToInt(),
+                    y = (dragAnimY.value * 0.45f).roundToInt()
                 )
+            }
+            .graphicsLayer {
+                scaleX = touchScale.value
+                scaleY = touchScale.value
             }
             .size(discSize)
             .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
@@ -2437,6 +2454,10 @@ fun MiniMusicPlayerDisc(
                     var totalDy = 0f
                     var isDragging = false
                     var holdTriggered = false
+
+                    scope.launch {
+                        touchScale.animateTo(0.88f, spring(dampingRatio = 0.46f, stiffness = 1050f))
+                    }
 
                     val holdJob = scope.launch {
                         delay(200L)
@@ -2469,8 +2490,10 @@ fun MiniMusicPlayerDisc(
                             }
                             if (isDragging) {
                                 change.consume()
-                                dragOffsetX = totalDx.coerceIn(-140f, 140f)
-                                dragOffsetY = totalDy.coerceIn(-140f, 140f)
+                                scope.launch {
+                                    dragAnimX.snapTo(totalDx.coerceIn(-140f, 140f))
+                                    dragAnimY.snapTo(totalDy.coerceIn(-140f, 140f))
+                                }
                             }
                         }
                     } finally {
@@ -2478,12 +2501,19 @@ fun MiniMusicPlayerDisc(
                         if (holdTriggered) {
                             onHoldingChange(false)
                         }
+                        scope.launch {
+                            touchScale.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 520f))
+                        }
+                        scope.launch {
+                            dragAnimX.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 480f))
+                        }
+                        scope.launch {
+                            dragAnimY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 480f))
+                        }
                     }
 
                     val finalDx = totalDx
                     val finalDy = totalDy
-                    dragOffsetX = 0f
-                    dragOffsetY = 0f
 
                     if (isDragging) {
                         val absDx = kotlin.math.abs(finalDx)
@@ -2610,7 +2640,7 @@ fun MiniMusicTitleBadge(
         GlassCard(
             shape = CircleShape,
             useSceneBackdrop = true,
-            highDetailDispersion = true,
+            highDetailDispersion = false,
             modifier = modifier.height(58.dp * m.scale)
         ) {
             Box(

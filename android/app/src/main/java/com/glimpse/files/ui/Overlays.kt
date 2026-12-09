@@ -81,8 +81,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -617,9 +621,10 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
                 val interaction = remember { MutableInteractionSource() }
                 GlassCard(
                     shape = RoundedCornerShape(22.dp),
+                    hasShadow = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .springPress(interaction, 0.95f)
+                        .springPress(interaction, 0.92f)
                         .clickable(interactionSource = interaction, indication = null, onClick = tool.onClick)
                 ) {
                     Column(
@@ -823,11 +828,13 @@ private fun SegmentedOptionRow(
         ) {
             options.forEachIndexed { idx, text ->
                 val active = idx == selectedIndex
+                val optInteraction = remember(idx) { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
+                        .springPress(optInteraction, 0.89f)
                         .clip(RoundedCornerShape(11.dp))
                         .background(if (active) p.cardFill else Color.Transparent)
-                        .clickable { onSelect(idx) }
+                        .clickable(interactionSource = optInteraction, indication = null) { onSelect(idx) }
                         .padding(horizontal = 11.dp, vertical = 7.dp)
                 ) {
                     Text(
@@ -964,11 +971,15 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
             targetState = activeSection,
             transitionSpec = {
                 if (targetState != null) {
-                    (slideInHorizontally { it / 6 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -it / 6 } + fadeOut())
+                    (slideInHorizontally(spring(dampingRatio = 0.68f, stiffness = 520f)) { it / 5 } +
+                        fadeIn(tween(150)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f))) togetherWith
+                        (slideOutHorizontally(tween(140)) { -it / 6 } + fadeOut(tween(130)))
                 } else {
-                    (slideInHorizontally { -it / 6 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it / 6 } + fadeOut())
+                    (slideInHorizontally(spring(dampingRatio = 0.68f, stiffness = 520f)) { -it / 5 } +
+                        fadeIn(tween(150)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f))) togetherWith
+                        (slideOutHorizontally(tween(140)) { it / 6 } + fadeOut(tween(130)))
                 }
             },
             label = "settingsSectionNav",
@@ -986,9 +997,10 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         SettingsSection.entries.forEach { item ->
                             val interaction = remember { MutableInteractionSource() }
                             GlassCard(
+                                hasShadow = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .springPress(interaction, 0.97f)
+                                    .springPress(interaction, 0.955f)
                                     .clickable(
                                         interactionSource = interaction,
                                         indication = null,
@@ -2281,18 +2293,20 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Thumbnail memory cache", color = p.ink)
+                        Text("Thumbnail & media cache", color = p.ink)
                         Text(
-                            text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached" else "Empty",
+                            text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached · 30 MB limit" else "Empty · 30 MB limit",
                             fontSize = 11.sp,
                             color = p.muted
                         )
                     }
+                    val clearInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
+                            .springPress(clearInteraction, 0.88f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(p.accentSoft)
-                            .clickable { vm.clearThumbnailCache() }
+                            .clickable(interactionSource = clearInteraction, indication = null) { vm.clearThumbnailCache() }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text("Clear cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)

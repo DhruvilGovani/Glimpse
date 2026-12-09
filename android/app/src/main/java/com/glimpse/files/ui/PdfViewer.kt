@@ -915,8 +915,8 @@ private class PdfRenderEngine(
     private var closed = false
 
     private val maxCacheBytes = minOf(
-        40 * 1024 * 1024,
-        (Runtime.getRuntime().maxMemory() / 6L).toInt().coerceAtLeast(16 * 1024 * 1024)
+        30 * 1024 * 1024,
+        (Runtime.getRuntime().maxMemory() / 6L).toInt().coerceAtLeast(12 * 1024 * 1024)
     )
     private val cache = object : LruCache<Int, Bitmap>(maxCacheBytes) {
         override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
@@ -2019,10 +2019,11 @@ fun PdfViewerOverlayScreen(
                     }
                 }
 
+            val hasViewerHud = hudVisible || showSettingsMenu || markupEnabled || textSelection != null || elementSelection != null || isSearchOpen
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .captureLiquidBackdrop(viewerBackdrop)
+                    .captureLiquidBackdrop(viewerBackdrop, enabled = hasViewerHud)
             ) {
             Box(
                 modifier = Modifier

@@ -183,11 +183,11 @@ fun HomeTabContent(
             val storageInteraction = remember { MutableInteractionSource() }
             GlassCard(
                 shape = RoundedCornerShape(22.dp),
-                highDetailDispersion = true,
+                highDetailDispersion = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(storageH)
-                    .springPress(storageInteraction, 0.98f)
+                    .springPress(storageInteraction, 0.96f)
                     .clickable(interactionSource = storageInteraction, indication = null) {
                         vm.openOverlay(OverlayScreen.StorageAnalytics)
                     }
@@ -251,8 +251,8 @@ fun HomeTabContent(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(pieBtnSize)
-                            .springPress(pieInteraction, 0.90f)
-                            .shadow(8.dp, pieShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+                            .springPress(pieInteraction, 0.84f)
+                            .shadow(6.dp, pieShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(pieShape)
                             .clickable(interactionSource = pieInteraction, indication = null) {
                                 vm.openOverlay(OverlayScreen.StorageAnalytics)
@@ -262,7 +262,7 @@ fun HomeTabContent(
                             tintTop = p.pillFillTop,
                             tintBottom = p.pillFillBottom,
                             shape = pieShape,
-                            highDetailDispersion = true,
+                            highDetailDispersion = false,
                             modifier = Modifier.matchParentSize()
                         )
                         Icon(
@@ -301,7 +301,7 @@ fun HomeTabContent(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(customBtnSize)
-                            .springPress(customInteraction, 0.92f)
+                            .springPress(customInteraction, 0.84f)
                             .shadow(6.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
                             .clip(CircleShape)
                             .clickable(interactionSource = customInteraction, indication = null) {
@@ -313,7 +313,7 @@ fun HomeTabContent(
                             tintTop = p.pillFillTop,
                             tintBottom = p.pillFillBottom,
                             shape = CircleShape,
-                            highDetailDispersion = true,
+                            highDetailDispersion = false,
                             modifier = Modifier.matchParentSize()
                         )
                         Icon(
@@ -344,7 +344,7 @@ fun HomeTabContent(
                                 verticalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .springPress(tileInteraction, 0.92f)
+                                    .springPress(tileInteraction, 0.86f)
                                     .clickable(interactionSource = tileInteraction, indication = null) {
                                         vm.openHomeShortcut(spec.shortcutKey)
                                     }
@@ -451,10 +451,11 @@ fun HomeTabContent(
                                         shape = RoundedCornerShape(22.dp),
                                         selected = false,
                                         highDetailDispersion = false,
+                                        hasShadow = false,
                                         modifier = Modifier
                                             .width(cardWidth)
                                             .height(recentCardH)
-                                            .springPress(cardInteraction, 0.96f)
+                                            .springPress(cardInteraction, 0.93f)
                                             .combinedClickable(
                                                 interactionSource = cardInteraction,
                                                 indication = null,
@@ -514,9 +515,10 @@ fun HomeTabContent(
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
                             highDetailDispersion = false,
+                            hasShadow = false,
                             modifier = Modifier
                                 .height(pinPillH)
-                                .springPress(pinInteraction, 0.94f)
+                                .springPress(pinInteraction, 0.88f)
                                 .combinedClickable(
                                     interactionSource = pinInteraction,
                                     indication = null,
@@ -553,9 +555,10 @@ fun HomeTabContent(
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
                             highDetailDispersion = false,
+                            hasShadow = false,
                             modifier = Modifier
                                 .height(pinPillH)
-                                .springPress(addPinInteraction, 0.94f)
+                                .springPress(addPinInteraction, 0.88f)
                                 .clickable(
                                     interactionSource = addPinInteraction,
                                     indication = null,
@@ -795,6 +798,7 @@ fun BrowseTabContent(
         // Breadcrumb or Selection Header Bar
         GlassCard(
             shape = RoundedCornerShape(20.dp),
+            hasShadow = false,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (isSelecting) {
@@ -1014,8 +1018,8 @@ fun FloatingLiquidNavPill(
     val pillWidth by animateDpAsState(
         targetValue = (if (isSelecting) 340.dp else 224.dp) * m.wScale,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = 0.46f,
+            stiffness = 520f
         ),
         label = "navWidth"
     )
@@ -1024,7 +1028,7 @@ fun FloatingLiquidNavPill(
         modifier = modifier
             .width(pillWidth)
             .height(58.dp * m.scale)
-            .shadow(16.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
             .clip(CircleShape)
     ) {
         FrostedGlassBackdrop(
@@ -1032,7 +1036,7 @@ fun FloatingLiquidNavPill(
             tintBottom = p.pillFillBottom,
             shape = CircleShape,
             useSceneBackdrop = true,
-            highDetailDispersion = true,
+            highDetailDispersion = false,
             modifier = Modifier.matchParentSize()
         )
         Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
@@ -1054,8 +1058,8 @@ fun FloatingLiquidNavPill(
                 val indicatorOffset by animateDpAsState(
                     targetValue = if (activeTab == 0) 0.dp else halfWidth,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.44f,
+                        stiffness = 520f
                     ),
                     label = "navIndicator"
                 )
@@ -1118,12 +1122,14 @@ private fun NavTabBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .springPress(interaction, 0.87f)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
@@ -1139,13 +1145,15 @@ private fun NavActionBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
+            .springPress(interaction, 0.85f)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(20.dp))
         Text(text = label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)

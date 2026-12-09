@@ -36,7 +36,10 @@ import android.util.LruCache
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import org.apache.ftpserver.FtpServer
 import org.apache.ftpserver.FtpServerFactory
 import org.apache.ftpserver.ftplet.Authority
@@ -71,9 +74,19 @@ class FileRepository(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("glimpse_prefs", Context.MODE_PRIVATE)
     private var ftpServer: FtpServer? = null
 
-    private val thumbCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    private val thumbCache = object : LruCache<String, Bitmap>(22 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private val audioArtCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val audioDetailsCache = LruCache<String, AudioTrackDetails>(128)
+    private val thumbDecodeSemaphore = Semaphore(4)
+    private val diskThumbDir = File(ctx.cacheDir, "glimpse_thumbs_v1")
+    private val maxDiskThumbBytes = 30L * 1024L * 1024L
+    private val diskThumbTrimTargetBytes = 25L * 1024L * 1024L
+    private val diskCacheBytes = AtomicLong(-1L)
+    private val diskCacheLock = Any()
 
     fun hasAllFilesAccess(): Boolean {
         return if (Build.VERSION.SDK_INT >= 30) {
@@ -226,10 +239,110 @@ class FileRepository(private val ctx: Context) {
             .apply()
     }
 
-    fun getThumbCacheBytes(): Long = thumbCache.size().toLong()
+    fun getThumbCacheBytes(): Long {
+        return thumbCache.size().toLong() + audioArtCache.size().toLong() + getDiskThumbCacheBytes()
+    }
 
     fun clearThumbCache() {
         thumbCache.evictAll()
+        audioArtCache.evictAll()
+        audioDetailsCache.evictAll()
+        synchronized(diskCacheLock) {
+            if (diskThumbDir.exists()) {
+                diskThumbDir.listFiles()?.forEach { f ->
+                    try { f.delete() } catch (_: Exception) {}
+                }
+            }
+            diskCacheBytes.set(0L)
+        }
+    }
+
+    private fun getDiskThumbCacheBytes(): Long {
+        val cur = diskCacheBytes.get()
+        if (cur >= 0L) return cur
+        synchronized(diskCacheLock) {
+            val recheck = diskCacheBytes.get()
+            if (recheck >= 0L) return recheck
+            var sum = 0L
+            if (diskThumbDir.isDirectory) {
+                diskThumbDir.listFiles()?.forEach { f ->
+                    if (f.isFile) sum += f.length()
+                }
+            }
+            diskCacheBytes.set(sum)
+            return sum
+        }
+    }
+
+    private fun diskThumbFileForKey(key: String): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        val hex = buildString(32) {
+            for (i in 0 until 16) {
+                val b = digest[i].toInt() and 0xFF
+                append(Character.forDigit(b ushr 4, 16))
+                append(Character.forDigit(b and 0xF, 16))
+            }
+        }
+        return File(diskThumbDir, "$hex.thumb")
+    }
+
+    private fun readDiskThumb(key: String, preferAlpha: Boolean): Bitmap? {
+        return try {
+            val file = diskThumbFileForKey(key)
+            if (!file.isFile) return null
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = if (preferAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts)
+            if (bmp != null) {
+                val now = System.currentTimeMillis()
+                if (now - file.lastModified() > 60_000L) {
+                    try { file.setLastModified(now) } catch (_: Exception) {}
+                }
+            }
+            bmp
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeDiskThumb(key: String, bmp: Bitmap, preferAlpha: Boolean) {
+        if (bmp.isRecycled) return
+        try {
+            synchronized(diskCacheLock) {
+                if (!diskThumbDir.exists()) diskThumbDir.mkdirs()
+                val dst = diskThumbFileForKey(key)
+                if (dst.isFile) return
+                val tmp = File(diskThumbDir, "${dst.name}.tmp")
+                val fmt = if (preferAlpha && bmp.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                val q = if (fmt == Bitmap.CompressFormat.JPEG) 85 else 100
+                FileOutputStream(tmp).use { out ->
+                    bmp.compress(fmt, q, out)
+                }
+                if (tmp.renameTo(dst)) {
+                    val curTotal = getDiskThumbCacheBytes() + dst.length()
+                    diskCacheBytes.set(curTotal)
+                    if (curTotal > maxDiskThumbBytes) {
+                        trimDiskThumbCacheLocked()
+                    }
+                } else {
+                    try { tmp.delete() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun trimDiskThumbCacheLocked() {
+        val files = diskThumbDir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        for (f in files) {
+            if (total <= diskThumbTrimTargetBytes) break
+            val len = f.length()
+            if (try { f.delete() } catch (_: Exception) { false }) {
+                total -= len
+            }
+        }
+        diskCacheBytes.set(total.coerceAtLeast(0L))
     }
 
 
@@ -803,20 +916,27 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    private fun decodeCroppedBitmap(decodeFn: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+    private fun decodeCroppedBitmap(
+        preferAlpha: Boolean = false,
+        decodeFn: (BitmapFactory.Options) -> Bitmap?
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         decodeFn(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val size = 280
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 320 && bounds.outHeight / (sample * 2) >= 320) {
+        while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) {
             sample *= 2
         }
+        val mayHaveAlpha = preferAlpha ||
+            bounds.outMimeType == "image/png" ||
+            bounds.outMimeType == "image/webp" ||
+            bounds.outMimeType == "image/gif"
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredConfig = if (mayHaveAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
         }
         val raw = decodeFn(opts) ?: return null
-        val size = 320
         val minSide = minOf(raw.width, raw.height).coerceAtLeast(1)
         val x = (raw.width - minSide) / 2
         val y = (raw.height - minSide) / 2
@@ -833,6 +953,8 @@ class FileRepository(private val ctx: Context) {
         if (item.isDir) return@withContext null
         val f = resolveItemFile(item)
         if (!f.isFile) return@withContext null
+        val artKey = "${f.canonicalPath}|${f.lastModified()}|$maxDim"
+        audioArtCache.get(artKey)?.let { if (!it.isRecycled) return@withContext it }
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(f.absolutePath)
@@ -849,21 +971,26 @@ class FileRepository(private val ctx: Context) {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-                return@withContext BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+                val artBmp = BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+                if (artBmp != null) audioArtCache.put(artKey, artBmp)
+                return@withContext artBmp
             }
             if (item.ext in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")) {
                 val frame = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                     ?: mmr.frameAtTime
                     ?: return@withContext null
-                if (frame.width <= maxDim && frame.height <= maxDim) {
-                    return@withContext frame
+                val outBmp = if (frame.width <= maxDim && frame.height <= maxDim) {
+                    frame
+                } else {
+                    val scale = minOf(maxDim.toFloat() / frame.width.toFloat(), maxDim.toFloat() / frame.height.toFloat())
+                    val tw = (frame.width * scale).toInt().coerceAtLeast(1)
+                    val th = (frame.height * scale).toInt().coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(frame, tw, th, true)
+                    if (scaled !== frame) frame.recycle()
+                    scaled
                 }
-                val scale = minOf(maxDim.toFloat() / frame.width.toFloat(), maxDim.toFloat() / frame.height.toFloat())
-                val tw = (frame.width * scale).toInt().coerceAtLeast(1)
-                val th = (frame.height * scale).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(frame, tw, th, true)
-                if (scaled !== frame) frame.recycle()
-                return@withContext scaled
+                audioArtCache.put(artKey, outBmp)
+                return@withContext outBmp
             }
             null
         } catch (_: Exception) {
@@ -875,6 +1002,10 @@ class FileRepository(private val ctx: Context) {
 
     suspend fun loadAudioTrackDetails(item: FileItem): AudioTrackDetails = withContext(Dispatchers.IO) {
         val f = resolveItemFile(item)
+        val detailsKey = "${f.canonicalPath}|${f.lastModified()}|${f.length()}"
+        audioDetailsCache.get(detailsKey)?.let { cached ->
+            return@withContext cached
+        }
         val fallbackTitle = item.name.substringBeforeLast('.', item.name)
         var title = fallbackTitle
         var artist = ""
@@ -984,7 +1115,7 @@ class FileRepository(private val ctx: Context) {
             sampleRateLabel = sampleRateLabel,
             bitDepthOrRateLabel = bitDepthOrRateLabel,
             lyrics = lyrics
-        )
+        ).also { audioDetailsCache.put(detailsKey, it) }
     }
 
     private fun readFlacBitDepth(f: File): Int? {
@@ -1811,126 +1942,137 @@ class FileRepository(private val ctx: Context) {
         try {
             val f = resolveItemFile(item)
             if (!f.isFile) return@withContext null
-            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc1" else "${f.canonicalPath}|${f.lastModified()}"
+            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc2" else "${f.canonicalPath}|${f.lastModified()}|280"
             thumbCache.get(key)?.let { if (!it.isRecycled) return@withContext it }
 
-            val bmp: Bitmap? = when (ext) {
-                "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" -> {
-                    decodeCroppedBitmap { opts -> BitmapFactory.decodeFile(f.absolutePath, opts) }
-                }
-                "mp4", "mkv", "avi", "mov", "webm", "3gp" -> {
-                    val mmr = MediaMetadataRetriever()
-                    val frame: Bitmap? = try {
-                        mmr.setDataSource(f.absolutePath)
-                        mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: mmr.frameAtTime
-                    } catch (_: Exception) {
-                        null
-                    } finally {
-                        try { mmr.release() } catch (_: Exception) {}
+            val preferAlpha = ext in setOf("png", "webp", "gif", "apk", "pdf", "pptx", "docx")
+            readDiskThumb(key, preferAlpha)?.let { cachedDisk ->
+                thumbCache.put(key, cachedDisk)
+                return@withContext cachedDisk
+            }
+
+            thumbDecodeSemaphore.withPermit {
+                thumbCache.get(key)?.let { if (!it.isRecycled) return@withPermit it }
+
+                val bmp: Bitmap? = when (ext) {
+                    "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" -> {
+                        decodeCroppedBitmap(preferAlpha = preferAlpha) { opts -> BitmapFactory.decodeFile(f.absolutePath, opts) }
                     }
-                    if (frame != null) {
-                        val size = 320
-                        val minSide = minOf(frame.width, frame.height).coerceAtLeast(1)
-                        val x = (frame.width - minSide) / 2
-                        val y = (frame.height - minSide) / 2
-                        val cropped = if (frame.width == frame.height) frame else Bitmap.createBitmap(frame, x, y, minSide, minSide)
-                        if (cropped !== frame) frame.recycle()
-                        val scaled = if (cropped.width == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
-                        if (scaled !== cropped) cropped.recycle()
-                        scaled
-                    } else null
-                }
-                "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus" -> {
-                    val mmr = MediaMetadataRetriever()
-                    val pic: ByteArray? = try {
-                        mmr.setDataSource(f.absolutePath)
-                        mmr.embeddedPicture
-                    } catch (_: Exception) {
-                        null
-                    } finally {
-                        try { mmr.release() } catch (_: Exception) {}
+                    "mp4", "mkv", "avi", "mov", "webm", "3gp" -> {
+                        val mmr = MediaMetadataRetriever()
+                        val frame: Bitmap? = try {
+                            mmr.setDataSource(f.absolutePath)
+                            mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: mmr.frameAtTime
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            try { mmr.release() } catch (_: Exception) {}
+                        }
+                        if (frame != null) {
+                            val size = 280
+                            val minSide = minOf(frame.width, frame.height).coerceAtLeast(1)
+                            val x = (frame.width - minSide) / 2
+                            val y = (frame.height - minSide) / 2
+                            val cropped = if (frame.width == frame.height) frame else Bitmap.createBitmap(frame, x, y, minSide, minSide)
+                            if (cropped !== frame) frame.recycle()
+                            val scaled = if (cropped.width == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
+                            if (scaled !== cropped) cropped.recycle()
+                            scaled
+                        } else null
                     }
-                    if (pic != null && pic.isNotEmpty()) {
-                        decodeCroppedBitmap { opts -> BitmapFactory.decodeByteArray(pic, 0, pic.size, opts) }
-                    } else null
-                }
-                "apk" -> {
-                    try {
-                        val pm = ctx.packageManager
-                        val pi = if (Build.VERSION.SDK_INT >= 33) {
-                            pm.getPackageArchiveInfo(f.absolutePath, PackageManager.PackageInfoFlags.of(0L))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            pm.getPackageArchiveInfo(f.absolutePath, 0)
+                    "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus" -> {
+                        val mmr = MediaMetadataRetriever()
+                        val pic: ByteArray? = try {
+                            mmr.setDataSource(f.absolutePath)
+                            mmr.embeddedPicture
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            try { mmr.release() } catch (_: Exception) {}
                         }
-                        val appInfo = pi?.applicationInfo?.apply {
-                            sourceDir = f.absolutePath
-                            publicSourceDir = f.absolutePath
-                        }
-                        val drw = appInfo?.loadIcon(pm)
-                        if (drw != null) {
-                            val size = 256
-                            if (drw is BitmapDrawable && drw.bitmap != null) {
-                                Bitmap.createScaledBitmap(drw.bitmap, size, size, true)
+                        if (pic != null && pic.isNotEmpty()) {
+                            decodeCroppedBitmap(preferAlpha = false) { opts -> BitmapFactory.decodeByteArray(pic, 0, pic.size, opts) }
+                        } else null
+                    }
+                    "apk" -> {
+                        try {
+                            val pm = ctx.packageManager
+                            val pi = if (Build.VERSION.SDK_INT >= 33) {
+                                pm.getPackageArchiveInfo(f.absolutePath, PackageManager.PackageInfoFlags.of(0L))
                             } else {
-                                Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { canvasBmp ->
-                                    val c = Canvas(canvasBmp)
-                                    drw.setBounds(0, 0, size, size)
-                                    drw.draw(c)
-                                }
+                                @Suppress("DEPRECATION")
+                                pm.getPackageArchiveInfo(f.absolutePath, 0)
                             }
-                        } else null
-                    } catch (_: Exception) {
-                        null
+                            val appInfo = pi?.applicationInfo?.apply {
+                                sourceDir = f.absolutePath
+                                publicSourceDir = f.absolutePath
+                            }
+                            val drw = appInfo?.loadIcon(pm)
+                            if (drw != null) {
+                                val size = 240
+                                if (drw is BitmapDrawable && drw.bitmap != null) {
+                                    Bitmap.createScaledBitmap(drw.bitmap, size, size, true)
+                                } else {
+                                    Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { canvasBmp ->
+                                        val c = Canvas(canvasBmp)
+                                        drw.setBounds(0, 0, size, size)
+                                        drw.draw(c)
+                                    }
+                                }
+                            } else null
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
-                }
-                "pdf" -> {
-                    var pfd: ParcelFileDescriptor? = null
-                    var renderer: PdfRenderer? = null
-                    var page: PdfRenderer.Page? = null
-                    try {
-                        pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                        renderer = PdfRenderer(pfd)
-                        if (renderer.pageCount > 0) {
-                            page = renderer.openPage(0)
-                            val ratio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
-                            val outW = 420
-                            val outH = (outW / ratio.coerceIn(0.4f, 2.5f)).toInt().coerceIn(200, 760)
-                            val pageBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                            Canvas(pageBmp).drawColor(android.graphics.Color.WHITE)
-                            page.render(pageBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            pageBmp
-                        } else null
-                    } catch (_: Throwable) {
-                        null
-                    } finally {
-                        try { page?.close() } catch (_: Exception) {}
-                        try { renderer?.close() } catch (_: Exception) {}
-                        try { pfd?.close() } catch (_: Exception) {}
+                    "pdf" -> {
+                        var pfd: ParcelFileDescriptor? = null
+                        var renderer: PdfRenderer? = null
+                        var page: PdfRenderer.Page? = null
+                        try {
+                            pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+                            renderer = PdfRenderer(pfd)
+                            if (renderer.pageCount > 0) {
+                                page = renderer.openPage(0)
+                                val ratio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
+                                val outW = 360
+                                val outH = (outW / ratio.coerceIn(0.4f, 2.5f)).toInt().coerceIn(180, 680)
+                                val pageBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                                Canvas(pageBmp).drawColor(android.graphics.Color.WHITE)
+                                page.render(pageBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                pageBmp
+                            } else null
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            try { page?.close() } catch (_: Exception) {}
+                            try { renderer?.close() } catch (_: Exception) {}
+                            try { pfd?.close() } catch (_: Exception) {}
+                        }
                     }
-                }
-                "pptx" -> {
-                    var pptEngine: PptRenderEngine? = null
-                    try {
-                        pptEngine = PptRenderEngine.open(f).getOrNull()
-                        if (pptEngine != null && pptEngine.slideCount > 0) {
-                            pptEngine.renderSlide(0, 460)
-                        } else null
-                    } catch (_: Throwable) {
-                        null
-                    } finally {
-                        try { pptEngine?.close() } catch (_: Exception) {}
+                    "pptx" -> {
+                        var pptEngine: PptRenderEngine? = null
+                        try {
+                            pptEngine = PptRenderEngine.open(f).getOrNull()
+                            if (pptEngine != null && pptEngine.slideCount > 0) {
+                                pptEngine.renderSlide(0, 400)
+                            } else null
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            try { pptEngine?.close() } catch (_: Exception) {}
+                        }
                     }
+                    "docx" -> {
+                        DocxThumbRenderer.renderFirstPage(f, 360)
+                    }
+                    else -> null
                 }
-                "docx" -> {
-                    DocxThumbRenderer.renderFirstPage(f, 420)
+                if (bmp != null) {
+                    thumbCache.put(key, bmp)
+                    writeDiskThumb(key, bmp, preferAlpha)
                 }
-                else -> null
+                bmp
             }
-            if (bmp != null) {
-                thumbCache.put(key, bmp)
-            }
-            bmp
         } catch (_: Exception) {
             null
         }
