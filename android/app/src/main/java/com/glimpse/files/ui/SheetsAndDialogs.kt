@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,15 +28,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glimpse.files.data.ArchiveEngine
+import com.glimpse.files.data.ArchiveFormat
+import com.glimpse.files.data.ArchiveProgressState
 import com.glimpse.files.data.ClipboardState
+import com.glimpse.files.data.CompressionPreset
 import com.glimpse.files.data.FileItem
 
 private data class SheetActionSpec(
@@ -53,7 +61,7 @@ fun FileActionBottomSheet(
 ) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
-    val isArchive = item.ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2")
+    val isArchive = item.ext in ArchiveEngine.SUPPORTED_ARCHIVE_EXTS
 
     val actions = buildList {
         add(SheetActionSpec(BrokenIcons.ContentCopy, str.copy) {
@@ -305,11 +313,22 @@ fun CompressZipDialog(
     defaultName: String,
     itemCount: Int,
     onDismiss: () -> Unit,
-    onCompress: (String) -> Unit
+    onCompress: (
+        outName: String,
+        format: ArchiveFormat,
+        preset: CompressionPreset,
+        storeOnly: Boolean,
+        password: String?
+    ) -> Unit
 ) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
     var name by remember(defaultName) { mutableStateOf(defaultName) }
+    var format by remember { mutableStateOf(ArchiveFormat.Zip) }
+    var preset by remember { mutableStateOf(CompressionPreset.Normal) }
+    var storeOnly by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -317,9 +336,9 @@ fun CompressZipDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text(str.createZipArchive, fontWeight = FontWeight.Bold) },
+        title = { Text(str.createArchiveTitle, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (itemCount > 0) str.selectedItemsZip(itemCount) else str.compressCurrentFolder,
                     fontSize = 13.sp,
@@ -328,14 +347,120 @@ fun CompressZipDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    label = { Text(str.archiveNameLabel) },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(str.archiveFormatLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ArchiveFormat.entries.forEach { fmt ->
+                        val active = format == fmt
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) p.accentSoft else Color(0x22808080))
+                                .border(
+                                    width = if (active) 1.3.dp else 1.dp,
+                                    color = if (active) p.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { format = fmt }
+                                .padding(vertical = 9.dp)
+                        ) {
+                            Text(
+                                text = fmt.label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) p.accent else p.ink
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.alpha(if (storeOnly) 0.45f else 1f)
+                ) {
+                    Text(str.compressionLevelLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CompressionPreset.entries.forEach { mode ->
+                            val active = preset == mode && !storeOnly
+                            val label = when (mode) {
+                                CompressionPreset.Fast -> str.presetFast
+                                CompressionPreset.Normal -> str.presetNormal
+                                CompressionPreset.Maximum -> str.presetMaximum
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) p.accentSoft else Color(0x22808080))
+                                    .border(
+                                        width = if (active) 1.3.dp else 1.dp,
+                                        color = if (active) p.accent else Color.Transparent,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable(enabled = !storeOnly) { preset = mode }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) p.accent else p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(str.storeInsteadTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text(str.storeInsteadSub, fontSize = 11.5.sp, color = p.muted)
+                    }
+                    Switch(
+                        checked = storeOnly,
+                        onCheckedChange = { storeOnly = it }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(str.archivePasswordOptional) },
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        if (password.isNotEmpty()) {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(if (showPassword) str.hide else str.show, fontSize = 11.5.sp, color = p.accent)
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onCompress(name)
+                onCompress(name, format, preset, storeOnly, password.takeIf { it.isNotEmpty() })
                 onDismiss()
             }) {
                 Text(str.compressBtn, fontWeight = FontWeight.Bold, color = p.accent)
@@ -344,6 +469,149 @@ fun CompressZipDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(str.cancel, color = p.muted)
+            }
+        }
+    )
+}
+
+@Composable
+fun ArchivePasswordDialog(
+    archiveName: String,
+    wrongPassword: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    var password by remember(archiveName, wrongPassword) { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
+        titleContentColor = p.ink,
+        textContentColor = p.ink,
+        title = { Text(str.archivePasswordTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = archiveName,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (wrongPassword) {
+                    Text(str.wrongArchivePassword, fontSize = 12.sp, color = Color(0xFFE5484D))
+                }
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(str.enterPasswordLabel) },
+                    isError = wrongPassword,
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        if (password.isNotEmpty()) {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(if (showPassword) str.hide else str.show, fontSize = 11.5.sp, color = p.accent)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = password.isNotEmpty(),
+                onClick = { onSubmit(password) }
+            ) {
+                Text(str.unlock, fontWeight = FontWeight.Bold, color = p.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(str.cancel, color = p.muted)
+            }
+        }
+    )
+}
+
+@Composable
+fun ArchiveProgressDialog(
+    state: ArchiveProgressState,
+    onCancel: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    val pct = (state.fraction * 100f).roundToInt().coerceIn(0, 100)
+
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
+        titleContentColor = p.ink,
+        textContentColor = p.ink,
+        title = {
+            Text(
+                text = if (state.isCompress) str.compressingArchiveTitle else str.extractingArchiveTitle,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = state.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (state.currentEntry.isNotEmpty()) {
+                    Text(
+                        text = state.currentEntry,
+                        fontSize = 12.sp,
+                        color = p.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x30808080))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(state.fraction.coerceIn(0.03f, 1f))
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(p.accent)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val sizeText = if (state.totalBytes > 0L) {
+                        "${formatBytes(state.completedBytes)} / ${formatBytes(state.totalBytes)}"
+                    } else {
+                        formatBytes(state.completedBytes)
+                    }
+                    Text(sizeText, fontSize = 12.sp, color = p.muted)
+                    Text("$pct%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onCancel) {
+                Text(str.cancel, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
             }
         }
     )

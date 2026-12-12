@@ -52,9 +52,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
 
 data class TextFilePayload(
@@ -634,7 +631,7 @@ class FileRepository(private val ctx: Context) {
                         t == FileColumns.MEDIA_TYPE_IMAGE -> img += s
                         t == FileColumns.MEDIA_TYPE_VIDEO -> vid += s
                         t == FileColumns.MEDIA_TYPE_AUDIO || m.startsWith("audio/") || ext in setOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "opus") -> aud += s
-                        m.contains("zip") || m.contains("rar") || m.contains("7z") || m.contains("tar") || ext in setOf("zip", "rar", "7z", "tar", "gz") -> arc += s
+                        m.contains("zip") || m.contains("rar") || m.contains("7z") || m.contains("tar") || ext in ArchiveEngine.SUPPORTED_ARCHIVE_EXTS -> arc += s
                         m.contains("pdf") || m.contains("word") || m.contains("sheet") || m.contains("presentation") || m.startsWith("text/") || ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv") -> doc += s
                         else -> oth += s
                     }
@@ -799,7 +796,7 @@ class FileRepository(private val ctx: Context) {
                 }
                 FileCategory.ThisWeek -> whereBuilder.append(" AND ${FileColumns.DATE_MODIFIED} >= $weekSec")
                 FileCategory.Apks -> whereBuilder.append(" AND (LOWER(${FileColumns.DATA}) LIKE '%.apk' OR LOWER(${FileColumns.DATA}) LIKE '%.apks' OR LOWER(${FileColumns.DATA}) LIKE '%.xapk')")
-                FileCategory.Archives -> whereBuilder.append(" AND (LOWER(${FileColumns.DATA}) LIKE '%.zip' OR LOWER(${FileColumns.DATA}) LIKE '%.rar' OR LOWER(${FileColumns.DATA}) LIKE '%.7z' OR LOWER(${FileColumns.DATA}) LIKE '%.tar' OR LOWER(${FileColumns.DATA}) LIKE '%.gz')")
+                FileCategory.Archives -> whereBuilder.append(" AND (LOWER(${FileColumns.DATA}) LIKE '%.zip' OR LOWER(${FileColumns.DATA}) LIKE '%.rar' OR LOWER(${FileColumns.DATA}) LIKE '%.7z' OR LOWER(${FileColumns.DATA}) LIKE '%.tar' OR LOWER(${FileColumns.DATA}) LIKE '%.gz' OR LOWER(${FileColumns.DATA}) LIKE '%.bz2' OR LOWER(${FileColumns.DATA}) LIKE '%.xz')")
                 FileCategory.Recent, FileCategory.Documents -> Unit
             }
 
@@ -2546,108 +2543,83 @@ class FileRepository(private val ctx: Context) {
         } catch (_: Exception) { false }
     }
 
-    suspend fun inspectZip(segments: List<String>, name: String): List<ZipEntryItem> = withContext(Dispatchers.IO) {
-        try {
-            val f = File(resolveDir(segments), name)
-            val list = ArrayList<ZipEntryItem>()
-            if (f.isFile) {
-                ZipInputStream(BufferedInputStream(FileInputStream(f))).use { zis ->
-                    var e: ZipEntry? = zis.nextEntry
-                    var count = 0
-                    while (e != null && count < 500) {
-                        list.add(ZipEntryItem(e.name, maxOf(0L, e.size), e.isDirectory))
-                        zis.closeEntry()
-                        e = zis.nextEntry
-                        count++
-                    }
-                }
-            }
-            list
-        } catch (_: Exception) {
-            emptyList()
-        }
+    suspend fun inspectArchive(
+        item: FileItem,
+        password: String? = null
+    ): ArchiveListResult = withContext(Dispatchers.IO) {
+        val f = resolveItemFile(item)
+        ArchiveEngine.listEntries(f, password)
     }
 
-    suspend fun createZip(segments: List<String>, targetNames: List<String>, outName: String): String? = withContext(Dispatchers.IO) {
+    suspend fun createArchive(
+        segments: List<String>,
+        targetNames: List<String>,
+        outName: String,
+        format: ArchiveFormat,
+        preset: CompressionPreset,
+        storeOnly: Boolean,
+        password: String?,
+        onProgress: (entry: String, completedBytes: Long, totalBytes: Long) -> Unit,
+        isCancelled: () -> Boolean
+    ): ArchiveOpResult = withContext(Dispatchers.IO) {
         try {
             val baseDir = resolveDir(segments)
             val targets = targetNames.ifEmpty { baseDir.listFiles()?.map { it.name } ?: emptyList() }
-            val cleanName = if (outName.endsWith(".zip", true)) outName else "$outName.zip"
+            val extSuffix = ".${format.ext}"
+            val rawName = outName.trim().ifEmpty { "archive" }
+            val cleanName = if (rawName.endsWith(extSuffix, ignoreCase = true)) rawName else "$rawName$extSuffix"
             safeName(cleanName)
             val outFile = uniqueFile(baseDir, cleanName)
-            val buf = ByteArray(16384)
-
-            fun addEntry(zos: ZipOutputStream, file: File, relPath: String) {
-                if (file.canonicalPath == outFile.canonicalPath) return
-                if (file.isDirectory) {
-                    val entryName = if (relPath.endsWith("/")) relPath else "$relPath/"
-                    zos.putNextEntry(ZipEntry(entryName))
-                    zos.closeEntry()
-                    file.listFiles()?.forEach { child ->
-                        addEntry(zos, child, "$relPath/${child.name}")
-                    }
-                } else if (file.isFile) {
-                    val ze = ZipEntry(relPath).apply { time = file.lastModified() }
-                    zos.putNextEntry(ze)
-                    BufferedInputStream(FileInputStream(file)).use { bis ->
-                        var len: Int
-                        while (bis.read(buf).also { len = it } > 0) {
-                            zos.write(buf, 0, len)
-                        }
-                    }
-                    zos.closeEntry()
-                }
+            val sourceFiles = targets.mapNotNull { File(baseDir, it).takeIf { f -> f.exists() } }
+            val res = ArchiveEngine.compress(
+                sources = sourceFiles,
+                outFile = outFile,
+                format = format,
+                preset = preset,
+                storeOnly = storeOnly,
+                password = password,
+                onProgress = onProgress,
+                isCancelled = isCancelled
+            )
+            if (res is ArchiveOpResult.Success) {
+                notifyMediaStore(outFile)
             }
-
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(outFile))).use { zos ->
-                for (item in targets) {
-                    val f = File(baseDir, item)
-                    if (f.exists()) addEntry(zos, f, f.name)
-                }
-            }
-            notifyMediaStore(outFile)
-            outFile.name
-        } catch (_: Exception) {
-            null
+            res
+        } catch (t: Throwable) {
+            ArchiveOpResult.Error(t.message ?: "Compression failed")
         }
     }
 
-    suspend fun extractZip(segments: List<String>, name: String, destSegments: List<String>): String? = withContext(Dispatchers.IO) {
+    suspend fun extractArchive(
+        item: FileItem,
+        destSegments: List<String>,
+        selectedEntryNames: Set<String>? = null,
+        password: String? = null,
+        onProgress: (entry: String, completedBytes: Long, totalBytes: Long) -> Unit,
+        isCancelled: () -> Boolean
+    ): ArchiveOpResult = withContext(Dispatchers.IO) {
         try {
-            val srcFile = File(resolveDir(segments), name)
-            if (!srcFile.isFile) return@withContext null
+            val srcFile = resolveItemFile(item)
+            if (!srcFile.isFile) return@withContext ArchiveOpResult.Error("Archive not found")
             val baseDest = resolveDir(destSegments).apply { mkdirs() }
-            val folderName = name.substringBeforeLast('.', name).ifEmpty { "Extracted" }
+            val folderName = item.name.substringBeforeLast('.', item.name).ifEmpty { "Extracted" }
             val targetDir = uniqueFile(baseDest, folderName).apply { mkdirs() }
-            val targetCanon = targetDir.canonicalPath + File.separator
-            val buf = ByteArray(16384)
-
-            ZipInputStream(BufferedInputStream(FileInputStream(srcFile))).use { zis ->
-                var e: ZipEntry? = zis.nextEntry
-                while (e != null) {
-                    val outF = File(targetDir, e.name)
-                    if (!outF.canonicalPath.startsWith(targetCanon) && outF.canonicalPath != targetDir.canonicalPath) {
-                        throw SecurityException("Invalid zip entry")
-                    }
-                    if (e.isDirectory) {
-                        outF.mkdirs()
-                    } else {
-                        outF.parentFile?.mkdirs()
-                        BufferedOutputStream(FileOutputStream(outF)).use { bos ->
-                            var len: Int
-                            while (zis.read(buf).also { len = it } > 0) {
-                                bos.write(buf, 0, len)
-                            }
-                        }
-                    }
-                    zis.closeEntry()
-                    e = zis.nextEntry
-                }
+            val res = ArchiveEngine.extract(
+                archiveFile = srcFile,
+                targetDir = targetDir,
+                selectedEntryNames = selectedEntryNames,
+                password = password,
+                onProgress = onProgress,
+                isCancelled = isCancelled
+            )
+            if (res is ArchiveOpResult.Success) {
+                notifyMediaStore(targetDir)
+            } else if (targetDir.list()?.isEmpty() == true) {
+                try { targetDir.delete() } catch (_: Exception) {}
             }
-            notifyMediaStore(targetDir)
-            targetDir.name
-        } catch (_: Exception) {
-            null
+            res
+        } catch (t: Throwable) {
+            ArchiveOpResult.Error(t.message ?: "Extraction failed")
         }
     }
 

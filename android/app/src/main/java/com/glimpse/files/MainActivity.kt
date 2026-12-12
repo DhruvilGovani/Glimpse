@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glimpse.files.data.EnglishStrings
+import com.glimpse.files.ui.ArchivePasswordDialog
+import com.glimpse.files.ui.ArchiveProgressDialog
 import com.glimpse.files.ui.BrokenIcons
 import com.glimpse.files.ui.BrowseTabContent
 import com.glimpse.files.ui.LocalGlimpseMetrics
@@ -300,12 +302,18 @@ fun GlimpseAppRoot(
                                 contentDescription = str.newFolderOrFileDesc,
                                 onClick = { vm.showCreateDialog = true }
                             )
+                            GlassCircleButton(
+                                icon = BrokenIcons.Search,
+                                contentDescription = str.tabSearch,
+                                onClick = { vm.openOverlay(OverlayScreen.Search) }
+                            )
+                        } else {
+                            GlassCircleButton(
+                                icon = BrokenIcons.Refresh,
+                                contentDescription = str.refreshStorageDesc,
+                                onClick = { vm.refreshStorageValues() }
+                            )
                         }
-                        GlassCircleButton(
-                            icon = BrokenIcons.Search,
-                            contentDescription = str.tabSearch,
-                            onClick = { vm.openOverlay(OverlayScreen.Search) }
-                        )
                         GlassCircleButton(
                             icon = BrokenIcons.Settings,
                             contentDescription = str.tabSettings,
@@ -619,7 +627,28 @@ fun GlimpseAppRoot(
                 defaultName = defName,
                 itemCount = names.size,
                 onDismiss = { vm.zipDialogTarget = null },
-                onCompress = { outName -> vm.compressItems(seg, names, outName) }
+                onCompress = { outName, format, preset, storeOnly, password ->
+                    vm.compressItems(seg, names, outName, format, preset, storeOnly, password)
+                }
+            )
+        }
+
+        vm.archivePasswordPrompt?.let { prompt ->
+            ArchivePasswordDialog(
+                archiveName = prompt.item.name,
+                wrongPassword = prompt.wrongPassword,
+                onDismiss = { vm.archivePasswordPrompt = null },
+                onSubmit = { entered ->
+                    vm.archivePasswordPrompt = null
+                    prompt.onSubmit(entered)
+                }
+            )
+        }
+
+        vm.archiveProgress?.let { progress ->
+            ArchiveProgressDialog(
+                state = progress,
+                onCancel = { vm.cancelArchiveOperation() }
             )
         }
 

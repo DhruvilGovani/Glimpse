@@ -864,7 +864,7 @@ fun fileVisualSpec(item: FileItem, accent: Color): FileVisualSpec {
             FileVisualSpec(Color(0xFFF0457F), BrokenIcons.VideoFile, true)
         "apk", "apks", "xapk" ->
             FileVisualSpec(Color(0xFF7B61FF), BrokenIcons.Android, item.ext == "apk")
-        "zip", "rar", "7z", "tar", "gz", "bz2" ->
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "tbz2", "txz" ->
             FileVisualSpec(Color(0xFFE8960F), BrokenIcons.Archive, false)
         "pdf" ->
             FileVisualSpec(Color(0xFFE5484D), BrokenIcons.PdfDoc, supportsPreview = false, supportsDocPreview = true)

@@ -2497,39 +2497,176 @@ private fun DeveloperHandleTile(
 fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
+    var selectedEntries by remember(item.fullRelativePath) { mutableStateOf<Set<String>>(emptySet()) }
+    var showUnlockDialog by remember(item.fullRelativePath) { mutableStateOf(false) }
+
+    LaunchedEffect(vm.archiveInspectNeedsPassword, vm.archiveInspectWrongPassword) {
+        if (vm.archiveInspectNeedsPassword) {
+            showUnlockDialog = true
+        }
+    }
+
+    if (showUnlockDialog) {
+        ArchivePasswordDialog(
+            archiveName = item.name,
+            wrongPassword = vm.archiveInspectWrongPassword,
+            onDismiss = { showUnlockDialog = false },
+            onSubmit = { entered ->
+                showUnlockDialog = false
+                vm.loadArchiveEntries(item, password = entered)
+            }
+        )
+    }
+
     OverlayShell(title = item.name, vm = vm, onBack = { vm.popOverlay() }) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Text(
-                text = str.zipSummary(vm.zipEntries.size, formatBytes(item.size)),
-                fontSize = 13.sp,
-                color = p.muted
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (selectedEntries.isNotEmpty()) {
+                        str.selectedCount(selectedEntries.size)
+                    } else {
+                        str.zipSummary(vm.zipEntries.size, formatBytes(item.size))
+                    },
+                    fontSize = 13.sp,
+                    color = if (selectedEntries.isNotEmpty()) p.accent else p.muted
+                )
+                if (vm.zipEntries.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (selectedEntries.isNotEmpty()) {
+                            Text(
+                                text = str.clear,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.muted,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { selectedEntries = emptySet() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (selectedEntries.size < vm.zipEntries.size) {
+                            Text(
+                                text = str.selectAll,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { selectedEntries = vm.zipEntries.map { it.name }.toSet() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
 
-            if (vm.zipEntries.isEmpty()) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Text(str.zipEmptyOrUnsupported, color = p.muted, textAlign = TextAlign.Center)
+            when {
+                vm.isArchiveInspectLoading -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Text(str.loadingFile, color = p.muted)
+                    }
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(vm.zipEntries) { entry ->
-                        GlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                vm.archiveInspectNeedsPassword -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.Lock,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Text(
+                                text = str.archiveLockedPrompt,
+                                color = p.muted,
+                                fontSize = 13.5.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            GlassCard(
+                                shape = RoundedCornerShape(14.dp),
+                                selected = true,
+                                modifier = Modifier.clickable { showUnlockDialog = true }
                             ) {
-                                Icon(
-                                    imageVector = if (entry.isDir) BrokenIcons.Folder else BrokenIcons.Archive,
-                                    contentDescription = null,
-                                    tint = p.accent
+                                Text(
+                                    text = str.unlockArchive,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.accent,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.name, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (entry.isDir) str.folderLabel else formatBytes(entry.size), fontSize = 12.sp, color = p.muted)
+                            }
+                        }
+                    }
+                }
+                vm.archiveInspectError != null -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Text(
+                            text = vm.archiveInspectError ?: str.zipEmptyOrUnsupported,
+                            color = p.muted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                vm.zipEntries.isEmpty() -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Text(str.zipEmptyOrUnsupported, color = p.muted, textAlign = TextAlign.Center)
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(vm.zipEntries, key = { it.name }) { entry ->
+                            val isSelected = entry.name in selectedEntries
+                            GlassCard(
+                                shape = RoundedCornerShape(18.dp),
+                                selected = isSelected,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedEntries = if (isSelected) {
+                                            selectedEntries - entry.name
+                                        } else {
+                                            selectedEntries + entry.name
+                                        }
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSelected) BrokenIcons.Check else if (entry.isDir) BrokenIcons.Folder else BrokenIcons.Archive,
+                                        contentDescription = null,
+                                        tint = p.accent
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(entry.name, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val detail = when {
+                                            entry.isDir -> str.folderLabel
+                                            entry.compressedSize >= 0L && entry.compressedSize != entry.size ->
+                                                "${formatBytes(entry.size)} -> ${formatBytes(entry.compressedSize)}"
+                                            else -> formatBytes(entry.size)
+                                        }
+                                        Text(detail, fontSize = 12.sp, color = p.muted)
+                                    }
+                                    if (entry.isEncrypted) {
+                                        Icon(
+                                            imageVector = BrokenIcons.Lock,
+                                            contentDescription = null,
+                                            tint = p.muted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2538,33 +2675,17 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
             }
 
             Spacer(Modifier.height(12.dp))
+            val selectionFilter = selectedEntries.ifEmpty { null }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .clickable {
-                            vm.popOverlay()
-                            vm.extractArchive(item, extractHere = true)
-                        }
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 13.dp)
-                    ) {
-                        Text(str.extractHere, fontWeight = FontWeight.Bold, color = p.ink)
-                    }
-                }
-                GlassCard(
-                    shape = RoundedCornerShape(16.dp),
-                    selected = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            vm.popOverlay()
-                            vm.extractArchive(item, extractHere = false)
+                            val chosen = selectionFilter
+                            selectedEntries = emptySet()
+                            if (chosen == null) vm.popOverlay()
+                            vm.extractArchive(item, extractHere = true, selectedEntryNames = chosen)
                         }
                 ) {
                     Box(
@@ -2573,7 +2694,40 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 13.dp)
                     ) {
-                        Text(str.extractTo(vm.settings.extractDest), fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (selectionFilter != null) str.extractSelectedHere else str.extractHere,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                GlassCard(
+                    shape = RoundedCornerShape(16.dp),
+                    selected = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            val chosen = selectionFilter
+                            selectedEntries = emptySet()
+                            if (chosen == null) vm.popOverlay()
+                            vm.extractArchive(item, extractHere = false, selectedEntryNames = chosen)
+                        }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 13.dp)
+                    ) {
+                        Text(
+                            text = str.extractTo(vm.settings.extractDest),
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -28,10 +28,16 @@ import com.glimpse.files.data.AppReleaseInfo
 import com.glimpse.files.data.AppSettings
 import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.AppUpdateManager
+import com.glimpse.files.data.ArchiveEngine
+import com.glimpse.files.data.ArchiveFormat
+import com.glimpse.files.data.ArchiveListResult
+import com.glimpse.files.data.ArchiveOpResult
+import com.glimpse.files.data.ArchiveProgressState
 import com.glimpse.files.data.appStringsFor
 import com.glimpse.files.data.InstallApkOutcome
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.ClipboardState
+import com.glimpse.files.data.CompressionPreset
 import com.glimpse.files.data.EditableAudioMetadata
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -71,6 +77,12 @@ sealed interface OverlayScreen {
     data class TextViewer(val item: FileItem) : OverlayScreen
     data object PrivateWallet : OverlayScreen
 }
+
+data class ArchivePasswordPrompt(
+    val item: FileItem,
+    val wrongPassword: Boolean,
+    val onSubmit: (String) -> Unit
+)
 
 class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     val repo = FileRepository(app)
@@ -123,6 +135,18 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     // Zip inspector state
     var zipEntries by mutableStateOf<List<ZipEntryItem>>(emptyList())
+    var isArchiveInspectLoading by mutableStateOf(false)
+    var archiveInspectNeedsPassword by mutableStateOf(false)
+    var archiveInspectWrongPassword by mutableStateOf(false)
+    var archiveInspectError by mutableStateOf<String?>(null)
+    var archiveInspectPassword by mutableStateOf<String?>(null)
+    var archiveProgress by mutableStateOf<ArchiveProgressState?>(null)
+    var archivePasswordPrompt by mutableStateOf<ArchivePasswordPrompt?>(null)
+    var isRefreshingStorage by mutableStateOf(false)
+
+    private var archiveJob: Job? = null
+    @Volatile
+    private var archiveCancelled = false
 
     // FTP state
     var ftpRunning by mutableStateOf(false)
@@ -565,6 +589,17 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         loadBrowse(currentPath)
     }
 
+    fun refreshStorageValues() {
+        hasAccess = repo.hasAllFilesAccess()
+        if (!hasAccess || isRefreshingStorage) return
+        isRefreshingStorage = true
+        viewModelScope.launch {
+            storageInfo = repo.getStorageInfo()
+            isRefreshingStorage = false
+            showToast(strings.toastStorageRefreshed)
+        }
+    }
+
     fun loadBrowse(path: List<String> = currentPath) {
         currentPath = path
         clearSelection()
@@ -723,10 +758,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 loadTrash()
             }
             is OverlayScreen.ZipInspector -> {
-                zipEntries = emptyList()
-                viewModelScope.launch {
-                    zipEntries = repo.inspectZip(screen.item.pathSegments, screen.item.name)
-                }
+                loadArchiveEntries(screen.item, password = null)
             }
             else -> Unit
         }
@@ -904,6 +936,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun isKnownTextFile(item: FileItem): Boolean =
         repo.isKnownTextFile(item)
 
+    fun isArchiveFile(item: FileItem): Boolean =
+        !item.isDir && item.ext in ArchiveEngine.SUPPORTED_ARCHIVE_EXTS
+
     fun onTextFileSaved(item: FileItem) {
         viewModelScope.launch {
             loadBrowse(currentPath)
@@ -944,6 +979,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             openOverlay(OverlayScreen.PptViewer(item))
         } else if (isDocFile(item)) {
             openOverlay(OverlayScreen.DocxViewer(item))
+        } else if (isArchiveFile(item)) {
+            openOverlay(OverlayScreen.ZipInspector(item))
         } else if (isKnownTextFile(item)) {
             openOverlay(OverlayScreen.TextViewer(item))
         } else {
@@ -1464,6 +1501,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         connectivityManager = null
         updateCheckJob?.cancel()
         updateDownloadJob?.cancel()
+        archiveCancelled = true
+        archiveJob?.cancel()
         ShizukuRootManager.cleanup()
         repo.stopFtpSync()
         stopAndReleaseAudio()
@@ -1647,31 +1686,137 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun compressItems(segments: List<String>, names: List<String>, outName: String) {
-        showToast(strings.toastCompressing)
+    fun loadArchiveEntries(item: FileItem, password: String? = null) {
+        zipEntries = emptyList()
+        archiveInspectError = null
+        archiveInspectNeedsPassword = false
+        archiveInspectWrongPassword = false
+        if (password == null) {
+            archiveInspectPassword = null
+        }
+        isArchiveInspectLoading = true
         viewModelScope.launch {
-            val created = repo.createZip(segments, names, outName)
-            if (created != null) {
-                if (currentPath == segments) loadBrowse(currentPath)
-                recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast(strings.toastCreatedZip(created))
-            } else {
-                showToast(strings.toastCompressionFailed)
+            when (val res = repo.inspectArchive(item, password)) {
+                is ArchiveListResult.Success -> {
+                    zipEntries = res.entries
+                    archiveInspectPassword = password
+                    archiveInspectNeedsPassword = false
+                    archiveInspectWrongPassword = false
+                }
+                is ArchiveListResult.PasswordRequired -> {
+                    archiveInspectNeedsPassword = true
+                    archiveInspectWrongPassword = res.wrongPassword
+                }
+                is ArchiveListResult.Error -> {
+                    archiveInspectError = res.message
+                }
+            }
+            isArchiveInspectLoading = false
+        }
+    }
+
+    fun cancelArchiveOperation() {
+        archiveCancelled = true
+        archiveJob?.cancel()
+        archiveProgress = null
+    }
+
+    fun compressItems(
+        segments: List<String>,
+        names: List<String>,
+        outName: String,
+        format: ArchiveFormat = ArchiveFormat.Zip,
+        preset: CompressionPreset = CompressionPreset.Normal,
+        storeOnly: Boolean = false,
+        password: String? = null
+    ) {
+        archiveJob?.cancel()
+        archiveCancelled = false
+        val targetDisplay = if (outName.endsWith(".${format.ext}", true)) outName else "$outName.${format.ext}"
+        archiveProgress = ArchiveProgressState(isCompress = true, title = targetDisplay)
+        archiveJob = viewModelScope.launch {
+            val res = repo.createArchive(
+                segments = segments,
+                targetNames = names,
+                outName = outName,
+                format = format,
+                preset = preset,
+                storeOnly = storeOnly,
+                password = password,
+                onProgress = { entry, done, total ->
+                    archiveProgress = ArchiveProgressState(
+                        isCompress = true,
+                        title = targetDisplay,
+                        currentEntry = entry,
+                        completedBytes = done,
+                        totalBytes = total
+                    )
+                },
+                isCancelled = { archiveCancelled }
+            )
+            archiveProgress = null
+            when (res) {
+                is ArchiveOpResult.Success -> {
+                    if (currentPath == segments) loadBrowse(currentPath)
+                    recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                    storageInfo = repo.getStorageInfo()
+                    showToast(strings.toastCreatedZip(res.outputName))
+                }
+                is ArchiveOpResult.Cancelled -> showToast(strings.toastArchiveCancelled)
+                is ArchiveOpResult.Error -> showToast(res.message.ifEmpty { strings.toastCompressionFailed })
+                is ArchiveOpResult.PasswordRequired -> showToast(strings.toastCompressionFailed)
             }
         }
     }
 
-    fun extractArchive(item: FileItem, extractHere: Boolean) {
+    fun extractArchive(
+        item: FileItem,
+        extractHere: Boolean,
+        selectedEntryNames: Set<String>? = null,
+        password: String? = null
+    ) {
         val dest = if (extractHere) item.pathSegments else settings.extractDest.split('/').filter { it.isNotEmpty() }
-        showToast(strings.toastExtracting(item.name))
-        viewModelScope.launch {
-            val folder = repo.extractZip(item.pathSegments, item.name, dest)
-            if (folder != null) {
-                if (currentPath == dest) loadBrowse(currentPath)
-                recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast(strings.toastExtractedTo(folder))
-            } else {
-                showToast(strings.toastExtractionFailed)
+        val activePassword = password ?: archiveInspectPassword
+        archiveJob?.cancel()
+        archiveCancelled = false
+        archiveProgress = ArchiveProgressState(isCompress = false, title = item.name)
+        archiveJob = viewModelScope.launch {
+            val res = repo.extractArchive(
+                item = item,
+                destSegments = dest,
+                selectedEntryNames = selectedEntryNames,
+                password = activePassword,
+                onProgress = { entry, done, total ->
+                    archiveProgress = ArchiveProgressState(
+                        isCompress = false,
+                        title = item.name,
+                        currentEntry = entry,
+                        completedBytes = done,
+                        totalBytes = total
+                    )
+                },
+                isCancelled = { archiveCancelled }
+            )
+            archiveProgress = null
+            when (res) {
+                is ArchiveOpResult.Success -> {
+                    if (activePassword != null) archiveInspectPassword = activePassword
+                    if (currentPath == dest) loadBrowse(currentPath)
+                    recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                    storageInfo = repo.getStorageInfo()
+                    showToast(strings.toastExtractedTo(res.outputName))
+                }
+                is ArchiveOpResult.PasswordRequired -> {
+                    archivePasswordPrompt = ArchivePasswordPrompt(
+                        item = item,
+                        wrongPassword = res.wrongPassword,
+                        onSubmit = { entered ->
+                            extractArchive(item, extractHere, selectedEntryNames, entered)
+                        }
+                    )
+                }
+                is ArchiveOpResult.Cancelled -> showToast(strings.toastArchiveCancelled)
+                is ArchiveOpResult.Error -> showToast(res.message.ifEmpty { strings.toastExtractionFailed })
             }
         }
     }

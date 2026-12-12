@@ -116,8 +116,32 @@ data class TrashItem(
 data class ZipEntryItem(
     val name: String,
     val size: Long,
-    val isDir: Boolean
+    val isDir: Boolean,
+    val compressedSize: Long = -1L,
+    val isEncrypted: Boolean = false
 )
+
+enum class ArchiveFormat(val ext: String, val label: String) {
+    Zip("zip", ".zip"),
+    SevenZ("7z", ".7z")
+}
+
+enum class CompressionPreset(val level: Int) {
+    Fast(1),
+    Normal(5),
+    Maximum(9)
+}
+
+data class ArchiveProgressState(
+    val isCompress: Boolean,
+    val title: String,
+    val currentEntry: String = "",
+    val completedBytes: Long = 0L,
+    val totalBytes: Long = 0L
+) {
+    val fraction: Float
+        get() = if (totalBytes > 0L) (completedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
 
 data class ClipboardState(
     val items: List<FileItem>,
