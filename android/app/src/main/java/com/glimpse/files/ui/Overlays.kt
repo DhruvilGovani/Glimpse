@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1575,6 +1580,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SwitchOptionRow(
+                                    title = str.musicDoubleTapSeekTitle,
+                                    subtitle = str.musicDoubleTapSeekSub,
+                                    checked = s.musicDoubleTapSeek,
+                                    onCheckedChange = { vm.updateSettings(s.copy(musicDoubleTapSeek = it)) }
+                                )
+
+                                SwitchOptionRow(
                                     title = str.hapticFeedbackTitle,
                                     subtitle = str.hapticFeedbackSub,
                                     checked = s.hapticsEnabled,
@@ -2802,84 +2814,132 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
+fun ImagePreviewOverlayScreen(
+    item: FileItem,
+    siblings: List<FileItem> = emptyList(),
+    vm: GlimpseViewModel
+) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
-    var bitmap by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf(true) }
-    var scale by remember(item.fullRelativePath) { mutableStateOf(1f) }
-    var offset by remember(item.fullRelativePath) { mutableStateOf(Offset.Zero) }
-
-    LaunchedEffect(item.fullRelativePath, item.modifiedMs) {
-        isLoading = true
-        bitmap = vm.getFullImage(item)
-        isLoading = false
-    }
-
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
-        scale = nextScale
-        offset = if (nextScale > 1.01f) {
-            offset + panChange
+    val photos = remember(item.fullRelativePath, siblings) {
+        val list = siblings.distinctBy { it.fullRelativePath }
+        if (list.any { it.fullRelativePath == item.fullRelativePath }) {
+            list
         } else {
-            Offset.Zero
+            listOf(item)
         }
     }
-
+    val initialIndex = remember(item.fullRelativePath, photos) {
+        photos.indexOfFirst { it.fullRelativePath == item.fullRelativePath }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { photos.size })
+    var currentPageScale by remember { mutableFloatStateOf(1f) }
+    val currentItem = photos.getOrElse(pagerState.currentPage) { item }
     val imageBackdrop = rememberLiquidBackdropState()
+
+    LaunchedEffect(pagerState.currentPage) {
+        currentPageScale = 1f
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Image canvas with pinch-to-zoom, pan & double-tap zoom (captured into imageBackdrop)
-        Box(
+        // HorizontalPager lets users swipe left/right between photos at 1x zoom,
+        // and yields automatically to panning when zoomed in.
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = currentPageScale <= 1.02f,
+            beyondBoundsPageCount = 1,
+            key = { idx -> photos[idx].fullRelativePath },
             modifier = Modifier
                 .fillMaxSize()
                 .captureLiquidBackdrop(imageBackdrop)
-        ) {
+        ) { page ->
+            val pageItem = photos[page]
+            var bitmap by remember(pageItem.fullRelativePath, pageItem.modifiedMs) { mutableStateOf<Bitmap?>(null) }
+            var isLoading by remember(pageItem.fullRelativePath, pageItem.modifiedMs) { mutableStateOf(true) }
+            var scale by remember(pageItem.fullRelativePath) { mutableFloatStateOf(1f) }
+            var offset by remember(pageItem.fullRelativePath) { mutableStateOf(Offset.Zero) }
+
+            LaunchedEffect(pageItem.fullRelativePath, pageItem.modifiedMs) {
+                isLoading = true
+                bitmap = vm.getFullImage(pageItem)
+                isLoading = false
+            }
+
+            LaunchedEffect(pagerState.currentPage) {
+                if (pagerState.currentPage != page && scale != 1f) {
+                    scale = 1f
+                    offset = Offset.Zero
+                }
+            }
+
+            val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
+                scale = nextScale
+                if (pagerState.currentPage == page) {
+                    currentPageScale = nextScale
+                }
+                offset = if (nextScale > 1.01f) {
+                    offset + panChange
+                } else {
+                    Offset.Zero
+                }
+            }
+
             val currentBmp = bitmap
-            if (isLoading) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(str.loadingImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
+            when {
+                isLoading -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(str.loadingImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                    }
                 }
-            } else if (currentBmp == null || currentBmp.isRecycled) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(str.unableToLoadImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                currentBmp == null || currentBmp.isRecycled -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(str.unableToLoadImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                    }
                 }
-            } else {
-                Image(
-                    bitmap = currentBmp.asImageBitmap(),
-                    contentDescription = item.displayName(p.showFileExtensions),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(item.fullRelativePath) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (scale > 1.05f) {
-                                        scale = 1f
-                                        offset = Offset.Zero
-                                    } else {
-                                        scale = 2.5f
+                else -> {
+                    Image(
+                        bitmap = currentBmp.asImageBitmap(),
+                        contentDescription = pageItem.displayName(p.showFileExtensions),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(pageItem.fullRelativePath) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1.05f) {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                            currentPageScale = 1f
+                                        } else {
+                                            scale = 2.5f
+                                            currentPageScale = 2.5f
+                                        }
                                     }
-                                }
+                                )
+                            }
+                            .transformable(
+                                state = transformState,
+                                canPan = { scale > 1.02f }
                             )
-                        }
-                        .transformable(state = transformState)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        }
-                )
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            }
+                    )
+                }
             }
         }
 
-        // Two real-time liquid glass overlays: (1) Back button, (2) File name
+        // Liquid glass header overlays: Back button, File name, and photo counter pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2888,7 +2948,6 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // 1. Back button liquid glass overlay
             DarkViewerLiquidGlassSurface(
                 shape = CircleShape,
                 backdrop = imageBackdrop,
@@ -2909,7 +2968,6 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 }
             }
 
-            // 2. File name liquid glass overlay
             DarkViewerLiquidGlassSurface(
                 shape = RoundedCornerShape(23.dp),
                 backdrop = imageBackdrop,
@@ -2927,13 +2985,38 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                         .padding(horizontal = 16.dp)
                 ) {
                     Text(
-                        text = item.displayName(p.showFileExtensions),
+                        text = currentItem.displayName(p.showFileExtensions),
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+
+            if (photos.size > 1) {
+                DarkViewerLiquidGlassSurface(
+                    shape = RoundedCornerShape(23.dp),
+                    backdrop = imageBackdrop,
+                    blurDp = 6f,
+                    tintTop = Color(0x460D121E),
+                    tintBottom = Color(0x66080B12),
+                    modifier = Modifier.height(46.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp)
+                            .fillMaxHeight()
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1}/${photos.size}",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

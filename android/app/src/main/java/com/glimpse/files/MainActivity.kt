@@ -474,7 +474,11 @@ fun GlimpseAppRoot(
                         OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
                         OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
                         is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
-                        is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(item = screen.item, vm = vm)
+                        is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(
+                            item = screen.item,
+                            siblings = screen.siblings,
+                            vm = vm
+                        )
                         is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)

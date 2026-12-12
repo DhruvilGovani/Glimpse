@@ -68,7 +68,10 @@ sealed interface OverlayScreen {
     data object FtpServer : OverlayScreen
     data object Settings : OverlayScreen
     data class ZipInspector(val item: FileItem) : OverlayScreen
-    data class ImagePreview(val item: FileItem) : OverlayScreen
+    data class ImagePreview(
+        val item: FileItem,
+        val siblings: List<FileItem> = emptyList()
+    ) : OverlayScreen
     data class MusicPlayer(val item: FileItem) : OverlayScreen
     data class VideoPlayer(val item: FileItem) : OverlayScreen
     data class PdfViewer(val item: FileItem) : OverlayScreen
@@ -970,7 +973,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         } else if (settings.openWithSystemDefaults) {
             openFileWith(item)
         } else if (isImageFile(item)) {
-            openOverlay(OverlayScreen.ImagePreview(item))
+            val imageSiblings = siblingItems?.filter { isImageFile(it) }.orEmpty()
+            openOverlay(OverlayScreen.ImagePreview(item, imageSiblings))
         } else if (isAudioFile(item)) {
             openAudioPlayer(item, siblingItems)
         } else if (isVideoFile(item)) {

@@ -171,6 +171,7 @@ class FileRepository(private val ctx: Context) {
             keepScreenOnMedia = prefs.getBoolean("keep_screen_on_media", true),
             hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
             extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
+            musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
             hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -231,6 +232,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("keep_screen_on_media", s.keepScreenOnMedia)
             .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
             .putBoolean("extract_subfolder", s.extractIntoSubfolder)
+            .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
             .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)

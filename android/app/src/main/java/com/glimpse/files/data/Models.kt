@@ -223,6 +223,7 @@ data class AppSettings(
     val keepScreenOnMedia: Boolean = true,
     val hideSystemNavBar: Boolean = false,
     val extractIntoSubfolder: Boolean = true,
+    val musicDoubleTapSeek: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,

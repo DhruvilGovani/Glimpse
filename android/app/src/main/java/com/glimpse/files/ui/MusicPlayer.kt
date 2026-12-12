@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -545,6 +547,10 @@ fun MusicPlayerOverlayScreen(
                                 activeLineIndex = activeLineIndex,
                                 effectivePosMs = effectivePosMs,
                                 romanizeMode = vm.settings.romanizeMode,
+                                doubleTapSeekEnabled = vm.settings.musicDoubleTapSeek,
+                                onSkipDeltaMs = { delta ->
+                                    vm.seekAudioTo(vm.audioPositionMs + delta)
+                                },
                                 onOpenMore = { showMoreSheet = true },
                                 onOpenLyrics = { playerPage = 1 }
                             )
@@ -665,39 +671,6 @@ fun MusicPlayerOverlayScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-
-                            if (vm.bgPlayEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(glassBrush)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(accentDot)
-                                        )
-                                        Text(
-                                            text = str.bgPill,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
-                                        )
-                                    }
-                                    LiquidGlassRimOverlay(
-                                        shape = CircleShape,
-                                        isDark = true,
-                                        strokeWidthDp = 1.15f,
-                                        modifier = Modifier.matchParentSize()
-                                    )
-                                }
                             }
 
                             Box(
@@ -906,64 +879,123 @@ private fun NowPlayingCoverSection(
     activeLineIndex: Int,
     effectivePosMs: Long,
     romanizeMode: RomanizeMode,
+    doubleTapSeekEnabled: Boolean,
+    onSkipDeltaMs: (Long) -> Unit,
     onOpenMore: () -> Unit,
     onOpenLyrics: () -> Unit
 ) {
     val str = LocalAppStrings.current
     val displayTitle = details?.title ?: item.name.substringBeforeLast('.', item.name)
     val displayArtist = details?.artist ?: (item.pathSegments.lastOrNull() ?: str.unknownArtist)
+    var skipFeedbackDelta by remember(item.fullRelativePath) { mutableStateOf<Long?>(null) }
+    var skipFeedbackToken by remember(item.fullRelativePath) { mutableIntStateOf(0) }
+
+    LaunchedEffect(skipFeedbackToken) {
+        if (skipFeedbackToken > 0) {
+            delay(650L)
+            skipFeedbackDelta = null
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed cover art (expanded & slightly zoomed) fading seamlessly behind Song Title
+        // Full-bleed cover art fading behind title, with optional double-tap left/right edge 5s skip
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.84f)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Black,
-                            0.65f to Color.Black,
-                            0.89f to Color(0x66000000),
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
-        ) {
-            if (artwork != null && !artwork.isRecycled) {
-                Image(
-                    bitmap = artwork.asImageBitmap(),
-                    contentDescription = displayTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = 1.06f
-                            scaleY = 1.06f
+                .then(
+                    if (doubleTapSeekEnabled) {
+                        Modifier.pointerInput(item.fullRelativePath, doubleTapSeekEnabled) {
+                            detectTapGestures(
+                                onDoubleTap = { tapOffset ->
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val delta = when {
+                                        tapOffset.x < w * 0.38f -> -5_000L
+                                        tapOffset.x > w * 0.62f -> 5_000L
+                                        else -> 0L
+                                    }
+                                    if (delta != 0L) {
+                                        onSkipDeltaMs(delta)
+                                        skipFeedbackDelta = delta
+                                        skipFeedbackToken++
+                                    }
+                                }
+                            )
                         }
+                    } else {
+                        Modifier
+                    }
                 )
-            } else {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.14f),
-                                    midBg.copy(alpha = 0.65f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                0.65f to Color.Black,
+                                0.89f to Color(0x66000000),
+                                1.0f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+            ) {
+                if (artwork != null && !artwork.isRecycled) {
+                    Image(
+                        bitmap = artwork.asImageBitmap(),
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.06f
+                                scaleY = 1.06f
+                            }
+                    )
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.14f),
+                                        midBg.copy(alpha = 0.65f)
+                                    )
                                 )
                             )
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.MusicNote,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.34f),
+                            modifier = Modifier.size(120.dp)
                         )
+                    }
+                }
+            }
+
+            val badgeDelta = skipFeedbackDelta
+            if (badgeDelta != null) {
+                Box(
+                    modifier = Modifier
+                        .align(if (badgeDelta < 0L) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xA60B0F1A))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
-                    Icon(
-                        imageVector = BrokenIcons.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.34f),
-                        modifier = Modifier.size(120.dp)
+                    Text(
+                        text = if (badgeDelta < 0L) "-5s" else "+5s",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                 }
             }
@@ -2746,6 +2778,7 @@ private fun AudioMetadataEditorDialog(
                             .verticalScroll(rememberScrollState())
                     ) {
                         // 1. Cover Art Editor Card
+                        @OptIn(ExperimentalLayoutApi::class)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2756,12 +2789,18 @@ private fun AudioMetadataEditorDialog(
                                 .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
                                 .padding(12.dp)
                         ) {
+                            val previewClickInteraction = remember { MutableInteractionSource() }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(86.dp)
+                                    .size(84.dp)
+                                    .springPress(previewClickInteraction, 0.93f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White.copy(alpha = 0.14f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                    .clickable(interactionSource = previewClickInteraction, indication = null) {
+                                        coverPicker.launch("image/*")
+                                    }
                             ) {
                                 val shownBmp = coverPreviewBmp ?: if (coverBytes != null) fallbackArtwork else null
                                 if (shownBmp != null && !shownBmp.isRecycled) {
@@ -2776,7 +2815,24 @@ private fun AudioMetadataEditorDialog(
                                         imageVector = BrokenIcons.MusicNote,
                                         contentDescription = null,
                                         tint = Color(0x99FFFFFF),
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp)
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xB80A0F1A))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = BrokenIcons.Edit,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }
@@ -2789,15 +2845,22 @@ private fun AudioMetadataEditorDialog(
                                     text = str.coverArtwork,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = coverBytes?.let { "${formatBytes(it.size.toLong())} · ${coverMime.substringAfter('/').uppercase()}" }
                                         ?: str.noEmbeddedCover,
-                                    fontSize = 11.sp,
-                                    color = Color(0xA8FFFFFF)
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xB8FFFFFF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     val pickCoverInteraction = remember { MutableInteractionSource() }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -2805,15 +2868,22 @@ private fun AudioMetadataEditorDialog(
                                         modifier = Modifier
                                             .springPress(pickCoverInteraction, 0.89f)
                                             .clip(CircleShape)
-                                            .background(accentColor.copy(alpha = 0.24f))
-                                            .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape)
                                             .clickable(interactionSource = pickCoverInteraction, indication = null) {
                                                 coverPicker.launch("image/*")
                                             }
-                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
                                     ) {
-                                        Icon(BrokenIcons.Image, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
-                                        Text(str.change, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                        Icon(BrokenIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            text = str.change,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
 
                                     if (coverBytes != null) {
@@ -2824,15 +2894,22 @@ private fun AudioMetadataEditorDialog(
                                             modifier = Modifier
                                                 .springPress(rmCoverInteraction, 0.89f)
                                                 .clip(CircleShape)
-                                                .background(Color(0x28E5484D))
-                                                .border(1.dp, Color(0x55E5484D), CircleShape)
+                                                .background(Color(0x36E5484D))
+                                                .border(1.dp, Color(0x70FF8589), CircleShape)
                                                 .clickable(interactionSource = rmCoverInteraction, indication = null) {
                                                     coverBytes = null
                                                 }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
                                         ) {
-                                            Icon(BrokenIcons.Delete, contentDescription = null, tint = Color(0xFFFF8589), modifier = Modifier.size(14.dp))
-                                            Text(str.remove, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF8589))
+                                            Icon(BrokenIcons.Delete, contentDescription = null, tint = Color(0xFFFF9A9E), modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = str.remove,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFFFF9A9E),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
                                     }
                                 }
