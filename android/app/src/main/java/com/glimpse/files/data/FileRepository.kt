@@ -98,6 +98,7 @@ class FileRepository(private val ctx: Context) {
 
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
+        val langKey = prefs.getString("app_language", AppLanguage.Auto.key) ?: AppLanguage.Auto.key
         val romKey = prefs.getString("romanize_mode", RomanizeMode.Off.key) ?: RomanizeMode.Off.key
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
@@ -149,6 +150,7 @@ class FileRepository(private val ctx: Context) {
         }
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
+            language = AppLanguage.fromKey(langKey),
             accentHue = prefs.getFloat("hue", 200f),
             wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
             customWallpaperPath = prefs.getString("custom_wallpaper", null),
@@ -199,6 +201,7 @@ class FileRepository(private val ctx: Context) {
         s.homeShortcuts.distinct().take(8).forEach { shortcutsArr.put(it) }
         prefs.edit()
             .putString("theme", s.theme.key)
+            .putString("app_language", s.language.key)
             .putFloat("hue", s.accentHue)
             .putString("wallpaper", s.wallpaper.key)
             .putString("custom_wallpaper", s.customWallpaperPath)

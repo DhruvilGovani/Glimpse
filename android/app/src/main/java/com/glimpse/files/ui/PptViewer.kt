@@ -357,6 +357,7 @@ fun PptViewerOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -434,7 +435,7 @@ fun PptViewerOverlayScreen(
             currentSlide = 0
             isOpening = false
         }.onFailure { err ->
-            loadError = err.message ?: "Unable to open presentation"
+            loadError = err.message ?: str.unableToOpenPres
             isOpening = false
         }
     }
@@ -576,9 +577,9 @@ fun PptViewerOverlayScreen(
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Slide Text", text))
-            vm.showToast("Copied to clipboard")
+            vm.showToast(str.toastCopiedClipboard)
         } catch (_: Exception) {
-            vm.showToast("Could not copy text")
+            vm.showToast(str.toastCouldNotCopyText)
         }
     }
 
@@ -616,7 +617,7 @@ fun PptViewerOverlayScreen(
         if (newStrokes.isNotEmpty()) {
             pushUndo(sel.slideIndex)
             strokesBySlide[sel.slideIndex] = strokesBySlide[sel.slideIndex].orEmpty() + newStrokes
-            vm.showToast("Highlighted selection")
+            vm.showToast(str.toastHighlightedSelection)
         }
         textSelection = null
     }
@@ -634,7 +635,13 @@ fun PptViewerOverlayScreen(
         )
         pushUndo(elSel.slideIndex)
         strokesBySlide[elSel.slideIndex] = strokesBySlide[elSel.slideIndex].orEmpty() + stroke
-        vm.showToast("Highlighted ${el.kind.label.lowercase()}")
+        val elLabel = when (el.kind) {
+            PptElementKind.Image -> str.imageLabel
+            PptElementKind.TextBox -> str.textBoxLabel
+            PptElementKind.Shape -> str.shapeLabel
+            PptElementKind.Table -> str.tableLabel
+        }
+        vm.showToast(str.toastHighlightElement(elLabel))
         elementSelection = null
     }
 
@@ -645,7 +652,7 @@ fun PptViewerOverlayScreen(
         val ext = media.substringAfterLast('.', "png").lowercase().ifBlank { "png" }
         val base = item.name.substringBeforeLast('.', item.name)
         scope.launch {
-            processingLabel = if (shareAfter) "Preparing image..." else "Saving image..."
+            processingLabel = if (shareAfter) str.preparingImage else str.savingImage
             val outFile = if (shareAfter) {
                 File(context.cacheDir, "${base}_slide${elSel.slideIndex + 1}_${System.currentTimeMillis()}.$ext")
             } else {
@@ -658,10 +665,10 @@ fun PptViewerOverlayScreen(
                     val mime = if (ext == "jpg" || ext == "jpeg") "image/jpeg" else "image/$ext"
                     vm.shareFileWithMime(saved, mime)
                 } else {
-                    vm.onPdfExported(saved, "Saved ${saved.name}")
+                    vm.onPdfExported(saved, str.savedName(saved.name))
                 }
             }.onFailure { err ->
-                vm.showToast(err.message ?: "Could not extract image")
+                vm.showToast(err.message ?: str.toastCouldNotExtractImage)
             }
             elementSelection = null
         }
@@ -674,7 +681,7 @@ fun PptViewerOverlayScreen(
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "${base}${suffix}.pdf")
         val snapshot = strokesBySlide.mapValues { it.value.toList() }
         scope.launch {
-            processingLabel = "Exporting to PDF..."
+            processingLabel = str.exportingToPdf
             val res = eng.exportToPdf(
                 destFile = targetFile,
                 drawMarkupOnSlide = { c, sw, sh, idx ->
@@ -682,14 +689,14 @@ fun PptViewerOverlayScreen(
                     if (s.isNotEmpty()) drawPptStrokesOnAndroidCanvas(c, sw, sh, s)
                 },
                 onProgress = { cur, tot ->
-                    processingLabel = "Exporting slide $cur / $tot..."
+                    processingLabel = str.exportingSlideProgress(cur, tot)
                 }
             )
             processingLabel = null
             res.onSuccess { pdf ->
-                vm.onPdfExported(pdf, "Exported ${pdf.name}")
+                vm.onPdfExported(pdf, str.exportedName(pdf.name))
             }.onFailure { err ->
-                vm.showToast("Export failed: ${err.message ?: "error"}")
+                vm.showToast(str.toastExportFailedWith(err.message ?: str.errGeneric))
             }
         }
     }
@@ -706,7 +713,7 @@ fun PptViewerOverlayScreen(
             vm.shareFileWithMime(activeFile, mime)
         } else {
             scope.launch {
-                processingLabel = "Preparing marked PDF to share..."
+                processingLabel = str.preparingMarkedPdfShare
                 val tempPdf = File(context.cacheDir, "glimpse_ppt_share_${System.currentTimeMillis()}.pdf")
                 val snapshot = strokesBySlide.mapValues { it.value.toList() }
                 val res = eng.exportToPdf(
@@ -716,14 +723,14 @@ fun PptViewerOverlayScreen(
                         if (s.isNotEmpty()) drawPptStrokesOnAndroidCanvas(c, sw, sh, s)
                     },
                     onProgress = { cur, tot ->
-                        processingLabel = "Preparing slide $cur / $tot..."
+                        processingLabel = str.preparingSlideProgress(cur, tot)
                     }
                 )
                 processingLabel = null
                 res.onSuccess { readyPdf ->
                     vm.sharePdfFile(readyPdf)
                 }.onFailure {
-                    vm.showToast("Could not prepare presentation to share")
+                    vm.showToast(str.toastCouldNotPrepPresShare)
                 }
             }
         }
@@ -734,13 +741,13 @@ fun PptViewerOverlayScreen(
         showMoreMenu = false
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
-            vm.showToast("System print service unavailable")
+            vm.showToast(str.toastPrintUnavailable)
             return
         }
         val jobName = item.name.substringBeforeLast('.', item.name).ifBlank { "Glimpse Presentation" }
         val snapshot = strokesBySlide.mapValues { it.value.toList() }
         scope.launch {
-            processingLabel = "Preparing slides for print..."
+            processingLabel = str.preparingSlidesPrint
             val tempPrint = File(context.cacheDir, "glimpse_ppt_print_${System.currentTimeMillis()}.pdf")
             val res = eng.exportToPdf(
                 destFile = tempPrint,
@@ -749,7 +756,7 @@ fun PptViewerOverlayScreen(
                     if (s.isNotEmpty()) drawPptStrokesOnAndroidCanvas(c, sw, sh, s)
                 },
                 onProgress = { cur, tot ->
-                    processingLabel = "Preparing slide $cur / $tot..."
+                    processingLabel = str.preparingSlideProgress(cur, tot)
                 }
             )
             processingLabel = null
@@ -761,10 +768,10 @@ fun PptViewerOverlayScreen(
                         PrintAttributes.Builder().build()
                     )
                 } catch (_: Exception) {
-                    vm.showToast("Could not open print dialog")
+                    vm.showToast(str.toastCouldNotOpenPrint)
                 }
             }.onFailure {
-                vm.showToast("Could not prepare presentation for printing")
+                vm.showToast(str.toastCouldNotPrepPresPrint)
             }
         }
     }
@@ -805,7 +812,7 @@ fun PptViewerOverlayScreen(
         val activeEngine = engine
         if (isOpening) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Opening presentation...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                Text(str.openingPres, color = Color(0xB3FFFFFF), fontSize = 14.sp)
             }
         } else if (loadError != null || activeEngine == null) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(32.dp)) {
@@ -814,7 +821,7 @@ fun PptViewerOverlayScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = loadError ?: "Unable to render this presentation.",
+                        text = loadError ?: str.unableToRenderPres,
                         color = Color(0xCCFFFFFF),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
@@ -827,7 +834,7 @@ fun PptViewerOverlayScreen(
                             .clickable { vm.openFileWith(item) }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
-                        Text("Open externally", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(str.openExternally, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1232,7 +1239,7 @@ fun PptViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = str.back,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1265,7 +1272,7 @@ fun PptViewerOverlayScreen(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Find in PPT...",
+                                        text = str.findInPres,
                                         color = Color(0x88FFFFFF),
                                         fontSize = 14.sp,
                                         maxLines = 1
@@ -1311,7 +1318,7 @@ fun PptViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = str.clearSearchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -1340,7 +1347,7 @@ fun PptViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Search,
-                                    contentDescription = "Find in PPT",
+                                    contentDescription = str.findInPres,
                                     tint = Color.White,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -1363,7 +1370,7 @@ fun PptViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.MoreHoriz,
-                                contentDescription = "More options",
+                                contentDescription = str.moreOptionsDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1388,8 +1395,8 @@ fun PptViewerOverlayScreen(
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         val statusText = when {
-                            isSearchingPpt -> "Searching..."
-                            searchMatches.isEmpty() -> "No matches"
+                            isSearchingPpt -> str.searching
+                            searchMatches.isEmpty() -> str.noMatches
                             else -> "${activeMatchIndex + 1} / ${searchMatches.size}"
                         }
                         Text(
@@ -1412,7 +1419,7 @@ fun PptViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronLeft,
-                                    contentDescription = "Previous match",
+                                    contentDescription = str.prevMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1429,7 +1436,7 @@ fun PptViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronRight,
-                                    contentDescription = "Next match",
+                                    contentDescription = str.nextMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1456,7 +1463,8 @@ fun PptViewerOverlayScreen(
                 markupEnabled = markupEnabled,
                 onToggleViewMode = {
                     viewMode = if (viewMode == PptViewMode.Continuous) PptViewMode.SingleSlide else PptViewMode.Continuous
-                    vm.showToast("View: ${viewMode.label}")
+                    val vLabel = if (viewMode == PptViewMode.Continuous) str.viewContinuous else str.viewSingle
+                    vm.showToast(str.toastViewMode(vLabel))
                 },
                 onToggleMarkup = {
                     markupEnabled = !markupEnabled
@@ -1500,14 +1508,14 @@ fun PptViewerOverlayScreen(
             ) {
                 PptActionChip(
                     icon = BrokenIcons.ContentCopy,
-                    label = "Copy",
+                    label = str.copy,
                     accentColor = p.accent,
                     highlighted = true,
                     onClick = { copyCurrentTextSelection() }
                 )
                 PptActionChip(
                     icon = BrokenIcons.Highlight,
-                    label = "Highlight",
+                    label = str.highlight,
                     accentColor = Color(0xFFFFD60A),
                     highlighted = false,
                     onClick = { highlightCurrentTextSelection() }
@@ -1515,7 +1523,7 @@ fun PptViewerOverlayScreen(
                 if (parentElement != null && sel != null) {
                     PptActionChip(
                         icon = BrokenIcons.FitScreen,
-                        label = "Element",
+                        label = str.elementLabel,
                         accentColor = Color.White,
                         highlighted = false,
                         onClick = {
@@ -1526,7 +1534,7 @@ fun PptViewerOverlayScreen(
                 }
                 PptActionChip(
                     icon = BrokenIcons.Check,
-                    label = "All",
+                    label = str.allLabel,
                     accentColor = Color.White,
                     highlighted = false,
                     onClick = {
@@ -1545,7 +1553,7 @@ fun PptViewerOverlayScreen(
                         .background(Color(0x22FFFFFF))
                         .clickable { textSelection = null }
                 ) {
-                    Icon(BrokenIcons.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(BrokenIcons.Close, contentDescription = str.close, tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -1571,8 +1579,14 @@ fun PptViewerOverlayScreen(
                         .border(1.dp, p.accent.copy(alpha = 0.55f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
+                    val elTitle = when (el.kind) {
+                        PptElementKind.Image -> str.imageLabel
+                        PptElementKind.TextBox -> str.textBoxLabel
+                        PptElementKind.Shape -> str.shapeLabel
+                        PptElementKind.Table -> str.tableLabel
+                    }
                     Text(
-                        text = el.kind.label,
+                        text = elTitle,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.accent,
@@ -1581,14 +1595,14 @@ fun PptViewerOverlayScreen(
                     if (el.kind == PptElementKind.Image && el.mediaPath != null) {
                         PptActionChip(
                             icon = BrokenIcons.Save,
-                            label = "Save",
+                            label = str.save,
                             accentColor = p.accent,
                             highlighted = true,
                             onClick = { saveSelectedImageElement(shareAfter = false) }
                         )
                         PptActionChip(
                             icon = BrokenIcons.Share,
-                            label = "Share",
+                            label = str.share,
                             accentColor = Color.White,
                             highlighted = false,
                             onClick = { saveSelectedImageElement(shareAfter = true) }
@@ -1597,7 +1611,7 @@ fun PptViewerOverlayScreen(
                         if (el.text.isNotBlank()) {
                             PptActionChip(
                                 icon = BrokenIcons.ContentCopy,
-                                label = "Copy text",
+                                label = str.copyText,
                                 accentColor = p.accent,
                                 highlighted = true,
                                 onClick = {
@@ -1608,7 +1622,7 @@ fun PptViewerOverlayScreen(
                         }
                         PptActionChip(
                             icon = BrokenIcons.Highlight,
-                            label = "Highlight",
+                            label = str.highlight,
                             accentColor = Color(0xFFFFD60A),
                             highlighted = false,
                             onClick = { highlightSelectedElement() }
@@ -1622,7 +1636,7 @@ fun PptViewerOverlayScreen(
                             .background(Color(0x22FFFFFF))
                             .clickable { elementSelection = null }
                     ) {
-                        Icon(BrokenIcons.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(BrokenIcons.Close, contentDescription = str.close, tint = Color.White, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -1669,7 +1683,7 @@ fun PptViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronLeft,
-                                contentDescription = "Previous slide",
+                                contentDescription = str.prevSlideDesc,
                                 tint = if (currentSlide > 0) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1700,7 +1714,7 @@ fun PptViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronRight,
-                                contentDescription = "Next slide",
+                                contentDescription = str.nextSlideDesc,
                                 tint = if (currentSlide < totalSlides - 1) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1784,7 +1798,7 @@ fun PptViewerOverlayScreen(
                     panOffset = Offset.Zero
                 },
                 onSave = {
-                    if (!hasAnyMarkup) vm.showToast("Draw markup on a slide before saving")
+                    if (!hasAnyMarkup) vm.showToast(str.toastDrawMarkupFirstSlide)
                     else exportPresentationAsPdf(suffix = "_marked")
                 },
                 onDone = { markupEnabled = false }
@@ -2186,17 +2200,18 @@ private fun PptSlideSurface(
             .then(handleDragModifier)
             .then(selectInputModifier)
     ) {
+        val str = LocalAppStrings.current
         val currentBmp = bitmap
         if (currentBmp != null && !currentBmp.isRecycled) {
             Image(
                 bitmap = currentBmp.asImageBitmap(),
-                contentDescription = "Slide ${slideIndex + 1}",
+                contentDescription = str.slideNum(slideIndex + 1),
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Text(
-                text = "Slide ${slideIndex + 1}",
+                text = str.slideNum(slideIndex + 1),
                 fontSize = 12.sp,
                 color = Color(0x66000000)
             )
@@ -2377,6 +2392,7 @@ private fun PptMoreCompactPopup(
     onShare: () -> Unit,
     onPrint: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -2389,36 +2405,36 @@ private fun PptMoreCompactPopup(
     ) {
         PptPopupChip(
             icon = if (viewMode == PptViewMode.Continuous) BrokenIcons.ViewStream else BrokenIcons.PageSingle,
-            title = "View as",
-            value = viewMode.label,
+            title = str.viewAs,
+            value = if (viewMode == PptViewMode.Continuous) str.viewContinuous else str.viewSingle,
             highlighted = viewMode == PptViewMode.SingleSlide,
             accentColor = accentColor,
             onClick = onToggleViewMode
         )
         PptPopupChip(
             icon = BrokenIcons.Brush,
-            title = "Markup",
-            value = if (markupEnabled) "On" else "Off",
+            title = str.markup,
+            value = if (markupEnabled) str.onLabel else str.offLabel,
             highlighted = markupEnabled,
             accentColor = accentColor,
             onClick = onToggleMarkup
         )
         PptPopupChip(
             icon = BrokenIcons.Export,
-            title = "Export as PDF",
+            title = str.exportAsPdf,
             value = "",
             onClick = onExportPdf
         )
         PptPopupChip(
             icon = BrokenIcons.Share,
-            title = "Share",
+            title = str.share,
             value = "",
             onClick = onShare
         )
         PptPopupChip(
             icon = BrokenIcons.Print,
-            title = "Print",
-            value = "System",
+            title = str.print,
+            value = str.systemPrint,
             onClick = onPrint
         )
     }
@@ -2500,6 +2516,7 @@ private fun PptMarkupToolbar(
     onSave: () -> Unit,
     onDone: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val swatches = remember(activeTool) {
         if (activeTool == PptMarkupTool.Highlighter) {
             listOf(Color(0xFFFFD60A), Color(0xFF30D158), Color(0xFF64D2FF), Color(0xFFFF69B4), Color(0xFFFF9F0A))
@@ -2527,6 +2544,12 @@ private fun PptMarkupToolbar(
             )
             tools.forEach { (tool, icon) ->
                 val selected = tool == activeTool
+                val tLabel = when (tool) {
+                    PptMarkupTool.Pen -> str.toolPen
+                    PptMarkupTool.Highlighter -> str.toolHighlight
+                    PptMarkupTool.Pointer -> str.toolPointer
+                    PptMarkupTool.Eraser -> str.toolEraser
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -2542,8 +2565,8 @@ private fun PptMarkupToolbar(
                         .clickable { onSelectTool(tool) }
                         .padding(vertical = 7.dp, horizontal = 2.dp)
                 ) {
-                    Icon(icon, contentDescription = tool.label, tint = if (selected) accentColor else Color.White, modifier = Modifier.size(14.dp))
-                    Text(tool.label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) accentColor else Color.White, maxLines = 1, softWrap = false)
+                    Icon(icon, contentDescription = tLabel, tint = if (selected) accentColor else Color.White, modifier = Modifier.size(14.dp))
+                    Text(tLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) accentColor else Color.White, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -2593,9 +2616,9 @@ private fun PptMarkupToolbar(
                     ) {
                         Text(
                             text = when (thicknessLevel) {
-                                0 -> "Size S"
-                                1 -> "Size M"
-                                else -> "Size L"
+                                0 -> str.sizeS
+                                1 -> str.sizeM
+                                else -> str.sizeL
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -2613,16 +2636,16 @@ private fun PptMarkupToolbar(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PptMarkupIconBtn(BrokenIcons.ChevronLeft, "Previous slide", currentSlide > 0, onClick = onPrevSlide)
+                PptMarkupIconBtn(BrokenIcons.ChevronLeft, str.prevSlideDesc, currentSlide > 0, onClick = onPrevSlide)
                 Text("${currentSlide + 1} / $totalSlides", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                PptMarkupIconBtn(BrokenIcons.ChevronRight, "Next slide", currentSlide < totalSlides - 1, onClick = onNextSlide)
+                PptMarkupIconBtn(BrokenIcons.ChevronRight, str.nextSlideDesc, currentSlide < totalSlides - 1, onClick = onNextSlide)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PptMarkupIconBtn(BrokenIcons.Undo, "Undo", canUndo, onClick = onUndo)
-                PptMarkupIconBtn(BrokenIcons.Redo, "Redo", canRedo, onClick = onRedo)
+                PptMarkupIconBtn(BrokenIcons.Undo, str.undo, canUndo, onClick = onUndo)
+                PptMarkupIconBtn(BrokenIcons.Redo, str.redo, canRedo, onClick = onRedo)
                 PptMarkupIconBtn(
                     BrokenIcons.Save,
-                    "Save marked PDF",
+                    str.saveMarkedPdfDesc,
                     hasAnyMarkup,
                     tint = if (hasAnyMarkup) accentColor else Color(0x4DFFFFFF),
                     onClick = onSave
@@ -2636,7 +2659,7 @@ private fun PptMarkupToolbar(
                         .clickable(onClick = onDone)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                    Text(str.done, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                 }
             }
         }

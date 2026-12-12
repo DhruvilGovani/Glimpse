@@ -23,9 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.glimpse.files.data.AppFont
+import com.glimpse.files.data.AppLanguage
 import com.glimpse.files.data.AppReleaseInfo
 import com.glimpse.files.data.AppSettings
+import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.AppUpdateManager
+import com.glimpse.files.data.appStringsFor
 import com.glimpse.files.data.InstallApkOutcome
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.ClipboardState
@@ -74,6 +77,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     var hasAccess by mutableStateOf(repo.hasAllFilesAccess())
     var settings by mutableStateOf(repo.loadSettings())
+    val strings: AppStrings get() = appStringsFor(settings.language)
     var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
     var activeTab by mutableStateOf(settings.defaultTab) // 0 = Home, 1 = Browse
 
@@ -217,12 +221,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             delay(250L)
             ShizukuRootManager.init(app, settings.rootModeEnabled) { granted ->
                 if (granted) {
-                    showToast("Shizuku authorized")
+                    showToast(strings.toastShizukuAuthorized)
                     if (currentPath.firstOrNull() == ROOT_PATH_SENTINEL || repo.isPrivilegedPath(currentPath)) {
                         loadBrowse(currentPath)
                     }
                 } else {
-                    showToast("Shizuku permission denied")
+                    showToast(strings.toastShizukuDenied)
                 }
             }
             registerInternetUpdateMonitor()
@@ -254,13 +258,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             if (msg != null) {
                 showToast(msg)
             } else {
-                showToast("Root mode (Shizuku) enabled")
+                showToast(strings.toastRootModeEnabled)
             }
         } else {
             if (isBrowsingRoot) {
                 loadBrowse(emptyList())
             }
-            showToast("Root mode disabled")
+            showToast(strings.toastRootModeDisabled)
         }
     }
 
@@ -273,7 +277,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openShizukuApp() {
         if (!ShizukuRootManager.openShizukuApp(getApplication())) {
-            showToast("Shizuku app is not installed")
+            showToast(strings.toastShizukuNotInstalled)
         }
     }
 
@@ -327,8 +331,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         if (!AppUpdateManager.hasInternet(ctx)) {
             if (!silent) {
-                updateCheckError = "No internet connection"
-                showToast("No internet connection")
+                updateCheckError = strings.toastNoInternet
+                showToast(strings.toastNoInternet)
             }
             return
         }
@@ -344,12 +348,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 updateCheckError = null
                 val hasNewer = AppUpdateManager.isNewerVersion(rel.tagName, installedVersionName, installedVersionCode)
                 if (!silent) {
-                    showToast(if (hasNewer) "Update ${rel.tagName} available" else "Glimpse is up to date")
+                    showToast(if (hasNewer) strings.toastUpdateTag(rel.tagName) else strings.toastUpToDate)
                 }
             }.onFailure { err ->
-                updateCheckError = err.message ?: "Unable to reach GitHub"
+                updateCheckError = err.message ?: strings.errUnableReachGithub
                 if (!silent) {
-                    showToast("Update check failed")
+                    showToast(strings.toastUpdateCheckFailed)
                 }
             }
         }
@@ -372,7 +376,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPrivateWalletEnabled(enabled: Boolean) {
         updateSettings(settings.copy(privateWalletEnabled = enabled))
-        showToast(if (enabled) "Private Wallet enabled" else "Private Wallet disabled")
+        showToast(if (enabled) strings.toastWalletEnabled else strings.toastWalletDisabled)
     }
 
     fun saveWalletPasskey(passkey: String) {
@@ -381,7 +385,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         if (!settings.privateWalletEnabled) {
             updateSettings(settings.copy(privateWalletEnabled = true))
         }
-        showToast("Wallet passkey saved")
+        showToast(strings.toastWalletPasskeySaved)
     }
 
     fun verifyWalletPasskey(passkey: String): Boolean = repo.verifyWalletPasskey(passkey)
@@ -410,12 +414,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     loadBrowse(currentPath)
                     recentFiles = repo.getByCategory(FileCategory.Recent, 15)
                 }
-                showToast(
-                    if (removeOriginals) "Moved $count file${if (count == 1) "" else "s"} to Private Wallet"
-                    else "Copied $count file${if (count == 1) "" else "s"} to Private Wallet"
-                )
+                showToast(strings.toastWalletAdded(removeOriginals, count))
             } else {
-                showToast("Could not add selected files")
+                showToast(strings.toastCouldNotAddFiles)
             }
             onDone(count)
         }
@@ -428,9 +429,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 walletItems = repo.listWalletItems()
                 loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("Moved ${restored.name} out of Wallet")
+                showToast(strings.toastRestoredOut(restored.name))
             } else {
-                showToast("Could not restore ${item.name}")
+                showToast(strings.toastCouldNotRestore(item.name))
             }
         }
     }
@@ -439,7 +440,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (repo.deleteWalletItem(item.id)) {
                 walletItems = repo.listWalletItems()
-                showToast("Deleted ${item.name}")
+                showToast(strings.toastDeletedName(item.name))
             }
         }
     }
@@ -447,7 +448,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun openWalletItem(wItem: WalletItem) {
         val vaultFile = repo.getWalletFile(wItem.id)
         if (!vaultFile.isFile) {
-            showToast("File missing from wallet")
+            showToast(strings.toastFileMissingWallet)
             return
         }
         val fItem = wItem.toFileItem(vaultFile)
@@ -468,7 +469,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         if (!AppUpdateManager.hasInternet(ctx)) {
-            showToast("No internet connection")
+            showToast(strings.toastNoInternet)
             return
         }
 
@@ -494,7 +495,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 updateDownloadProgress = 1f
                 triggerApkInstall(apkFile)
             }.onFailure { err ->
-                showToast("Download failed: ${err.message ?: "network error"}")
+                showToast(strings.toastDownloadFailed(err.message ?: strings.errNetworkError))
             }
         }
     }
@@ -507,11 +508,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             }
             InstallApkOutcome.NeedsUnknownSourcesPermission -> {
                 awaitingInstallPermission = true
-                showToast("Allow 'Install unknown apps' for Glimpse, then return")
+                showToast(strings.toastInstallUnknownApps)
             }
             InstallApkOutcome.Failed -> {
                 awaitingInstallPermission = false
-                showToast("Could not launch installer for ${apkFile.name}")
+                showToast(strings.toastCouldNotInstallApk(apkFile.name))
             }
         }
     }
@@ -530,7 +531,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         homeUpdatePromptDismissed = true
         if (neverAgain) {
             updateSettings(settings.copy(suppressHomeUpdatePrompt = true))
-            showToast("Home update prompts turned off")
+            showToast(strings.toastHomeUpdatePromptsOff)
         }
     }
 
@@ -613,14 +614,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         repo.clearThumbCache()
         clearLiquidGlassCaches()
         thumbCacheBytes = 0L
-        showToast("Cache cleared")
+        showToast(strings.toastCacheCleared)
     }
 
     fun resetAllSettings() {
         customWallpaperBitmap = null
         val defaults = AppSettings()
         updateSettings(defaults)
-        showToast("All settings reset to defaults")
+        showToast(strings.toastSettingsReset)
     }
 
     fun setCustomWallpaperFromUri(uri: Uri) {
@@ -630,9 +631,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 val bmp = repo.loadCustomWallpaperBitmap(savedPath)
                 customWallpaperBitmap = bmp
                 updateSettings(settings.copy(customWallpaperPath = savedPath))
-                showToast("Wallpaper updated")
+                showToast(strings.toastWallpaperUpdated)
             } else {
-                showToast("Could not load selected image")
+                showToast(strings.toastCouldNotLoadImage)
             }
         }
     }
@@ -645,7 +646,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun selectAppFont(font: AppFont) {
         updateSettings(settings.copy(appFont = font))
         val name = if (font == AppFont.Custom) settings.customFontName ?: font.label else font.label
-        showToast("Font set to $name")
+        showToast(strings.toastFontSet(name))
     }
 
     fun importCustomFontFromUri(uri: Uri) {
@@ -660,9 +661,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                         customFontName = displayName
                     )
                 )
-                showToast("Font set to $displayName")
+                showToast(strings.toastFontSet(displayName))
             } else {
-                showToast("Invalid or unsupported .ttf font file")
+                showToast(strings.toastInvalidTtf)
             }
         }
     }
@@ -676,7 +677,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 customFontName = null
             )
         )
-        showToast("Custom font removed")
+        showToast(strings.toastCustomFontRemoved)
     }
 
     fun setBrowseSort(mode: SortMode) {
@@ -792,8 +793,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             current + listOf(segments)
         }
         updateSettings(settings.copy(pinnedFolders = updated))
-        val label = segments.lastOrNull() ?: "Internal"
-        showToast(if (exists) "Unpinned $label" else "Pinned $label to Home")
+        val label = segments.lastOrNull() ?: strings.internalShort
+        showToast(strings.toastPinState(exists, label))
     }
 
     fun openPinPicker() {
@@ -815,13 +816,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val current = settings.homeShortcuts.toMutableList()
         if (key in current) {
             if (current.size <= 1) {
-                showToast("Keep at least 1 shortcut on Home")
+                showToast(strings.toastKeepOneShortcut)
                 return
             }
             current.remove(key)
         } else {
             if (current.size >= 8) {
-                showToast("Maximum 8 shortcuts allowed on Home")
+                showToast(strings.toastMaxEightShortcuts)
                 return
             }
             current.add(key)
@@ -842,7 +843,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetHomeShortcuts() {
         updateSettings(settings.copy(homeShortcuts = HomeShortcutKey.DEFAULT_KEYS))
-        showToast("Shortcuts reset to defaults")
+        showToast(strings.toastShortcutsReset)
     }
 
     fun openHomeShortcut(shortcut: HomeShortcutKey) {
@@ -950,7 +951,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 if (repo.isLikelyTextFile(item, isShizukuActive)) {
                     openOverlay(OverlayScreen.TextViewer(item))
                 } else if (!repo.openFile(item)) {
-                    showToast("No app can open this file")
+                    showToast(strings.toastNoAppCanOpen)
                 }
             }
         }
@@ -1067,7 +1068,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
         val file = repo.resolveItemFile(item)
         if (!file.isFile) {
-            showToast("Audio file not found")
+            showToast(strings.toastAudioNotFound)
             return
         }
 
@@ -1137,13 +1138,13 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     } catch (_: Exception) {
                         isAudioPlaying = false
-                        showToast("Unable to play ${item.name}")
+                        showToast(strings.toastUnablePlay(item.name))
                     }
                 }
                 setOnErrorListener { errMp, _, _ ->
                     if (mediaPlayer === errMp) {
                         isAudioPlaying = false
-                        showToast("Unable to play ${item.name}")
+                        showToast(strings.toastUnablePlay(item.name))
                     }
                     true
                 }
@@ -1152,7 +1153,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             mediaPlayer = mp
         } catch (_: Exception) {
             isAudioPlaying = false
-            showToast("Unable to play ${item.name}")
+            showToast(strings.toastUnablePlay(item.name))
         }
     }
 
@@ -1328,7 +1329,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     if (isAudioPlaying) {
                         toggleAudioPlayPause()
                     }
-                    showToast("Sleep timer paused playback")
+                    showToast(strings.toastSleepTimerPaused)
                     break
                 } else {
                     sleepTimerRemainingSec = cur - 1
@@ -1341,7 +1342,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         sleepTimerJob?.cancel()
         sleepTimerRemainingSec = null
         stopAfterCurrentTrack = true
-        showToast("Will pause after current track")
+        showToast(strings.toastWillPauseAfterTrack)
     }
 
     fun adjustLyricsOffset(deltaMs: Long) {
@@ -1402,7 +1403,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                         recentFiles = repo.getByCategory(FileCategory.Recent, 15)
                     }
                     if (activeTab == 1) loadBrowse(currentPath)
-                    showToast("Metadata saved")
+                    showToast(strings.toastMetadataSaved)
                     onComplete(true, null)
                 },
                 onFailure = { err ->
@@ -1413,7 +1414,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                             autoPlay = wasPlaying
                         )
                     }
-                    val msg = err.message ?: "Failed to update metadata"
+                    val msg = err.message ?: strings.errFailedUpdateMetadata
                     showToast(msg)
                     onComplete(false, msg)
                 }
@@ -1426,9 +1427,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             val parsed = repo.loadLyricsFromUri(uri)
             if (parsed != null) {
                 currentAudioDetails = currentAudioDetails?.copy(lyrics = parsed)
-                showToast("Lyrics loaded (${parsed.lines.size} lines)")
+                showToast(strings.toastLyricsLoaded(parsed.lines.size))
             } else {
-                showToast("Could not read .lrc file")
+                showToast(strings.toastCouldNotReadLrc)
             }
         }
     }
@@ -1474,7 +1475,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
         val paths = items.map { it.pathSegments }.distinct()
         if (paths.size != 1) {
-            showToast("Select items from one folder to copy")
+            showToast(strings.toastSelectOneFolderCopy)
             return
         }
         clipboard = ClipboardState(items, paths.first(), isMove = false)
@@ -1482,7 +1483,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             overlays.clear()
             activeTab = 1
         }
-        showToast("${items.size} copied. Open a folder and tap Paste.")
+        showToast(strings.toastCopied(false, items.size))
     }
 
     fun moveSelected() {
@@ -1490,7 +1491,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
         val paths = items.map { it.pathSegments }.distinct()
         if (paths.size != 1) {
-            showToast("Select items from one folder to move")
+            showToast(strings.toastSelectOneFolderMove)
             return
         }
         clipboard = ClipboardState(items, paths.first(), isMove = true)
@@ -1498,7 +1499,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             overlays.clear()
             activeTab = 1
         }
-        showToast("${items.size} ready to move. Open a folder and tap Paste.")
+        showToast(strings.toastCopied(true, items.size))
     }
 
     fun pasteClipboard() {
@@ -1506,7 +1507,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val dest = currentPath
         val destStr = dest.joinToString("/")
         if (clip.items.any { it.isDir && "$destStr/".startsWith("${it.fullRelativePath}/") }) {
-            showToast("A folder cannot go inside itself")
+            showToast(strings.toastFolderCannotInsideSelf)
             return
         }
         clipboard = null
@@ -1515,9 +1516,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             if (ok) {
                 loadBrowse(dest)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("${if (clip.isMove) "Moved" else "Pasted"} ${clip.items.size} item(s)")
+                showToast(strings.toastTransferDone(clip.isMove, clip.items.size))
             } else {
-                showToast("Transfer failed")
+                showToast(strings.toastTransferFailed)
             }
         }
     }
@@ -1527,7 +1528,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val readable = repo.resolveReadableFile(item, isShizukuActive)
             if (readable == null || !repo.openFileDirect(readable, item.ext, item.name)) {
-                showToast("No app can open this file")
+                showToast(strings.toastNoAppCanOpen)
             }
         }
     }
@@ -1538,14 +1539,14 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun shareFileWithMime(file: File, mimeType: String) {
         if (!repo.shareFileDirect(file, mimeType)) {
-            showToast("Could not open share menu")
+            showToast(strings.toastCouldNotShare)
         }
     }
 
     fun shareItems(items: List<FileItem>) {
         clearSelection()
         if (!repo.shareFiles(items)) {
-            showToast("Select files to share")
+            showToast(strings.toastSelectFilesShare)
         }
     }
 
@@ -1582,10 +1583,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             loadTrash()
-            showToast(
-                if (hasPrivilegedTarget) "${items.size} item(s) deleted"
-                else "${items.size} item(s) moved to Recycle Bin"
-            )
+            showToast(strings.toastItemsDeleted(hasPrivilegedTarget, items.size))
         }
     }
 
@@ -1596,9 +1594,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             val ok = if (isFolder) repo.createFolder(currentPath, clean, isShizukuActive) else repo.createFile(currentPath, clean, isShizukuActive)
             if (ok) {
                 loadBrowse(currentPath)
-                showToast("${if (isFolder) "Folder" else "File"} created")
+                showToast(if (isFolder) strings.toastFolderCreated else strings.toastFileCreated)
             } else {
-                showToast("Could not create $clean")
+                showToast(strings.toastCouldNotCreate(clean))
             }
         }
     }
@@ -1607,7 +1605,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val clean = newName.trim()
         if (clean.isEmpty() || clean == item.name) return
         if (!clean.equals(item.name, ignoreCase = true) && repo.itemExists(item.pathSegments, clean, isShizukuActive)) {
-            showToast("An item named '$clean' already exists")
+            showToast(strings.toastAlreadyExists(clean))
             return
         }
         viewModelScope.launch {
@@ -1642,38 +1640,38 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
                 loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("Renamed to $clean")
+                showToast(strings.toastRenamedTo(clean))
             } else {
-                showToast("Rename failed")
+                showToast(strings.toastRenameFailed)
             }
         }
     }
 
     fun compressItems(segments: List<String>, names: List<String>, outName: String) {
-        showToast("Compressing...")
+        showToast(strings.toastCompressing)
         viewModelScope.launch {
             val created = repo.createZip(segments, names, outName)
             if (created != null) {
                 if (currentPath == segments) loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("Created $created")
+                showToast(strings.toastCreatedZip(created))
             } else {
-                showToast("Compression failed")
+                showToast(strings.toastCompressionFailed)
             }
         }
     }
 
     fun extractArchive(item: FileItem, extractHere: Boolean) {
         val dest = if (extractHere) item.pathSegments else settings.extractDest.split('/').filter { it.isNotEmpty() }
-        showToast("Extracting ${item.name}...")
+        showToast(strings.toastExtracting(item.name))
         viewModelScope.launch {
             val folder = repo.extractZip(item.pathSegments, item.name, dest)
             if (folder != null) {
                 if (currentPath == dest) loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("Extracted to $folder")
+                showToast(strings.toastExtractedTo(folder))
             } else {
-                showToast("Extraction failed (only .zip supported)")
+                showToast(strings.toastExtractionFailed)
             }
         }
     }
@@ -1691,7 +1689,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 loadTrash()
                 loadBrowse(currentPath)
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-                showToast("Restored ${item.name}")
+                showToast(strings.toastRestoredItem(item.name))
             }
         }
     }
@@ -1700,7 +1698,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (repo.wipeTrash(item.id)) {
                 loadTrash()
-                showToast("Deleted forever")
+                showToast(strings.toastDeletedForever)
             }
         }
     }
@@ -1711,7 +1709,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.emptyTrash()
             isTrashEmptying = false
-            showToast("Recycle Bin emptied")
+            showToast(strings.toastRecycleBinEmptied)
         }
     }
 
@@ -1722,10 +1720,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             res.onSuccess { ip ->
                 ftpRunning = enable
                 ftpIp = ip
-                showToast(if (enable) "FTP server started" else "FTP server stopped")
+                showToast(if (enable) strings.toastFtpStarted else strings.toastFtpStopped)
             }.onFailure { err ->
                 ftpRunning = false
-                showToast("FTP: ${err.message ?: "failed"}")
+                showToast(strings.toastFtpError(err.message ?: strings.errFailedShort))
             }
         }
     }

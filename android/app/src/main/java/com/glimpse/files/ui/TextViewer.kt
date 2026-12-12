@@ -127,6 +127,7 @@ fun TextViewerOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -168,7 +169,7 @@ fun TextViewerOverlayScreen(
             isTruncated = payload.isTruncated
             isLoading = false
         }.onFailure { err ->
-            loadError = err.message ?: "Unable to read text file"
+            loadError = err.message ?: str.unableToReadFile
             isLoading = false
         }
     }
@@ -241,7 +242,7 @@ fun TextViewerOverlayScreen(
     fun saveFile(onSaved: (() -> Unit)? = null) {
         if (isSaving) return
         if (isTruncated) {
-            vm.showToast("Large file opened read-only to prevent truncation")
+            vm.showToast(str.toastLargeFileReadOnly)
             return
         }
         scope.launch {
@@ -251,10 +252,10 @@ fun TextViewerOverlayScreen(
             res.onSuccess {
                 savedText = currentText
                 vm.onTextFileSaved(item)
-                vm.showToast("Saved ${item.name}")
+                vm.showToast(str.toastSavedName(item.name))
                 onSaved?.invoke()
             }.onFailure { err ->
-                vm.showToast("Save failed: ${err.message ?: "error"}")
+                vm.showToast(str.toastSaveFailed(err.message ?: ""))
             }
         }
     }
@@ -279,9 +280,9 @@ fun TextViewerOverlayScreen(
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText(item.name, currentText))
-            vm.showToast("Copied all text ($totalLines lines)")
+            vm.showToast(str.toastCopiedAllLines(totalLines))
         } catch (_: Exception) {
-            vm.showToast("Could not copy text")
+            vm.showToast(str.toastCouldNotCopyText)
         }
     }
 
@@ -289,17 +290,17 @@ fun TextViewerOverlayScreen(
         showMoreMenu = false
         if (editLocked) {
             if (isTruncated) {
-                vm.showToast("Files over 4 MB are locked read-only")
+                vm.showToast(str.toastFilesOver4MbLocked)
                 return
             }
             editLocked = false
-            vm.showToast("Edit unlocked")
+            vm.showToast(str.toastEditUnlocked)
         } else {
             if (hasUnsavedChanges) {
                 saveFile { editLocked = true }
             } else {
                 editLocked = true
-                vm.showToast("Edit locked")
+                vm.showToast(str.toastEditLocked)
             }
         }
     }
@@ -342,7 +343,7 @@ fun TextViewerOverlayScreen(
         ) {
         if (isLoading) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Opening file...", color = Color(0x99FFFFFF), fontSize = 14.sp)
+                Text(str.openingFile, color = Color(0x99FFFFFF), fontSize = 14.sp)
             }
         } else if (loadError != null) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(32.dp)) {
@@ -351,7 +352,7 @@ fun TextViewerOverlayScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = loadError ?: "Unable to read file.",
+                        text = loadError ?: str.unableToReadFile,
                         color = Color(0xCCFFFFFF),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
@@ -364,7 +365,7 @@ fun TextViewerOverlayScreen(
                             .clickable { vm.openFileWith(item) }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
-                        Text("Open with", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(str.openWith, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -579,7 +580,7 @@ fun TextViewerOverlayScreen(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = BrokenIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = str.back,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)
                         )
@@ -612,7 +613,7 @@ fun TextViewerOverlayScreen(
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Find in file...",
+                                    text = str.findInFilePlaceholder,
                                     color = Color(0x88FFFFFF),
                                     fontSize = 14.sp,
                                     maxLines = 1
@@ -657,7 +658,7 @@ fun TextViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.Close,
-                                contentDescription = "Close search",
+                                contentDescription = str.clearSearchDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -675,8 +676,8 @@ fun TextViewerOverlayScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val lineWord = if (totalLines == 1) "line" else "lines"
-                            val editedSuffix = if (hasUnsavedChanges) " · Edited" else if (!editLocked) " · Editing" else ""
+                            val lineWord = if (totalLines == 1) str.lineSingular else str.linePlural
+                            val editedSuffix = if (hasUnsavedChanges) str.editedSuffix else if (!editLocked) str.editingSuffix else ""
                             Text(
                                 text = "$fileKindTag · $totalLines $lineWord$editedSuffix",
                                 color = if (hasUnsavedChanges) p.accent else Color(0x99FFFFFF),
@@ -699,7 +700,7 @@ fun TextViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.Search,
-                                contentDescription = "Search in file",
+                                contentDescription = str.searchInFileDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -723,7 +724,7 @@ fun TextViewerOverlayScreen(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = BrokenIcons.MoreHoriz,
-                            contentDescription = "More options",
+                            contentDescription = str.moreOptionsDesc,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)
                         )
@@ -748,7 +749,7 @@ fun TextViewerOverlayScreen(
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = if (searchHits.isEmpty()) "No matches" else "${activeHitIndex + 1} / ${searchHits.size}",
+                        text = if (searchHits.isEmpty()) str.noMatches else "${activeHitIndex + 1} / ${searchHits.size}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (searchHits.isNotEmpty()) Color.White else Color(0x99FFFFFF)
@@ -765,7 +766,7 @@ fun TextViewerOverlayScreen(
                                     jumpToHit(prev)
                                 }
                         ) {
-                            Icon(BrokenIcons.ChevronLeft, contentDescription = "Previous match", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(BrokenIcons.ChevronLeft, contentDescription = str.prevMatchDesc, tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                         Box(
                             contentAlignment = Alignment.Center,
@@ -777,7 +778,7 @@ fun TextViewerOverlayScreen(
                                     jumpToHit((activeHitIndex + 1) % searchHits.size)
                                 }
                         ) {
-                            Icon(BrokenIcons.ChevronRight, contentDescription = "Next match", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(BrokenIcons.ChevronRight, contentDescription = str.nextMatchDesc, tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -805,23 +806,23 @@ fun TextViewerOverlayScreen(
             ) {
                 TextMenuChip(
                     icon = BrokenIcons.FormatListBulleted,
-                    title = "Show line numbers",
-                    value = if (showLineNumbers) "On" else "Off",
+                    title = str.showLineNumbers,
+                    value = if (showLineNumbers) str.onLabel else str.offLabel,
                     highlighted = showLineNumbers,
                     accentColor = p.accent,
                     onClick = { showLineNumbers = !showLineNumbers }
                 )
                 TextMenuChip(
                     icon = if (editLocked) BrokenIcons.Lock else BrokenIcons.LockOpen,
-                    title = "Edit lock",
-                    value = if (editLocked) "Locked" else "Unlocked",
+                    title = str.editLock,
+                    value = if (editLocked) str.lockedLabel else str.unlockedLabel,
                     highlighted = !editLocked,
                     accentColor = p.accent,
                     onClick = { toggleEditLock() }
                 )
                 TextMenuChip(
                     icon = BrokenIcons.ContentCopy,
-                    title = "Copy all text",
+                    title = str.copyAllText,
                     value = "",
                     highlighted = false,
                     accentColor = p.accent,
@@ -852,12 +853,12 @@ fun TextViewerOverlayScreen(
             ) {
                 Icon(
                     imageVector = BrokenIcons.Save,
-                    contentDescription = "Save",
+                    contentDescription = str.save,
                     tint = p.accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = if (isSaving) "Saving..." else "Save",
+                    text = if (isSaving) str.saving else str.save,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = p.accent
@@ -872,26 +873,26 @@ fun TextViewerOverlayScreen(
                 containerColor = Color(0xFF141822),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xCCFFFFFF),
-                title = { Text("Unsaved changes", fontWeight = FontWeight.Bold) },
-                text = { Text("Save your edits to ${item.name} before closing?") },
+                title = { Text(str.unsavedChanges, fontWeight = FontWeight.Bold) },
+                text = { Text(str.unsavedChangesBody(item.name)) },
                 confirmButton = {
                     TextButton(onClick = {
                         showUnsavedDialog = false
                         saveFile { vm.popOverlay() }
                     }) {
-                        Text("Save", color = p.accent, fontWeight = FontWeight.Bold)
+                        Text(str.save, color = p.accent, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { showUnsavedDialog = false }) {
-                            Text("Cancel", color = Color(0x99FFFFFF))
+                            Text(str.cancel, color = Color(0x99FFFFFF))
                         }
                         TextButton(onClick = {
                             showUnsavedDialog = false
                             vm.popOverlay()
                         }) {
-                            Text("Discard", color = Color(0xFFE5484D), fontWeight = FontWeight.SemiBold)
+                            Text(str.discard, color = Color(0xFFE5484D), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

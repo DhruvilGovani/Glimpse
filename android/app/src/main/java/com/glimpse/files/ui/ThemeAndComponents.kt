@@ -51,6 +51,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.glimpse.files.R
+import com.glimpse.files.data.AppStrings
+import com.glimpse.files.data.EnglishStrings
+import com.glimpse.files.data.appStringsFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -152,6 +155,7 @@ data class WallpaperRootBounds(
 
 val LocalWallpaperRootBounds = staticCompositionLocalOf { WallpaperRootBounds() }
 val LocalInsideGlassSheet = staticCompositionLocalOf { false }
+val LocalAppStrings = staticCompositionLocalOf { EnglishStrings }
 
 val LocalGlimpseMetrics = staticCompositionLocalOf { GlimpseMetrics() }
 
@@ -418,9 +422,13 @@ fun GlimpseTheme(
     val activeTypography = remember(activeFontFamily) {
         buildTypographyWithFont(activeFontFamily)
     }
+    val activeStrings = remember(settings.language) {
+        appStringsFor(settings.language)
+    }
     CompositionLocalProvider(
         LocalGlimpsePalette provides palette,
-        LocalGlimpseMetrics provides metrics
+        LocalGlimpseMetrics provides metrics,
+        LocalAppStrings provides activeStrings
     ) {
         MaterialTheme(colorScheme = colorScheme, typography = activeTypography) {
             ProvideTextStyle(value = TextStyle(fontFamily = activeFontFamily)) {
@@ -969,6 +977,7 @@ fun FilterAndViewBar(
     showViewToggle: Boolean = true
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1004,7 +1013,7 @@ fun FilterAndViewBar(
                             .padding(horizontal = 6.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            text = mode.label,
+                            text = str.sortLabel(mode),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (active) p.accent else p.ink,
@@ -1029,7 +1038,7 @@ fun FilterAndViewBar(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = if (isGridView) BrokenIcons.ViewList else BrokenIcons.GridView,
-                        contentDescription = "Switch view",
+                        contentDescription = str.switchViewDesc,
                         tint = p.accent,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1052,6 +1061,7 @@ fun FileListItemRow(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val m = LocalGlimpseMetrics.current
     val interaction = remember { MutableInteractionSource() }
     val vPad = if (p.compactRows) 6.dp else 10.dp
@@ -1095,9 +1105,9 @@ fun FileListItemRow(
                 Spacer(Modifier.height(2.dp))
                 val subtitle = if (item.isDir) {
                     val szPart = item.computedDirSize?.takeIf { it > 0L }?.let { ", ${formatBytes(it)}" } ?: ""
-                    "${item.itemCount} items$szPart"
+                    "${str.itemsCount(item.itemCount)}$szPart"
                 } else {
-                    "${formatBytes(item.size)}, ${formatRelativeTime(item.modifiedMs)}"
+                    "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
                 }
                 Text(
                     text = subtitle,
@@ -1144,6 +1154,7 @@ fun FileGridItemCard(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val m = LocalGlimpseMetrics.current
     val interaction = remember { MutableInteractionSource() }
     GlassCard(
@@ -1216,9 +1227,9 @@ fun FileGridItemCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 val sub = if (item.isDir) {
-                    "${item.itemCount} items"
+                    str.itemsCount(item.itemCount)
                 } else {
-                    "${formatBytes(item.size)}, ${formatRelativeTime(item.modifiedMs)}"
+                    "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
                 }
                 Text(
                     text = sub,
@@ -1342,7 +1353,8 @@ fun formatBytes(bytes: Long): String {
     }
 }
 
-fun formatRelativeTime(timestampMs: Long): String {
+fun formatRelativeTime(timestampMs: Long, strings: AppStrings? = null): String {
+    if (strings != null) return strings.relativeTime(timestampMs)
     val mins = ((System.currentTimeMillis() - timestampMs) / 60_000L).coerceAtLeast(1L)
     return when {
         mins < 60L -> "$mins min ago"

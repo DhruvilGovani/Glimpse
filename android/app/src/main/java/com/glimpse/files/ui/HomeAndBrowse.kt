@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.HomeShortcutKey
@@ -74,21 +75,21 @@ private data class ShortcutTileSpec(
     val color: Color
 )
 
-private fun shortcutSpecFor(key: HomeShortcutKey): ShortcutTileSpec = when (key) {
-    HomeShortcutKey.Images -> ShortcutTileSpec(key, "Images", BrokenIcons.Image, Color(0xFF17B88A))
-    HomeShortcutKey.Videos -> ShortcutTileSpec(key, "Videos", BrokenIcons.VideoFile, Color(0xFFF0457F))
-    HomeShortcutKey.Apks -> ShortcutTileSpec(key, "APKs", BrokenIcons.Android, Color(0xFF7B61FF))
-    HomeShortcutKey.Archives -> ShortcutTileSpec(key, "Archives", BrokenIcons.Archive, Color(0xFFE8960F))
-    HomeShortcutKey.Downloads -> ShortcutTileSpec(key, "Downloads", BrokenIcons.Download, Color(0xFF2A8CF0))
-    HomeShortcutKey.Documents -> ShortcutTileSpec(key, "Documents", BrokenIcons.Description, Color(0xFF9B5DE5))
-    HomeShortcutKey.Audio -> ShortcutTileSpec(key, "Audio", BrokenIcons.AudioFile, Color(0xFF12A8C4))
-    HomeShortcutKey.More -> ShortcutTileSpec(key, "More", BrokenIcons.MoreHoriz, Color(0xFF6B7A90))
-    HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, "Recycle Bin", BrokenIcons.Delete, Color(0xFFE8590C))
-    HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, "FTP server", BrokenIcons.Wifi, Color(0xFF17B88A))
-    HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, "Large files", BrokenIcons.Storage, Color(0xFFF0457F))
-    HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, "This week", BrokenIcons.Schedule, Color(0xFF2A8CF0))
-    HomeShortcutKey.Compress -> ShortcutTileSpec(key, "Compress", BrokenIcons.Folder, Color(0xFF7B61FF))
-    HomeShortcutKey.Recent -> ShortcutTileSpec(key, "Recent", BrokenIcons.History, Color(0xFF38BDF8))
+private fun shortcutSpecFor(key: HomeShortcutKey, str: AppStrings): ShortcutTileSpec = when (key) {
+    HomeShortcutKey.Images -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Image, Color(0xFF17B88A))
+    HomeShortcutKey.Videos -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.VideoFile, Color(0xFFF0457F))
+    HomeShortcutKey.Apks -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Android, Color(0xFF7B61FF))
+    HomeShortcutKey.Archives -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Archive, Color(0xFFE8960F))
+    HomeShortcutKey.Downloads -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Download, Color(0xFF2A8CF0))
+    HomeShortcutKey.Documents -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Description, Color(0xFF9B5DE5))
+    HomeShortcutKey.Audio -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.AudioFile, Color(0xFF12A8C4))
+    HomeShortcutKey.More -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.MoreHoriz, Color(0xFF6B7A90))
+    HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Delete, Color(0xFFE8590C))
+    HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Wifi, Color(0xFF17B88A))
+    HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Storage, Color(0xFFF0457F))
+    HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Schedule, Color(0xFF2A8CF0))
+    HomeShortcutKey.Compress -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Folder, Color(0xFF7B61FF))
+    HomeShortcutKey.Recent -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.History, Color(0xFF38BDF8))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -99,6 +100,7 @@ fun HomeTabContent(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val info = vm.storageInfo
     val usedGb = info?.let { it.usedBytes / 1_000_000_000.0 } ?: 0.0
     val freeGb = info?.let { it.freeBytes / 1_000_000_000.0 } ?: 0.0
@@ -114,14 +116,14 @@ fun HomeTabContent(
     )
 
     var showCustomizeShortcuts by remember { mutableStateOf(false) }
-    val activeShortcuts = remember(vm.settings.homeShortcuts) {
+    val activeShortcuts = remember(vm.settings.homeShortcuts, str) {
         val resolved = vm.settings.homeShortcuts
             .mapNotNull { HomeShortcutKey.fromKey(it) }
             .distinct()
             .take(8)
         (resolved.ifEmpty {
             HomeShortcutKey.DEFAULT_KEYS.mapNotNull { HomeShortcutKey.fromKey(it) }
-        }).map { shortcutSpecFor(it) }
+        }).map { shortcutSpecFor(it, str) }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -202,17 +204,17 @@ fun HomeTabContent(
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         Column {
-                            Text("Internal storage", fontSize = (12f * elemScale).sp, color = p.muted)
+                            Text(str.internalStorage, fontSize = (12f * elemScale).sp, color = p.muted)
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = String.format("%.1f GB used", usedGb),
+                                text = "${String.format("%.1f", usedGb)} ${str.gbUsedLabel}",
                                 fontSize = (26f * elemScale).sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp,
                                 color = p.ink
                             )
                             Text(
-                                text = String.format("%.1f GB free of %d GB", freeGb, totalGb),
+                                text = str.freeOfGb(String.format("%.1f", freeGb), totalGb),
                                 fontSize = (12f * elemScale).sp,
                                 color = p.muted
                             )
@@ -289,7 +291,7 @@ fun HomeTabContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Quick Categories",
+                        text = str.quickCategories,
                         fontSize = (15f * elemScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
@@ -318,7 +320,7 @@ fun HomeTabContent(
                         )
                         Icon(
                             imageVector = BrokenIcons.Tune,
-                            contentDescription = "Customize shortcuts",
+                            contentDescription = str.customizeShortcutsTitle,
                             tint = p.accent,
                             modifier = Modifier.size(15.dp * elemScale)
                         )
@@ -413,7 +415,7 @@ fun HomeTabContent(
                             .padding(vertical = 1.dp, horizontal = 2.dp)
                     ) {
                         Text(
-                            text = "Recent",
+                            text = str.recentTitle,
                             fontSize = (15f * elemScale).sp,
                             fontWeight = FontWeight.Bold,
                             color = p.ink
@@ -421,7 +423,7 @@ fun HomeTabContent(
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = BrokenIcons.ChevronRight,
-                            contentDescription = "View all recent",
+                            contentDescription = str.viewAllRecentDesc,
                             tint = p.muted,
                             modifier = Modifier.size(17.dp * elemScale)
                         )
@@ -433,7 +435,7 @@ fun HomeTabContent(
                             modifier = Modifier.fillMaxWidth().height(recentCardH)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Text("No recent files found.", color = p.muted, fontSize = 13.sp)
+                                Text(str.noRecentFilesFound, color = p.muted, fontSize = 13.sp)
                             }
                         }
                     } else {
@@ -487,7 +489,7 @@ fun HomeTabContent(
                                                 )
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
-                                                    text = "${formatRelativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
+                                                    text = "${str.relativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
                                                     fontSize = (11.5f * elemScale).sp,
                                                     color = p.muted,
                                                     maxLines = 1,
@@ -510,7 +512,7 @@ fun HomeTabContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     items(vm.settings.pinnedFolders, key = { it.joinToString("/") }) { segs ->
-                        val label = segs.lastOrNull() ?: "Internal"
+                        val label = segs.lastOrNull() ?: str.internalShort
                         val pinInteraction = remember { MutableInteractionSource() }
                         GlassCard(
                             shape = RoundedCornerShape(16.dp),
@@ -574,12 +576,12 @@ fun HomeTabContent(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Add,
-                                    contentDescription = "Pin folder",
+                                    contentDescription = str.pinFolderDesc,
                                     tint = p.accent,
                                     modifier = Modifier.size(17.dp * elemScale)
                                 )
                                 Text(
-                                    text = "Pin",
+                                    text = str.pinBtn,
                                     fontSize = (12.5f * elemScale).sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = p.accent,
@@ -608,6 +610,7 @@ private fun CustomizeShortcutsSheet(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val selectedKeys = vm.settings.homeShortcuts
 
     val orderedOptions = remember(selectedKeys) {
@@ -633,7 +636,7 @@ private fun CustomizeShortcutsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Customize Shortcuts",
+                        text = str.customizeShortcutsTitle,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
@@ -656,16 +659,16 @@ private fun CustomizeShortcutsSheet(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { vm.resetHomeShortcuts() }) {
-                        Text("Reset", fontSize = 13.sp, color = p.muted)
+                        Text(str.reset, fontSize = 13.sp, color = p.muted)
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("Done", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                        Text(str.done, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.accent)
                     }
                 }
             }
 
             Text(
-                text = "Select up to 8 shortcuts to display on Home. Use arrows to reorder.",
+                text = str.customizeShortcutsReorderDesc,
                 fontSize = 12.sp,
                 color = p.muted
             )
@@ -679,18 +682,18 @@ private fun CustomizeShortcutsSheet(
                     .height(listHeight)
             ) {
                 items(orderedOptions, key = { it.key }) { itemKey ->
-                    val spec = shortcutSpecFor(itemKey)
+                    val spec = shortcutSpecFor(itemKey, str)
                     val activeIndex = selectedKeys.indexOf(itemKey.key)
                     val isSelected = activeIndex >= 0
 
                     val subtitle = when (itemKey) {
-                        HomeShortcutKey.LargeFiles -> "Files over ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}"
-                        HomeShortcutKey.RecycleBin -> "${vm.trashItems.size} item${if (vm.trashItems.size == 1) "" else "s"} in bin"
-                        HomeShortcutKey.FtpServer -> if (vm.ftpRunning) "Server running" else "Wireless Wi-Fi transfer"
-                        HomeShortcutKey.ThisWeek -> "Modified in the last 7 days"
-                        HomeShortcutKey.Compress -> "Create a .zip archive"
-                        HomeShortcutKey.More -> "All extra tools & utilities"
-                        else -> "Quick category shortcut"
+                        HomeShortcutKey.LargeFiles -> str.filesOver(formatLargeFileThreshold(vm.settings.largeFileMinMb))
+                        HomeShortcutKey.RecycleBin -> str.itemsInBin(vm.trashItems.size)
+                        HomeShortcutKey.FtpServer -> if (vm.ftpRunning) str.ftpRunningDesc else str.wirelessWifiTransferSub
+                        HomeShortcutKey.ThisWeek -> str.modifiedIn7DaysSub
+                        HomeShortcutKey.Compress -> str.toolCompressSub
+                        HomeShortcutKey.More -> str.allExtraToolsSub
+                        else -> str.quickCategoryShortcutSub
                     }
 
                     GlassCard(
@@ -788,6 +791,7 @@ fun BrowseTabContent(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val isSelecting = vm.selectedKeys.isNotEmpty() && vm.overlays.isEmpty()
 
     Column(
@@ -808,13 +812,13 @@ fun BrowseTabContent(
                 ) {
                     GlassCircleButton(
                         icon = BrokenIcons.Close,
-                        contentDescription = "Cancel selection",
+                        contentDescription = str.cancelSelectionDesc,
                         size = 36.dp,
                         onClick = { vm.clearSelection() }
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "${vm.selectedKeys.size} selected",
+                        text = str.selectedCount(vm.selectedKeys.size),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
@@ -826,7 +830,7 @@ fun BrowseTabContent(
                             .clickable { vm.selectAll(vm.browseItems) }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text("Select all", fontWeight = FontWeight.SemiBold, color = p.accent)
+                        Text(str.selectAll, fontWeight = FontWeight.SemiBold, color = p.accent)
                     }
                 }
             } else {
@@ -849,7 +853,7 @@ fun BrowseTabContent(
                                     .clickable { vm.loadBrowse(emptyList()) }
                                     .padding(horizontal = 11.dp, vertical = 8.dp)
                             ) {
-                                Text("Internal", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                Text(str.internalShort, fontWeight = FontWeight.SemiBold, color = p.ink)
                             }
                         }
                         if (vm.settings.rootModeEnabled) {
@@ -869,7 +873,7 @@ fun BrowseTabContent(
                                         .padding(horizontal = 11.dp, vertical = 8.dp)
                                 ) {
                                     Text(
-                                        text = "Root /",
+                                        text = str.rootFsLabel,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (inRootFs) p.accent else p.muted
                                     )
@@ -911,7 +915,7 @@ fun BrowseTabContent(
                                 .clickable { vm.pasteClipboard() }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Text("Paste here", fontWeight = FontWeight.SemiBold, color = p.accent)
+                            Text(str.pasteHere, fontWeight = FontWeight.SemiBold, color = p.accent)
                         }
                     }
                     Box(
@@ -923,7 +927,7 @@ fun BrowseTabContent(
                             }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text("Compress", fontWeight = FontWeight.SemiBold, color = p.accent)
+                        Text(str.compressBtn, fontWeight = FontWeight.SemiBold, color = p.accent)
                     }
                 }
             }
@@ -943,11 +947,11 @@ fun BrowseTabContent(
 
         if (vm.isBrowseLoading && vm.browseItems.isEmpty()) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Loading...", color = p.muted)
+                Text(str.loading, color = p.muted)
             }
         } else if (vm.browseItems.isEmpty()) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Nothing here yet.", color = p.muted)
+                Text(str.nothingHereYet, color = p.muted)
             }
         } else if (vm.settings.isGridView) {
             val browseScrollKey = "browse:${vm.currentPath.joinToString("/")}"
@@ -1015,6 +1019,7 @@ fun FloatingLiquidNavPill(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val pillWidth by animateDpAsState(
         targetValue = (if (isSelecting) 340.dp else 224.dp) * m.wScale,
         animationSpec = spring(
@@ -1046,11 +1051,11 @@ fun FloatingLiquidNavPill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxSize()
             ) {
-                NavActionBtn(BrokenIcons.ContentCopy, "Copy", p.ink, onCopy, Modifier.weight(1f))
-                NavActionBtn(BrokenIcons.DriveFileMove, "Move", p.ink, onMove, Modifier.weight(1f))
-                NavActionBtn(BrokenIcons.Archive, "Zip", p.ink, onZip, Modifier.weight(1f))
-                NavActionBtn(BrokenIcons.Share, "Share", p.ink, onShare, Modifier.weight(1f))
-                NavActionBtn(BrokenIcons.Delete, "Delete", Color(0xFFE5484D), onDelete, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.ContentCopy, str.copy, p.ink, onCopy, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.DriveFileMove, str.move, p.ink, onMove, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Archive, str.zip, p.ink, onZip, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Share, str.share, p.ink, onShare, Modifier.weight(1f))
+                NavActionBtn(BrokenIcons.Delete, str.delete, Color(0xFFE5484D), onDelete, Modifier.weight(1f))
             }
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1089,14 +1094,14 @@ fun FloatingLiquidNavPill(
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavTabBtn(
                         icon = BrokenIcons.Home,
-                        label = "Home",
+                        label = str.tabHome,
                         ink = p.ink,
                         onClick = { onSelectTab(0) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     NavTabBtn(
                         icon = BrokenIcons.Folder,
-                        label = "Browse",
+                        label = str.tabBrowse,
                         ink = p.ink,
                         onClick = { onSelectTab(1) },
                         modifier = Modifier.weight(1f).fillMaxHeight()

@@ -96,6 +96,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import com.glimpse.files.data.AppFont
+import com.glimpse.files.data.AppLanguage
+import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.AppUpdateManager
 import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.FileCategory
@@ -105,6 +107,7 @@ import com.glimpse.files.data.ShizukuConnectionState
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
 import com.glimpse.files.data.formatLargeFileThreshold
+import com.glimpse.files.data.resolveSystemLanguage
 import kotlin.math.roundToInt
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -119,6 +122,7 @@ fun OverlayShell(
     content: @Composable () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -140,13 +144,13 @@ fun OverlayShell(
             if (isSelecting) {
                 GlassCircleButton(
                     icon = BrokenIcons.Close,
-                    contentDescription = "Cancel selection",
+                    contentDescription = str.cancelSelectionDesc,
                     size = 40.dp,
                     onClick = { vm.clearSelection() }
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = "${vm.selectedKeys.size} selected",
+                    text = str.selectedCount(vm.selectedKeys.size),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = p.ink
@@ -159,13 +163,13 @@ fun OverlayShell(
                             .clickable(onClick = onSelectAll)
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text("Select all", fontWeight = FontWeight.SemiBold, color = p.accent)
+                        Text(str.selectAll, fontWeight = FontWeight.SemiBold, color = p.accent)
                     }
                 }
             } else {
                 GlassCircleButton(
                     icon = BrokenIcons.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = str.back,
                     size = 40.dp,
                     onClick = onBack
                 )
@@ -195,13 +199,14 @@ fun CategoryOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val isSelecting = vm.selectedKeys.isNotEmpty()
     val itemsList = vm.itemsForCategory(category)
     val currentSort = vm.sortForCategory(category)
     val isLoading = vm.isCategoryLoading(category)
 
     OverlayShell(
-        title = category.label,
+        title = str.categoryLabel(category),
         vm = vm,
         isSelecting = isSelecting,
         onSelectAll = { vm.selectAll(itemsList) },
@@ -220,11 +225,11 @@ fun CategoryOverlayScreen(
 
             if (isLoading && itemsList.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Loading...", color = p.muted)
+                    Text(str.loading, color = p.muted)
                 }
             } else if (itemsList.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Nothing here yet.", color = p.muted)
+                    Text(str.nothingHereYet, color = p.muted)
                 }
             } else if (isImagesCategory || vm.settings.isGridView) {
                 val catScrollKey = "cat:${category.key}"
@@ -295,21 +300,23 @@ fun CategoryOverlayScreen(
 @Composable
 fun SearchOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         try { focusRequester.requestFocus() } catch (_: Exception) {}
     }
 
-    val matchingCategories = remember(vm.searchQuery) {
+    val matchingCategories = remember(vm.searchQuery, str) {
         val q = vm.searchQuery.trim().lowercase()
         if (q.isEmpty()) emptyList()
         else FileCategory.entries.filter {
-            it != FileCategory.Recent && it.label.lowercase().contains(q)
+            it != FileCategory.Recent &&
+                (str.categoryLabel(it).lowercase().contains(q) || it.label.lowercase().contains(q))
         }
     }
 
     OverlayShell(
-        title = "Search",
+        title = str.tabSearch,
         vm = vm,
         onBack = { vm.popOverlay() }
     ) {
@@ -324,7 +331,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                     OutlinedTextField(
                         value = vm.searchQuery,
                         onValueChange = { vm.onSearchQueryChange(it) },
-                        placeholder = { Text("Search files, folders, categories", color = p.muted) },
+                        placeholder = { Text(str.searchPlaceholder, color = p.muted) },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -332,7 +339,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                     )
                     if (vm.searchQuery.isNotEmpty()) {
                         IconButton(onClick = { vm.onSearchQueryChange("") }) {
-                            Icon(BrokenIcons.Close, contentDescription = "Clear", tint = p.muted)
+                            Icon(BrokenIcons.Close, contentDescription = str.clear, tint = p.muted)
                         }
                     }
                 }
@@ -343,7 +350,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
             if (vm.searchQuery.trim().isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
-                        "Type to search every file, folder and category.",
+                        str.searchEmptyPrompt,
                         color = p.muted,
                         textAlign = TextAlign.Center
                     )
@@ -380,7 +387,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                                                     .background(c)
                                             )
                                             Spacer(Modifier.width(8.dp))
-                                            Text(cat.label, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                            Text(str.categoryLabel(cat), fontWeight = FontWeight.SemiBold, color = p.ink)
                                         }
                                     }
                                 }
@@ -394,7 +401,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier.fillMaxWidth().padding(top = 48.dp)
                             ) {
-                                Text("No matches. Try a shorter name.", color = p.muted)
+                                Text(str.searchNoMatches, color = p.muted)
                             }
                         }
                     } else {
@@ -422,6 +429,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
 @Composable
 fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val info = vm.storageInfo
     val slices = remember(info) {
         info?.slices?.filter { it.bytes > 0L } ?: emptyList()
@@ -436,7 +444,7 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
     )
 
     OverlayShell(
-        title = "Storage analytics",
+        title = str.storageAnalytics,
         vm = vm,
         onBack = { vm.popOverlay() }
     ) {
@@ -511,7 +519,7 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                         color = p.ink
                     )
                     Text(
-                        text = if (activeSlice != null) "GB, ${activeSlice.name}" else "GB used",
+                        text = if (activeSlice != null) str.gbSlice(activeSlice.name) else str.gbUsedLabel,
                         fontSize = 13.sp,
                         color = p.muted
                     )
@@ -543,7 +551,7 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = slice.name,
+                            text = str.storageSliceLabel(slice.name),
                             fontWeight = FontWeight.Bold,
                             color = p.ink,
                             modifier = Modifier.weight(1f)
@@ -570,47 +578,48 @@ private data class ToolTileSpec(
 @Composable
 fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val binCount = vm.trashItems.size
     val tools = listOf(
         ToolTileSpec(
-            "Recycle Bin",
-            "$binCount item${if (binCount == 1) "" else "s"}",
+            str.recycleBin,
+            str.itemsCount(binCount),
             BrokenIcons.Delete,
             Color(0xFFE8590C)
         ) { vm.openOverlay(OverlayScreen.RecycleBin) },
         ToolTileSpec(
-            "FTP server",
-            if (vm.ftpRunning) "Running" else "Stopped",
+            str.ftpServer,
+            if (vm.ftpRunning) str.runningLabel else str.stoppedLabel,
             BrokenIcons.Wifi,
             Color(0xFF17B88A)
         ) { vm.openOverlay(OverlayScreen.FtpServer) },
         ToolTileSpec(
-            "Archives",
-            "Inspect and extract",
+            str.catArchives,
+            str.toolArchivesSub,
             BrokenIcons.Archive,
             Color(0xFFE8960F)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Archives)) },
         ToolTileSpec(
-            "Compress",
-            "Create .zip archive",
+            str.toolCompressTitle,
+            str.toolCompressSub,
             BrokenIcons.Folder,
             Color(0xFF7B61FF)
         ) { vm.zipDialogTarget = vm.currentPath to emptyList() },
         ToolTileSpec(
-            "Large files",
-            "Over ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}",
+            str.catLargeFiles,
+            str.toolLargeFilesSub(formatLargeFileThreshold(vm.settings.largeFileMinMb)),
             BrokenIcons.Storage,
             Color(0xFFF0457F)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles)) },
         ToolTileSpec(
-            "This week",
-            "Changed in 7 days",
+            str.catThisWeek,
+            str.toolThisWeekSub,
             BrokenIcons.Schedule,
             Color(0xFF2A8CF0)
         ) { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.ThisWeek)) }
     )
 
-    OverlayShell(title = "More", vm = vm, onBack = { vm.popOverlay() }) {
+    OverlayShell(title = str.tabMore, vm = vm, onBack = { vm.popOverlay() }) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(vm.settings.gridColumns),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -644,10 +653,11 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
 @Composable
 fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
-    OverlayShell(title = "Recycle Bin", vm = vm, onBack = { vm.popOverlay() }) {
+    val str = LocalAppStrings.current
+    OverlayShell(title = str.recycleBin, vm = vm, onBack = { vm.popOverlay() }) {
         Column(modifier = Modifier.fillMaxSize()) {
             Text(
-                text = "Items are removed for good after ${vm.settings.binRetentionDays} days.",
+                text = str.recycleRetention(vm.settings.binRetentionDays),
                 fontSize = 13.sp,
                 color = p.muted
             )
@@ -655,12 +665,12 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
 
             if (vm.isTrashEmptying) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Emptying Recycle Bin...", color = p.muted)
+                    Text(str.emptyingRecycleBin, color = p.muted)
                 }
             } else if (vm.trashItems.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
-                        "The Recycle Bin is empty. Deleted files wait here until you restore or wipe them.",
+                        str.recycleBinEmpty,
                         color = p.muted,
                         textAlign = TextAlign.Center
                     )
@@ -702,20 +712,20 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${formatBytes(item.size)}, deleted ${formatRelativeTime(item.deletedAtMs)}",
+                                        text = "${formatBytes(item.size)}, ${str.deletedAgo(str.relativeTime(item.deletedAtMs))}",
                                         fontSize = 12.sp,
                                         color = p.muted
                                     )
                                 }
                                 GlassCircleButton(
                                     icon = BrokenIcons.Restore,
-                                    contentDescription = "Restore",
+                                    contentDescription = str.restoreAction,
                                     size = 38.dp,
                                     onClick = { vm.restoreTrashItem(item) }
                                 )
                                 GlassCircleButton(
                                     icon = BrokenIcons.Close,
-                                    contentDescription = "Delete forever",
+                                    contentDescription = str.deleteForever,
                                     size = 38.dp,
                                     tint = Color(0xFFE5484D),
                                     onClick = { vm.wipeTrashItem(item) }
@@ -739,7 +749,7 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                                     .fillMaxWidth()
                                     .padding(vertical = 14.dp)
                             ) {
-                                Text("Empty Recycle Bin", fontWeight = FontWeight.Bold, color = p.ink)
+                                Text(str.emptyRecycleBin, fontWeight = FontWeight.Bold, color = p.ink)
                             }
                         }
                     }
@@ -752,7 +762,8 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
 @Composable
 fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
-    OverlayShell(title = "FTP server", vm = vm, onBack = { vm.popOverlay() }) {
+    val str = LocalAppStrings.current
+    OverlayShell(title = str.ftpServer, vm = vm, onBack = { vm.popOverlay() }) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
             GlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -760,9 +771,9 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
                     modifier = Modifier.padding(16.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Wireless transfer", fontWeight = FontWeight.Bold, color = p.ink)
+                        Text(str.wirelessTransfer, fontWeight = FontWeight.Bold, color = p.ink)
                         Text(
-                            text = if (vm.ftpRunning) "Server is running" else "Server is stopped",
+                            text = if (vm.ftpRunning) str.ftpRunningDesc else str.ftpStoppedDesc,
                             fontSize = 12.sp,
                             color = p.muted
                         )
@@ -784,13 +795,13 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
                     ) {
                         Text(url, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = p.ink)
                         Text(
-                            "User ${vm.settings.ftpUser}, password ${vm.settings.ftpPass}",
+                            str.ftpCreds(vm.settings.ftpUser, vm.settings.ftpPass),
                             fontSize = 13.sp,
                             color = p.muted
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Type this address into a PC file manager on the same Wi‑Fi network.",
+                            str.ftpWifiHint,
                             fontSize = 12.sp,
                             color = p.muted,
                             textAlign = TextAlign.Center
@@ -800,7 +811,7 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
             } else {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(top = 36.dp)) {
                     Text(
-                        "Turn the server on to share Internal storage over your Wi‑Fi network.",
+                        str.ftpDisabledHint,
                         color = p.muted,
                         textAlign = TextAlign.Center
                     )
@@ -891,48 +902,54 @@ private fun SliderOptionColumn(
 }
 
 private enum class SettingsSection(
-    val title: String,
-    val subtitle: String,
     val icon: ImageVector,
     val accentColor: Color
 ) {
     Appearance(
-        title = "Appearance",
-        subtitle = "Theme, app font, wallpaper, glass blur & accent",
         icon = BrokenIcons.Palette,
         accentColor = Color(0xFF38BDF8)
     ),
     Layout(
-        title = "Layout & Navigation",
-        subtitle = "Start screen, grid columns, density & home bars",
         icon = BrokenIcons.GridView,
         accentColor = Color(0xFF818CF8)
     ),
     Behavior(
-        title = "Storage & Behavior",
-        subtitle = "Hidden files, extensions, folder sizes & Recycle Bin",
         icon = BrokenIcons.Folder,
         accentColor = Color(0xFF29D3A3)
     ),
     PowerTools(
-        title = "Power Tools & FTP",
-        subtitle = "Private Wallet, FTP server & archive defaults",
         icon = BrokenIcons.Wifi,
         accentColor = Color(0xFFFFB84D)
     ),
     AppAndDeveloper(
-        title = "App & Developer",
-        subtitle = "Updates, Dhruvil Govani, root (Shizuku) & maintenance",
         icon = BrokenIcons.Info,
         accentColor = Color(0xFFB57BFF)
-    )
+    );
+
+    fun localizedTitle(str: AppStrings): String = when (this) {
+        Appearance -> str.secAppearanceTitle
+        Layout -> str.secLayoutTitle
+        Behavior -> str.secBehaviorTitle
+        PowerTools -> str.secPowerToolsTitle
+        AppAndDeveloper -> str.secAppDevTitle
+    }
+
+    fun localizedSubtitle(str: AppStrings): String = when (this) {
+        Appearance -> str.secAppearanceSub
+        Layout -> str.secLayoutSub
+        Behavior -> str.secBehaviorSub
+        PowerTools -> str.secPowerToolsSub
+        AppAndDeveloper -> str.secAppDevSub
+    }
 }
 
 @Composable
 fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val s = vm.settings
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
     var showRomanizeSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
 
@@ -957,7 +974,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     }
 
     OverlayShell(
-        title = activeSection?.title ?: "Settings",
+        title = activeSection?.localizedTitle(str) ?: str.tabSettings,
         vm = vm,
         onBack = {
             if (activeSection != null) {
@@ -1030,14 +1047,14 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.title,
+                                            text = item.localizedTitle(str),
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = p.ink
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = item.subtitle,
+                                            text = item.localizedSubtitle(str),
                                             fontSize = 12.sp,
                                             color = p.muted,
                                             maxLines = 1,
@@ -1067,11 +1084,39 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
                                 SegmentedOptionRow(
-                                    label = "Theme",
-                                    options = ThemeMode.entries.map { it.label },
+                                    label = str.themeLabelTitle,
+                                    options = ThemeMode.entries.map { str.themeLabel(it) },
                                     selectedIndex = ThemeMode.entries.indexOf(s.theme).coerceAtLeast(0),
                                     onSelect = { idx -> vm.updateSettings(s.copy(theme = ThemeMode.entries[idx])) }
                                 )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showLanguageSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.appLanguage, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.languageDisplayLabel(s.language),
+                                            fontSize = 12.sp,
+                                            color = p.accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.chooseLanguageDesc,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
 
                                 val activeFontLabel = if (s.appFont == AppFont.Custom && !s.customFontName.isNullOrBlank()) {
                                     "${s.customFontName} (.ttf)"
@@ -1089,7 +1134,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         .padding(horizontal = 12.dp, vertical = 12.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("App font", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(str.appFont, fontWeight = FontWeight.SemiBold, color = p.ink)
                                         Text(
                                             text = activeFontLabel,
                                             fontSize = 12.sp,
@@ -1100,7 +1145,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     }
                                     Icon(
                                         imageVector = BrokenIcons.ChevronRight,
-                                        contentDescription = "Choose app font",
+                                        contentDescription = str.chooseAppFontDesc,
                                         tint = p.muted,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1112,7 +1157,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("Wallpaper", color = p.ink, modifier = Modifier.weight(1f))
+                                        Text(str.wallpaperLabel, color = p.ink, modifier = Modifier.weight(1f))
                                         if (s.customWallpaperPath != null) {
                                             Box(
                                                 modifier = Modifier
@@ -1121,7 +1166,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                     .clickable { vm.clearCustomWallpaper() }
                                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
-                                                Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                                                Text(str.reset, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
                                             }
                                         }
                                         Row(
@@ -1135,7 +1180,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Icon(BrokenIcons.Image, contentDescription = null, tint = p.accent, modifier = Modifier.size(15.dp))
-                                            Text("Choose photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
+                                            Text(str.choosePhoto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
                                         }
                                     }
 
@@ -1173,7 +1218,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                             .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                                     )
                                                     Text(
-                                                        text = style.label,
+                                                        text = str.wallpaperLabel(style),
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = if (active) p.accent else p.ink,
@@ -1187,7 +1232,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
 
                                 if (s.customWallpaperPath != null) {
                                     SliderOptionColumn(
-                                        title = "Wallpaper dim",
+                                        title = str.wallpaperDim,
                                         valueLabel = "${(s.wallpaperDim * 100).roundToInt()}%",
                                         value = s.wallpaperDim,
                                         range = 0f..0.65f,
@@ -1196,11 +1241,11 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Glass style", color = p.ink)
+                                    Text(str.glassStyle, color = p.ink)
                                     val glassPresets = listOf(
-                                        Triple("Clear Liquid", 2f to 0.24f, 1.05f),
-                                        Triple("Soft Liquid", 6f to 0.36f, 0.85f),
-                                        Triple("Frosted", 18f to 0.60f, 0.45f)
+                                        Triple(str.glassPresetClear, 2f to 0.24f, 1.05f),
+                                        Triple(str.glassPresetSoft, 6f to 0.36f, 0.85f),
+                                        Triple(str.glassPresetFrosted, 18f to 0.60f, 0.45f)
                                     )
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1245,7 +1290,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
 
                                 SliderOptionColumn(
-                                    title = "Liquid refraction",
+                                    title = str.liquidRefraction,
                                     valueLabel = "${(s.glassRefraction * 100).roundToInt()}%",
                                     value = s.glassRefraction,
                                     range = 0f..1.20f,
@@ -1253,7 +1298,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SliderOptionColumn(
-                                    title = "Glass blur",
+                                    title = str.glassBlur,
                                     valueLabel = "${s.blurRadius.roundToInt()} dp",
                                     value = s.blurRadius,
                                     range = 0f..36f,
@@ -1261,7 +1306,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SliderOptionColumn(
-                                    title = "Glass opacity",
+                                    title = str.glassOpacity,
                                     valueLabel = "${(s.glassOpacity * 100).roundToInt()}%",
                                     value = s.glassOpacity,
                                     range = 0.10f..0.95f,
@@ -1269,14 +1314,14 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SegmentedOptionRow(
-                                    label = "Corner style",
-                                    options = CornerStyle.entries.map { it.label },
+                                    label = str.cornerStyle,
+                                    options = CornerStyle.entries.map { str.cornerLabel(it) },
                                     selectedIndex = CornerStyle.entries.indexOf(s.cornerStyle).coerceAtLeast(0),
                                     onSelect = { idx -> vm.updateSettings(s.copy(cornerStyle = CornerStyle.entries[idx])) }
                                 )
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Accent presets", color = p.ink, modifier = Modifier.weight(1f))
+                                    Text(str.accentPresets, color = p.ink, modifier = Modifier.weight(1f))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         hues.forEach { h ->
                                             val active = kotlin.math.abs(s.accentHue - h) < 2f
@@ -1297,7 +1342,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
 
                                 SliderOptionColumn(
-                                    title = "Custom accent hue",
+                                    title = str.customAccentHue,
                                     valueLabel = "${s.accentHue.roundToInt()}°",
                                     value = s.accentHue,
                                     range = 0f..360f,
@@ -1305,7 +1350,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SliderOptionColumn(
-                                    title = "Lyrics font size",
+                                    title = str.lyricsFontSize,
                                     valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
                                     value = s.lyricsFontScale,
                                     range = 0.75f..1.50f,
@@ -1323,16 +1368,16 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         .padding(horizontal = 12.dp, vertical = 12.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Romanize lyrics", fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(str.romanizeLyrics, fontWeight = FontWeight.SemiBold, color = p.ink)
                                         Text(
-                                            text = s.romanizeMode.label,
+                                            text = str.romanizeLabel(s.romanizeMode),
                                             fontSize = 12.sp,
                                             color = p.accent
                                         )
                                     }
                                     Icon(
                                         imageVector = BrokenIcons.ChevronRight,
-                                        contentDescription = "Choose romanize mode",
+                                        contentDescription = str.chooseRomanizeDesc,
                                         tint = p.muted,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1353,34 +1398,34 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
                                 SegmentedOptionRow(
-                                    label = "Start screen",
-                                    options = listOf("Home", "Browse"),
+                                    label = str.startScreen,
+                                    options = listOf(str.tabHome, str.tabBrowse),
                                     selectedIndex = s.defaultTab.coerceIn(0, 1),
                                     onSelect = { idx -> vm.updateSettings(s.copy(defaultTab = idx)) }
                                 )
 
                                 SegmentedOptionRow(
-                                    label = "Grid columns",
-                                    options = listOf("2 cols", "3 cols"),
+                                    label = str.gridColumns,
+                                    options = listOf(str.colsCount(2), str.colsCount(3)),
                                     selectedIndex = if (s.gridColumns == 3) 1 else 0,
                                     onSelect = { idx -> vm.updateSettings(s.copy(gridColumns = if (idx == 1) 3 else 2)) }
                                 )
 
                                 SwitchOptionRow(
-                                    title = "Compact list density",
-                                    subtitle = "Fit more files on screen in list view",
+                                    title = str.compactListDensity,
+                                    subtitle = str.compactListSub,
                                     checked = s.compactRows,
                                     onCheckedChange = { vm.updateSettings(s.copy(compactRows = it)) }
                                 )
 
                                 SwitchOptionRow(
-                                    title = "Home recent carousel",
+                                    title = str.homeRecentCarousel,
                                     checked = s.showRecentCarousel,
                                     onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
                                 )
 
                                 SwitchOptionRow(
-                                    title = "Home pinned folders bar",
+                                    title = str.homePinnedBar,
                                     checked = s.showPinnedBar,
                                     onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
                                 )
@@ -1400,29 +1445,29 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
                                 SwitchOptionRow(
-                                    title = "Show hidden files",
-                                    subtitle = "Display dotfiles and hidden directories",
+                                    title = str.showHiddenFiles,
+                                    subtitle = str.showHiddenSub,
                                     checked = s.showHidden,
                                     onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
                                 )
 
                                 SwitchOptionRow(
-                                    title = "Show file extensions",
-                                    subtitle = "Show suffixes like .pdf, .apk, .mp4",
+                                    title = str.showFileExtensions,
+                                    subtitle = str.showExtensionsSub,
                                     checked = s.showFileExtensions,
                                     onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
                                 )
 
                                 SwitchOptionRow(
-                                    title = "Calculate folder sizes",
-                                    subtitle = "Compute recursive size in Browse",
+                                    title = str.calcFolderSizes,
+                                    subtitle = str.calcFolderSizesSub,
                                     checked = s.computeFolderSizes,
                                     onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
                                 )
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     SliderOptionColumn(
-                                        title = "Large files threshold",
+                                        title = str.largeFilesThreshold,
                                         valueLabel = formatLargeFileThreshold(s.largeFileMinMb),
                                         value = s.largeFileMinMb.toFloat().coerceIn(25f, 1024f),
                                         range = 25f..1024f,
@@ -1465,15 +1510,15 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
 
                                 SwitchOptionRow(
-                                    title = "Confirm before delete",
-                                    subtitle = "Ask confirmation before moving to Recycle Bin",
+                                    title = str.confirmBeforeDelete,
+                                    subtitle = str.confirmDeleteSub,
                                     checked = s.confirmBeforeDelete,
                                     onCheckedChange = { vm.updateSettings(s.copy(confirmBeforeDelete = it)) }
                                 )
 
                                 SegmentedOptionRow(
-                                    label = "Empty bin after",
-                                    options = listOf("7 d", "14 d", "30 d"),
+                                    label = str.emptyBinAfter,
+                                    options = listOf(7, 14, 30).map { str.daysShort(it) },
                                     selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).let { if (it >= 0) it else 1 },
                                     onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
                                 )
@@ -1497,11 +1542,11 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         // Private Wallet Card (On/Off toggle, Passkey Setup, Private Wallet > chip)
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                                Text("Private Wallet", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                                Text(str.privateWallet, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                                 SwitchOptionRow(
-                                    title = "Enable Private Wallet",
-                                    subtitle = "Hide files in an isolated passkey-protected vault",
+                                    title = str.enablePrivateWallet,
+                                    subtitle = str.enableWalletSub,
                                     checked = s.privateWalletEnabled,
                                     onCheckedChange = { enable ->
                                         if (enable && !vm.hasWalletPasskey) {
@@ -1534,13 +1579,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (vm.hasWalletPasskey) "Change passkey" else "Setup passkey",
+                                            text = if (vm.hasWalletPasskey) str.changePasskey else str.setupPasskey,
                                             fontSize = 13.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = p.ink
                                         )
                                         Text(
-                                            text = if (vm.hasWalletPasskey) "Passkey is configured" else "Required before opening wallet",
+                                            text = if (vm.hasWalletPasskey) str.passkeyConfigured else str.passkeyRequiredSub,
                                             fontSize = 11.5.sp,
                                             color = p.muted
                                         )
@@ -1579,7 +1624,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = "Private Wallet",
+                                            text = str.privateWallet,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = p.accent,
@@ -1587,7 +1632,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         )
                                         Icon(
                                             imageVector = BrokenIcons.ChevronRight,
-                                            contentDescription = "Open Private Wallet",
+                                            contentDescription = str.openWalletDesc,
                                             tint = p.accent,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -1636,10 +1681,10 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                             vm.updateSettings(s.copy(ftpPort = num))
                                         }
                                     },
-                                    label = { Text("FTP port (1024–65535)") },
+                                    label = { Text(str.ftpPortLabel) },
                                     isError = portInvalid,
                                     supportingText = if (portInvalid) {
-                                        { Text("Enter a port between 1024 and 65535", fontSize = 11.sp) }
+                                        { Text(str.ftpPortError, fontSize = 11.sp) }
                                     } else null,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -1648,21 +1693,21 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 OutlinedTextField(
                                     value = s.ftpUser,
                                     onValueChange = { vm.updateSettings(s.copy(ftpUser = it)) },
-                                    label = { Text("FTP user") },
+                                    label = { Text(str.ftpUserLabel) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
                                     value = s.ftpPass,
                                     onValueChange = { vm.updateSettings(s.copy(ftpPass = it)) },
-                                    label = { Text("FTP password") },
+                                    label = { Text(str.ftpPasswordLabel) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
                                     value = s.extractDest,
                                     onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
-                                    label = { Text("Default extract folder") },
+                                    label = { Text(str.defaultExtractFolder) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1675,6 +1720,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     AppAndDeveloperMenu(vm = vm)
                 }
             }
+        }
+
+        if (showLanguageSheet) {
+            AppLanguageBottomSheet(
+                currentLanguage = s.language,
+                onSelectLanguage = { lang ->
+                    vm.updateSettings(s.copy(language = lang))
+                    showLanguageSheet = false
+                },
+                onDismiss = { showLanguageSheet = false }
+            )
         }
 
         if (showRomanizeSheet) {
@@ -1723,6 +1779,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
 @Composable
 private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val ctx = LocalContext.current
     val s = vm.settings
     val shizukuStatus = vm.shizukuState
@@ -1745,7 +1802,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
             }
             ctx.startActivity(intent)
         } catch (_: Exception) {
-            vm.showToast("Could not open link")
+            vm.showToast(str.toastCouldNotOpenLink)
         }
     }
 
@@ -1834,14 +1891,14 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 }
 
                 Text(
-                    text = "Glimpse",
+                    text = str.appName,
                     fontSize = 23.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = p.ink
                 )
 
                 Text(
-                    text = "Liquid-glass file manager & Hi-Res music player",
+                    text = str.appTagline,
                     fontSize = 13.sp,
                     color = p.muted,
                     textAlign = TextAlign.Center
@@ -1884,11 +1941,10 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         val dlCount = vm.totalGlimpseDownloads
-                        val buildLabel = if (dlCount != null) {
-                            "Build #$versionCode · ${AppUpdateManager.formatDownloadCount(dlCount)} downloads"
-                        } else {
-                            "Build #$versionCode"
-                        }
+                        val buildLabel = str.buildLabel(
+                            versionCode,
+                            dlCount?.let { AppUpdateManager.formatDownloadCount(it) }
+                        )
                         Text(
                             text = buildLabel,
                             fontSize = 12.sp,
@@ -1915,7 +1971,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("App Updates", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Text(str.appUpdates, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
                     if (hasUpdate && rel != null) {
                         Box(
                             modifier = Modifier
@@ -1925,7 +1981,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                 .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "New · ${rel.tagName}",
+                                text = str.newTagBadge(rel.tagName),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = p.accent
@@ -1935,12 +1991,12 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 }
 
                 val statusTitle = when {
-                    vm.isDownloadingUpdate -> "Downloading ${rel?.tagName ?: "update"}..."
-                    vm.isCheckingUpdate -> "Checking GitHub releases..."
-                    hasUpdate && rel != null -> "Glimpse ${rel.tagName} is available"
-                    rel != null -> "You're on the latest release (${rel.tagName})"
+                    vm.isDownloadingUpdate -> str.downloadingTag(rel?.tagName ?: "")
+                    vm.isCheckingUpdate -> str.checkingReleases
+                    hasUpdate && rel != null -> str.updateAvailableTag(rel.tagName)
+                    rel != null -> str.latestReleaseTag(rel.tagName)
                     vm.updateCheckError != null -> vm.updateCheckError!!
-                    else -> "Check GitHub for the latest APK release"
+                    else -> str.checkGithubPrompt
                 }
                 val statusSub = when {
                     vm.isDownloadingUpdate -> {
@@ -1951,9 +2007,9 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                     }
                     hasUpdate && rel != null -> {
                         val sz = if (rel.apkSizeBytes > 0L) "${formatBytes(rel.apkSizeBytes)} · " else ""
-                        "${sz}Installed: v$versionName"
+                        str.apkSizeInstalled(sz, versionName)
                     }
-                    else -> "Installed: v$versionName (Build #$versionCode)"
+                    else -> str.installedVersion(versionName, versionCode)
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2018,9 +2074,9 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                 )
                                 Text(
                                     text = when {
-                                        vm.isDownloadingUpdate -> "Downloading..."
-                                        isDownloaded -> "Install APK"
-                                        else -> "Download & Install"
+                                        vm.isDownloadingUpdate -> str.downloading
+                                        isDownloaded -> str.installApk
+                                        else -> str.downloadAndInstall
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
@@ -2043,7 +2099,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             .padding(vertical = 11.dp, horizontal = 10.dp)
                     ) {
                         Text(
-                            text = if (vm.isCheckingUpdate) "Checking..." else if (hasUpdate) "Recheck" else "Check for updates",
+                            text = if (vm.isCheckingUpdate) str.checking else if (hasUpdate) str.recheck else str.checkForUpdates,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = p.ink
@@ -2052,8 +2108,8 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 }
 
                 SwitchOptionRow(
-                    title = "Never prompt on Home",
-                    subtitle = "Hide update popups on the Home screen",
+                    title = str.neverPromptHome,
+                    subtitle = str.neverPromptHomeSub,
                     checked = vm.settings.suppressHomeUpdatePrompt,
                     onCheckedChange = { suppress ->
                         vm.updateSettings(vm.settings.copy(suppressHomeUpdatePrompt = suppress))
@@ -2065,13 +2121,13 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
         // 2. App Details Card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
-                Text("About Glimpse", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Text(str.aboutGlimpse, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
-                AboutDetailRow(label = "Package", value = ctx.packageName)
-                AboutDetailRow(label = "Framework", value = "Native Kotlin · Jetpack Compose")
-                AboutDetailRow(label = "Media Engine", value = "Hi-Res FLAC/PCM · Word-Sync Lyrics")
+                AboutDetailRow(label = str.pkgLabel, value = ctx.packageName)
+                AboutDetailRow(label = str.frameworkLabel, value = str.frameworkValue)
+                AboutDetailRow(label = str.mediaEngineLabel, value = str.mediaEngineValue)
                 AboutDetailRow(
-                    label = "GitHub Repo",
+                    label = str.githubRepoLabel,
                     value = "DhruvilGovani/Glimpse",
                     valueColor = p.accent,
                     onClick = { openExternalUrl("https://github.com/DhruvilGovani/Glimpse") }
@@ -2082,7 +2138,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
         // 3. Sole Developer Card & Social Handles
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                Text("Sole Developer", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Text(str.soleDeveloper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2119,7 +2175,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             color = p.ink
                         )
                         Text(
-                            text = "Creator, Designer & Android Developer",
+                            text = str.devRoleSubtitle,
                             fontSize = 12.sp,
                             color = p.muted
                         )
@@ -2156,22 +2212,22 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
         // 4. Advanced & Root Access (Shizuku) Card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                Text("Advanced & Root", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Text(str.advancedAndRoot, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                 SwitchOptionRow(
-                    title = "Root mode (Shizuku)",
-                    subtitle = "Browse / root filesystem, Android/data & OBB via Shizuku",
+                    title = str.rootModeShizuku,
+                    subtitle = str.rootModeSub,
                     checked = s.rootModeEnabled,
                     onCheckedChange = { enabled -> vm.setRootModeEnabled(enabled) }
                 )
 
                 val (statusText, statusColor) = when (shizukuStatus) {
-                    ShizukuConnectionState.ConnectedRoot -> "Connected · Root (UID 0)" to Color(0xFF17B88A)
-                    ShizukuConnectionState.ConnectedShell -> "Connected · ADB (UID 2000)" to Color(0xFFF59E0B)
-                    ShizukuConnectionState.Connecting -> "Connecting to Shizuku..." to p.accent
-                    ShizukuConnectionState.PermissionRequired -> "Permission required" to Color(0xFFF59E0B)
-                    ShizukuConnectionState.NotRunning -> "Shizuku not running" to Color(0xFFE5484D)
-                    ShizukuConnectionState.NotInstalled -> "Shizuku not installed" to Color(0xFFE5484D)
+                    ShizukuConnectionState.ConnectedRoot -> str.shizukuConnectedRoot to Color(0xFF17B88A)
+                    ShizukuConnectionState.ConnectedShell -> str.shizukuConnectedShell to Color(0xFFF59E0B)
+                    ShizukuConnectionState.Connecting -> str.shizukuConnecting to p.accent
+                    ShizukuConnectionState.PermissionRequired -> str.shizukuPermRequired to Color(0xFFF59E0B)
+                    ShizukuConnectionState.NotRunning -> str.shizukuNotRunning to Color(0xFFE5484D)
+                    ShizukuConnectionState.NotInstalled -> str.shizukuNotInstalled to Color(0xFFE5484D)
                 }
 
                 Row(
@@ -2179,7 +2235,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Shizuku status", fontSize = 13.sp, color = p.muted)
+                    Text(str.shizukuStatus, fontSize = 13.sp, color = p.muted)
                     Text(
                         text = statusText,
                         fontSize = 12.sp,
@@ -2194,7 +2250,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                         ShizukuConnectionState.ConnectedShell -> {
                             if (shizukuStatus == ShizukuConnectionState.ConnectedShell) {
                                 Text(
-                                    text = "Shizuku is running via ADB (Android/data & OBB unlocked). Start Shizuku with Root/Sui for full / root access.",
+                                    text = str.shizukuAdbHint,
                                     fontSize = 11.sp,
                                     color = p.muted
                                 )
@@ -2209,7 +2265,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                     .clickable { vm.openRootBrowser() }
                                     .padding(vertical = 10.dp)
                             ) {
-                                Text("Browse Root (/)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                Text(str.browseRootBtn, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
                             }
                         }
                         ShizukuConnectionState.PermissionRequired -> {
@@ -2223,7 +2279,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                     .clickable { vm.authorizeShizuku() }
                                     .padding(vertical = 10.dp)
                             ) {
-                                Text("Authorize Shizuku", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                Text(str.authorizeShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
                             }
                         }
                         ShizukuConnectionState.NotRunning -> {
@@ -2238,7 +2294,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                         .clickable { vm.openShizukuApp() }
                                         .padding(vertical = 10.dp)
                                 ) {
-                                    Text("Open Shizuku", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                    Text(str.openShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
                                 }
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -2250,7 +2306,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                         .clickable { vm.refreshShizukuStatus() }
                                         .padding(vertical = 10.dp)
                                 ) {
-                                    Text("Retry", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                    Text(str.retry, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
                                 }
                             }
                         }
@@ -2265,7 +2321,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                                     .clickable { openExternalUrl("https://shizuku.rikka.app/download/") }
                                     .padding(vertical = 10.dp)
                             ) {
-                                Text("Download Shizuku", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                Text(str.downloadShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
                             }
                         }
                         ShizukuConnectionState.Connecting -> Unit
@@ -2277,15 +2333,15 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
         // 5. Maintenance & Reset Card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                Text("Maintenance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Text(str.maintenance, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("All files access", fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text(str.allFilesAccess, fontWeight = FontWeight.SemiBold, color = p.ink)
                         Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
                     }
                     Text(
-                        text = if (vm.hasAccess) "Granted" else "Required",
+                        text = if (vm.hasAccess) str.grantedLabel else str.requiredLabel,
                         fontWeight = FontWeight.Bold,
                         color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
                     )
@@ -2293,9 +2349,9 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Thumbnail & media cache", color = p.ink)
+                        Text(str.thumbMediaCache, color = p.ink)
                         Text(
-                            text = if (vm.thumbCacheBytes > 0L) "${formatBytes(vm.thumbCacheBytes)} cached · 30 MB limit" else "Empty · 30 MB limit",
+                            text = if (vm.thumbCacheBytes > 0L) str.cacheStatus(formatBytes(vm.thumbCacheBytes)) else str.cacheEmptyLimit,
                             fontSize = 11.sp,
                             color = p.muted
                         )
@@ -2309,7 +2365,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                             .clickable(interactionSource = clearInteraction, indication = null) { vm.clearThumbnailCache() }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
-                        Text("Clear cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                        Text(str.clearCache, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
                     }
                 }
 
@@ -2323,7 +2379,7 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                         .clickable { vm.resetAllSettings() }
                         .padding(vertical = 11.dp)
                 ) {
-                    Text("Reset all settings to defaults", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                    Text(str.resetAllSettings, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
                 }
             }
         }
@@ -2441,10 +2497,11 @@ private fun DeveloperHandleTile(
 @Composable
 fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     OverlayShell(title = item.name, vm = vm, onBack = { vm.popOverlay() }) {
         Column(modifier = Modifier.fillMaxSize()) {
             Text(
-                text = "${vm.zipEntries.size} items, ${formatBytes(item.size)} compressed",
+                text = str.zipSummary(vm.zipEntries.size, formatBytes(item.size)),
                 fontSize = 13.sp,
                 color = p.muted
             )
@@ -2452,7 +2509,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
 
             if (vm.zipEntries.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Text("Empty or unsupported archive format (supports .zip).", color = p.muted, textAlign = TextAlign.Center)
+                    Text(str.zipEmptyOrUnsupported, color = p.muted, textAlign = TextAlign.Center)
                 }
             } else {
                 LazyColumn(
@@ -2473,7 +2530,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.name, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (entry.isDir) "Folder" else formatBytes(entry.size), fontSize = 12.sp, color = p.muted)
+                                    Text(if (entry.isDir) str.folderLabel else formatBytes(entry.size), fontSize = 12.sp, color = p.muted)
                                 }
                             }
                         }
@@ -2498,7 +2555,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                             .fillMaxWidth()
                             .padding(vertical = 13.dp)
                     ) {
-                        Text("Extract here", fontWeight = FontWeight.Bold, color = p.ink)
+                        Text(str.extractHere, fontWeight = FontWeight.Bold, color = p.ink)
                     }
                 }
                 GlassCard(
@@ -2517,7 +2574,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 13.dp)
                     ) {
-                        Text("Extract to ${vm.settings.extractDest}", fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(str.extractTo(vm.settings.extractDest), fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -2529,6 +2586,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
 @Composable
 fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var bitmap by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf<Bitmap?>(null) }
     var isLoading by remember(item.fullRelativePath, item.modifiedMs) { mutableStateOf(true) }
     var scale by remember(item.fullRelativePath) { mutableStateOf(1f) }
@@ -2566,11 +2624,11 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
             val currentBmp = bitmap
             if (isLoading) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Loading image...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                    Text(str.loadingImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
                 }
             } else if (currentBmp == null || currentBmp.isRecycled) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Unable to load image.", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                    Text(str.unableToLoadImage, color = Color(0xB3FFFFFF), fontSize = 14.sp)
                 }
             } else {
                 Image(
@@ -2625,7 +2683,7 @@ fun ImagePreviewOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = BrokenIcons.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = str.back,
                         tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
@@ -2675,6 +2733,7 @@ private fun AppFontBottomSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val builtInFonts = remember { AppFont.entries.filter { it != AppFont.Custom } }
     val hasCustomFont = !customFontPath.isNullOrEmpty()
     val customFamily = remember(customFontPath) {
@@ -2689,13 +2748,13 @@ private fun AppFontBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "App font",
+                text = str.appFont,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = p.ink
             )
             Text(
-                text = "Applies across Glimpse (Music Player keeps Poppins).",
+                text = str.appFontSheetDesc,
                 fontSize = 12.sp,
                 color = p.muted,
                 modifier = Modifier.padding(bottom = 4.dp)
@@ -2728,7 +2787,7 @@ private fun AppFontBottomSheet(
                             color = if (selected) p.accent else p.ink
                         )
                         Text(
-                            text = "The quick brown fox · 128 GB",
+                            text = str.appFontSample,
                             fontSize = 12.sp,
                             fontFamily = previewFamily,
                             color = p.muted
@@ -2737,7 +2796,7 @@ private fun AppFontBottomSheet(
                     if (selected) {
                         Icon(
                             imageVector = BrokenIcons.Check,
-                            contentDescription = "Selected",
+                            contentDescription = str.selectedLabel,
                             tint = p.accent,
                             modifier = Modifier.size(20.dp)
                         )
@@ -2764,7 +2823,7 @@ private fun AppFontBottomSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = customFontName ?: "Custom font",
+                            text = customFontName ?: str.customFontFallback,
                             fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             fontFamily = customFamily,
@@ -2773,7 +2832,7 @@ private fun AppFontBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Imported .ttf · 128 GB",
+                            text = str.importedTtfSample,
                             fontSize = 12.sp,
                             fontFamily = customFamily,
                             color = p.muted
@@ -2782,7 +2841,7 @@ private fun AppFontBottomSheet(
                     if (selected) {
                         Icon(
                             imageVector = BrokenIcons.Check,
-                            contentDescription = "Selected",
+                            contentDescription = str.selectedLabel,
                             tint = p.accent,
                             modifier = Modifier.size(20.dp)
                         )
@@ -2797,7 +2856,7 @@ private fun AppFontBottomSheet(
                     ) {
                         Icon(
                             imageVector = BrokenIcons.Close,
-                            contentDescription = "Remove custom font",
+                            contentDescription = str.removeCustomFontDesc,
                             tint = Color(0xFFE5484D),
                             modifier = Modifier.size(16.dp)
                         )
@@ -2828,11 +2887,123 @@ private fun AppFontBottomSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = if (hasCustomFont) "Replace .ttf font" else "Import .ttf font",
+                        text = if (hasCustomFont) str.replaceTtfFont else str.importTtfFont,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.accent
                     )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun AppLanguageBottomSheet(
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = str.appLanguage,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.ink
+            )
+            Text(
+                text = str.appLanguageSheetDesc,
+                fontSize = 12.sp,
+                color = p.muted,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+
+            AppLanguage.entries.forEach { lang ->
+                val selected = currentLanguage == lang
+                val badge = when (lang) {
+                    AppLanguage.Auto -> "A"
+                    AppLanguage.English -> "EN"
+                    AppLanguage.Hindi -> "हि"
+                    AppLanguage.Spanish -> "ES"
+                    AppLanguage.French -> "FR"
+                    AppLanguage.German -> "DE"
+                    AppLanguage.Portuguese -> "PT"
+                }
+                val primaryLabel = if (lang == AppLanguage.Auto) {
+                    str.languageSystem
+                } else {
+                    lang.nativeLabel
+                }
+                val secondaryLabel = if (lang == AppLanguage.Auto) {
+                    resolveSystemLanguage().nativeLabel
+                } else {
+                    str.languageEnglishOrLocalizedName(lang)
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) p.accentSoft else Color(0x1C808080))
+                        .border(
+                            width = if (selected) 1.2.dp else 1.dp,
+                            color = if (selected) p.accent else p.cardBorder,
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                        .clickable { onSelectLanguage(lang) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) p.accent.copy(alpha = 0.22f) else Color(0x24808080))
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) p.accent else p.ink
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = primaryLabel,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (selected) p.accent else p.ink
+                        )
+                        if (secondaryLabel != primaryLabel) {
+                            Text(
+                                text = secondaryLabel,
+                                fontSize = 12.sp,
+                                color = p.muted
+                            )
+                        }
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = BrokenIcons.Check,
+                            contentDescription = str.selectedLabel,
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 

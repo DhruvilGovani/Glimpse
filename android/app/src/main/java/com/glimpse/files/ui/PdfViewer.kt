@@ -108,6 +108,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.PdfExportFormat
 import com.glimpse.files.data.PdfExporter
@@ -1248,6 +1249,7 @@ fun PdfViewerOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -1329,7 +1331,7 @@ fun PdfViewerOverlayScreen(
             currentPage = 0
             isOpening = false
         }.onFailure { err ->
-            loadError = err.message ?: "Unable to open PDF"
+            loadError = err.message ?: str.unableToOpenPdf
             isOpening = false
         }
     }
@@ -1489,9 +1491,9 @@ fun PdfViewerOverlayScreen(
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("PDF Text", copied))
-            vm.showToast("Copied to clipboard")
+            vm.showToast(str.toastCopiedClipboard)
         } catch (_: Exception) {
-            vm.showToast("Could not copy text")
+            vm.showToast(str.toastCouldNotCopyText)
         }
         textSelection = null
     }
@@ -1523,19 +1525,19 @@ fun PdfViewerOverlayScreen(
         if (newStrokes.isNotEmpty()) {
             pushUndo(sel.pageIndex)
             strokesByPage[sel.pageIndex] = strokesByPage[sel.pageIndex].orEmpty() + newStrokes
-            vm.showToast("Highlighted selection")
+            vm.showToast(str.toastHighlightedSelection)
         }
         textSelection = null
     }
 
-    fun copyPdfTextToClipboard(text: String, toast: String = "Copied to clipboard") {
+    fun copyPdfTextToClipboard(text: String, toast: String = str.toastCopiedClipboard) {
         if (text.isBlank()) return
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("PDF Element", text))
             vm.showToast(toast)
         } catch (_: Exception) {
-            vm.showToast("Could not copy text")
+            vm.showToast(str.toastCouldNotCopyText)
         }
     }
 
@@ -1552,7 +1554,12 @@ fun PdfViewerOverlayScreen(
         )
         pushUndo(elSel.pageIndex)
         strokesByPage[elSel.pageIndex] = strokesByPage[elSel.pageIndex].orEmpty() + stroke
-        vm.showToast("Highlighted ${el.kind.label.lowercase()}")
+        val elLabel = when (el.kind) {
+            PdfElementKind.Image -> str.imageLabel
+            PdfElementKind.Table -> str.tableLabel
+            PdfElementKind.TextBlock -> str.textBlockLabel
+        }
+        vm.showToast(str.toastHighlightElement(elLabel))
         elementSelection = null
     }
 
@@ -1562,7 +1569,7 @@ fun PdfViewerOverlayScreen(
         val el = elSel.element
         val base = item.name.substringBeforeLast('.', item.name)
         scope.launch {
-            processingLabel = if (shareAfter) "Preparing image..." else "Saving image..."
+            processingLabel = if (shareAfter) str.preparingImage else str.savingImage
             val outFile = if (shareAfter) {
                 File(context.cacheDir, "${base}_p${elSel.pageIndex + 1}_img_${System.currentTimeMillis()}.png")
             } else {
@@ -1581,10 +1588,10 @@ fun PdfViewerOverlayScreen(
                 if (shareAfter) {
                     vm.shareFileWithMime(saved, "image/png")
                 } else {
-                    vm.onPdfExported(saved, "Saved ${saved.name}")
+                    vm.onPdfExported(saved, str.savedName(saved.name))
                 }
             }.onFailure { err ->
-                vm.showToast(err.message ?: "Could not export image")
+                vm.showToast(err.message ?: str.toastCouldNotExportImage)
             }
             elementSelection = null
         }
@@ -1592,13 +1599,13 @@ fun PdfViewerOverlayScreen(
 
     fun saveAnnotatedPdf() {
         if (!hasAnyMarkup) {
-            vm.showToast("Draw markup on a page before saving")
+            vm.showToast(str.toastDrawMarkupFirstPage)
             return
         }
         val base = item.name.substringBeforeLast('.', item.name)
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "${base}_marked.pdf")
         scope.launch {
-            processingLabel = "Saving annotated PDF..."
+            processingLabel = str.savingAnnotatedPdf
             val snapshot = strokesByPage.mapValues { it.value.toList() }
             val res = renderProcessedPdf(
                 sourceFile = activeFile,
@@ -1607,14 +1614,14 @@ fun PdfViewerOverlayScreen(
                 jpegQuality = null,
                 strokesByPage = snapshot,
                 onProgress = { cur, tot ->
-                    processingLabel = "Saving page $cur / $tot..."
+                    processingLabel = str.savingPageProgress(cur, tot)
                 }
             )
             processingLabel = null
             res.onSuccess { saved ->
-                vm.onPdfExported(saved, "Saved ${saved.name}")
+                vm.onPdfExported(saved, str.savedName(saved.name))
             }.onFailure { err ->
-                vm.showToast("Save failed: ${err.message ?: "error"}")
+                vm.showToast(str.toastSaveFailed(err.message ?: str.errGeneric))
             }
         }
     }
@@ -1626,7 +1633,7 @@ fun PdfViewerOverlayScreen(
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "${base}_compressed.pdf")
         val origSize = activeFile.length().coerceAtLeast(1L)
         scope.launch {
-            processingLabel = "Compressing PDF..."
+            processingLabel = str.compressingPdf
             val snapshot = strokesByPage.mapValues { it.value.toList() }
             val res = renderProcessedPdf(
                 sourceFile = activeFile,
@@ -1635,7 +1642,7 @@ fun PdfViewerOverlayScreen(
                 jpegQuality = level.jpegQuality,
                 strokesByPage = snapshot,
                 onProgress = { cur, tot ->
-                    processingLabel = "Compressing page $cur / $tot..."
+                    processingLabel = str.compressingPageProgress(cur, tot)
                 }
             )
             processingLabel = null
@@ -1643,13 +1650,13 @@ fun PdfViewerOverlayScreen(
                 val newSize = compressed.length()
                 val msg = if (newSize < origSize) {
                     val pct = (((origSize - newSize) * 100L) / origSize).coerceIn(1L, 99L)
-                    "Saved ${compressed.name} (${formatBytes(origSize)} -> ${formatBytes(newSize)}, -$pct%)"
+                    str.savedSizeReduction(compressed.name, formatBytes(origSize), formatBytes(newSize), pct)
                 } else {
-                    "Saved ${compressed.name} (${formatBytes(newSize)})"
+                    str.savedWithSize(compressed.name, formatBytes(newSize))
                 }
                 vm.onPdfExported(compressed, msg)
             }.onFailure { err ->
-                vm.showToast("Compression failed: ${err.message ?: "error"}")
+                vm.showToast(str.toastCompressionFailed(err.message ?: str.errGeneric))
             }
         }
     }
@@ -1659,7 +1666,7 @@ fun PdfViewerOverlayScreen(
         settingsPage = PdfSettingsPage.Main
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
-            vm.showToast("System print service unavailable")
+            vm.showToast(str.toastPrintUnavailable)
             return
         }
         val jobName = item.name.substringBeforeLast('.', item.name).ifBlank { "Glimpse PDF" }
@@ -1671,11 +1678,11 @@ fun PdfViewerOverlayScreen(
                     PrintAttributes.Builder().build()
                 )
             } catch (_: Exception) {
-                vm.showToast("Could not open print dialog")
+                vm.showToast(str.toastCouldNotOpenPrint)
             }
         } else {
             scope.launch {
-                processingLabel = "Preparing PDF for print..."
+                processingLabel = str.preparingPdfPrint
                 val tempPrint = File(context.cacheDir, "glimpse_print_${System.currentTimeMillis()}.pdf")
                 val snapshot = strokesByPage.mapValues { it.value.toList() }
                 val res = renderProcessedPdf(
@@ -1685,7 +1692,7 @@ fun PdfViewerOverlayScreen(
                     jpegQuality = null,
                     strokesByPage = snapshot,
                     onProgress = { cur, tot ->
-                        processingLabel = "Preparing page $cur / $tot..."
+                        processingLabel = str.preparingPageProgress(cur, tot)
                     }
                 )
                 processingLabel = null
@@ -1697,10 +1704,10 @@ fun PdfViewerOverlayScreen(
                             PrintAttributes.Builder().build()
                         )
                     } catch (_: Exception) {
-                        vm.showToast("Could not open print dialog")
+                        vm.showToast(str.toastCouldNotOpenPrint)
                     }
                 }.onFailure {
-                    vm.showToast("Could not prepare annotated PDF for printing")
+                    vm.showToast(str.toastCouldNotPrepPdfPrint)
                 }
             }
         }
@@ -1712,14 +1719,19 @@ fun PdfViewerOverlayScreen(
         val base = item.name.substringBeforeLast('.', item.name)
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "$base.${format.extension}")
         val snapshot = strokesByPage.mapValues { it.value.toList() }
+        val fmtLabel = when (format) {
+            PdfExportFormat.Docx -> str.exportDocx
+            PdfExportFormat.Pptx -> str.exportPptx
+            PdfExportFormat.PlainText -> str.exportTxt
+        }
         scope.launch {
-            processingLabel = "Exporting to ${format.label}..."
+            processingLabel = str.exportingToFormat(fmtLabel)
             val res = when (format) {
                 PdfExportFormat.PlainText -> PdfExporter.exportToPlainText(
                     ctx = context.applicationContext,
                     sourceFile = activeFile,
                     destFile = targetFile,
-                    onProgress = { cur, tot -> processingLabel = "Extracting page $cur / $tot..." }
+                    onProgress = { cur, tot -> processingLabel = str.extractingPageProgress(cur, tot) }
                 )
                 PdfExportFormat.Docx -> PdfExporter.exportToDocx(
                     ctx = context.applicationContext,
@@ -1729,7 +1741,7 @@ fun PdfViewerOverlayScreen(
                         val pageStrokes = snapshot[idx].orEmpty()
                         if (pageStrokes.isNotEmpty()) drawStrokesOnAndroidCanvas(c, pw, ph, pageStrokes)
                     },
-                    onProgress = { cur, tot -> processingLabel = "Exporting DOCX $cur / $tot..." }
+                    onProgress = { cur, tot -> processingLabel = str.exportingDocxProgress(cur, tot) }
                 )
                 PdfExportFormat.Pptx -> PdfExporter.exportToPptx(
                     sourceFile = activeFile,
@@ -1738,14 +1750,14 @@ fun PdfViewerOverlayScreen(
                         val pageStrokes = snapshot[idx].orEmpty()
                         if (pageStrokes.isNotEmpty()) drawStrokesOnAndroidCanvas(c, pw, ph, pageStrokes)
                     },
-                    onProgress = { cur, tot -> processingLabel = "Building slide $cur / $tot..." }
+                    onProgress = { cur, tot -> processingLabel = str.buildingSlideProgress(cur, tot) }
                 )
             }
             processingLabel = null
             res.onSuccess { exported ->
-                vm.onPdfExported(exported, "Exported ${exported.name}")
+                vm.onPdfExported(exported, str.exportedName(exported.name))
             }.onFailure { err ->
-                vm.showToast(err.message ?: "Export failed")
+                vm.showToast(err.message ?: str.toastExportFailed)
             }
         }
     }
@@ -1757,7 +1769,7 @@ fun PdfViewerOverlayScreen(
             vm.sharePdfFile(activeFile)
         } else {
             scope.launch {
-                processingLabel = "Preparing PDF to share..."
+                processingLabel = str.preparingPdfShare
                 val tempShare = File(context.cacheDir, "glimpse_share_${System.currentTimeMillis()}.pdf")
                 val snapshot = strokesByPage.mapValues { it.value.toList() }
                 val res = renderProcessedPdf(
@@ -1767,14 +1779,14 @@ fun PdfViewerOverlayScreen(
                     jpegQuality = null,
                     strokesByPage = snapshot,
                     onProgress = { cur, tot ->
-                        processingLabel = "Preparing page $cur / $tot..."
+                        processingLabel = str.preparingPageProgress(cur, tot)
                     }
                 )
                 processingLabel = null
                 res.onSuccess { readyFile ->
                     vm.sharePdfFile(readyFile)
                 }.onFailure {
-                    vm.showToast("Could not prepare annotated PDF to share")
+                    vm.showToast(str.toastCouldNotPrepPdfShare)
                 }
             }
         }
@@ -1822,7 +1834,7 @@ fun PdfViewerOverlayScreen(
         val activeEngine = engine
         if (isOpening) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Opening PDF...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                Text(str.openingPdf, color = Color(0xB3FFFFFF), fontSize = 14.sp)
             }
         } else if (loadError != null || activeEngine == null) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(32.dp)) {
@@ -1831,7 +1843,7 @@ fun PdfViewerOverlayScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = loadError ?: "Unable to render this PDF.",
+                        text = loadError ?: str.unableToRenderPdf,
                         color = Color(0xCCFFFFFF),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
@@ -1844,7 +1856,7 @@ fun PdfViewerOverlayScreen(
                             .clickable { vm.repo.openFile(item) }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
-                        Text("Open externally", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(str.openExternally, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -2078,7 +2090,7 @@ fun PdfViewerOverlayScreen(
                                     elementSelection = newEl
                                 },
                                 onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
-                                onNoTextFound = { vm.showToast("No selectable text on this page") },
+                                onNoTextFound = { vm.showToast(str.toastNoSelectableTextPage) },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
                                 activeTool = activeTool,
@@ -2177,7 +2189,7 @@ fun PdfViewerOverlayScreen(
                                     elementSelection = newEl
                                 },
                                 onDraggingHandleChange = { dragging -> isDraggingSelectionHandle = dragging },
-                                onNoTextFound = { vm.showToast("No selectable text on this page") },
+                                onNoTextFound = { vm.showToast(str.toastNoSelectableTextPage) },
                                 onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                                 markupEnabled = markupEnabled,
                                 activeTool = activeTool,
@@ -2271,7 +2283,7 @@ fun PdfViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = str.back,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -2304,7 +2316,7 @@ fun PdfViewerOverlayScreen(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Find in PDF...",
+                                        text = str.findInPdf,
                                         color = Color(0x88FFFFFF),
                                         fontSize = 14.sp,
                                         maxLines = 1
@@ -2351,7 +2363,7 @@ fun PdfViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = str.clearSearchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -2379,7 +2391,7 @@ fun PdfViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Search,
-                                    contentDescription = "Find in PDF",
+                                    contentDescription = str.findInPdf,
                                     tint = Color.White,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -2404,7 +2416,7 @@ fun PdfViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.Settings,
-                                contentDescription = "PDF settings",
+                                contentDescription = str.pdfSettingsDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -2429,8 +2441,8 @@ fun PdfViewerOverlayScreen(
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         val matchStatusText = when {
-                            isSearchingPdf -> "Searching..."
-                            searchMatches.isEmpty() -> "No matches"
+                            isSearchingPdf -> str.searching
+                            searchMatches.isEmpty() -> str.noMatches
                             else -> "${activeMatchIndex + 1} / ${searchMatches.size}"
                         }
                         Text(
@@ -2453,7 +2465,7 @@ fun PdfViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronLeft,
-                                    contentDescription = "Previous match",
+                                    contentDescription = str.prevMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -2471,7 +2483,7 @@ fun PdfViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronRight,
-                                    contentDescription = "Next match",
+                                    contentDescription = str.nextMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -2504,7 +2516,8 @@ fun PdfViewerOverlayScreen(
                     } else {
                         PdfViewMode.Continuous
                     }
-                    vm.showToast("View: ${viewMode.label}")
+                    val vLabel = if (viewMode == PdfViewMode.Continuous) str.viewContinuous else str.viewSingle
+                    vm.showToast(str.toastViewMode(vLabel))
                 },
                 onToggleMarkup = {
                     markupEnabled = !markupEnabled
@@ -2566,14 +2579,14 @@ fun PdfViewerOverlayScreen(
             ) {
                 SelectionActionPill(
                     icon = BrokenIcons.ContentCopy,
-                    label = "Copy",
+                    label = str.copy,
                     accentColor = p.accent,
                     highlighted = true,
                     onClick = { copyCurrentTextSelection() }
                 )
                 SelectionActionPill(
                     icon = BrokenIcons.Highlight,
-                    label = "Highlight",
+                    label = str.highlight,
                     accentColor = Color(0xFFFFD60A),
                     highlighted = false,
                     onClick = { highlightCurrentTextSelection() }
@@ -2581,7 +2594,7 @@ fun PdfViewerOverlayScreen(
                 if (containingEl != null && curSel != null) {
                     SelectionActionPill(
                         icon = BrokenIcons.FitScreen,
-                        label = if (containingEl.kind == PdfElementKind.Table) "Table" else "Block",
+                        label = if (containingEl.kind == PdfElementKind.Table) str.tableLabel else str.blockLabel,
                         accentColor = Color.White,
                         highlighted = false,
                         onClick = {
@@ -2592,7 +2605,7 @@ fun PdfViewerOverlayScreen(
                 }
                 SelectionActionPill(
                     icon = BrokenIcons.Check,
-                    label = "All",
+                    label = str.allLabel,
                     accentColor = Color.White,
                     highlighted = false,
                     onClick = {
@@ -2613,7 +2626,7 @@ fun PdfViewerOverlayScreen(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.Close,
-                        contentDescription = "Clear selection",
+                        contentDescription = str.clearSelectionDesc,
                         tint = Color.White,
                         modifier = Modifier.size(15.dp)
                     )
@@ -2642,8 +2655,13 @@ fun PdfViewerOverlayScreen(
                         .border(1.dp, p.accent.copy(alpha = 0.55f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
+                    val elTitle = when (el.kind) {
+                        PdfElementKind.Image -> str.imageLabel
+                        PdfElementKind.Table -> str.tableLabel
+                        PdfElementKind.TextBlock -> str.textBlockLabel
+                    }
                     Text(
-                        text = el.kind.label,
+                        text = elTitle,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.accent,
@@ -2652,14 +2670,14 @@ fun PdfViewerOverlayScreen(
                     if (el.kind == PdfElementKind.Image) {
                         SelectionActionPill(
                             icon = BrokenIcons.Save,
-                            label = "Save",
+                            label = str.save,
                             accentColor = p.accent,
                             highlighted = true,
                             onClick = { exportSelectedPdfImageElement(shareAfter = false) }
                         )
                         SelectionActionPill(
                             icon = BrokenIcons.Share,
-                            label = "Share",
+                            label = str.share,
                             accentColor = Color.White,
                             highlighted = false,
                             onClick = { exportSelectedPdfImageElement(shareAfter = true) }
@@ -2668,13 +2686,13 @@ fun PdfViewerOverlayScreen(
                         if (el.text.isNotBlank()) {
                             SelectionActionPill(
                                 icon = BrokenIcons.ContentCopy,
-                                label = if (el.kind == PdfElementKind.Table) "Copy table" else "Copy text",
+                                label = if (el.kind == PdfElementKind.Table) str.copyTable else str.copyText,
                                 accentColor = p.accent,
                                 highlighted = true,
                                 onClick = {
                                     copyPdfTextToClipboard(
                                         el.text,
-                                        if (el.kind == PdfElementKind.Table) "Copied table to clipboard" else "Copied text to clipboard"
+                                        if (el.kind == PdfElementKind.Table) str.toastCopiedTable else str.toastCopiedText
                                     )
                                     elementSelection = null
                                 }
@@ -2682,7 +2700,7 @@ fun PdfViewerOverlayScreen(
                         }
                         SelectionActionPill(
                             icon = BrokenIcons.Highlight,
-                            label = "Highlight",
+                            label = str.highlight,
                             accentColor = Color(0xFFFFD60A),
                             highlighted = false,
                             onClick = { highlightSelectedPdfElement() }
@@ -2698,7 +2716,7 @@ fun PdfViewerOverlayScreen(
                     ) {
                         Icon(
                             imageVector = BrokenIcons.Close,
-                            contentDescription = "Clear element selection",
+                            contentDescription = str.clearSelectionDesc,
                             tint = Color.White,
                             modifier = Modifier.size(15.dp)
                         )
@@ -2748,7 +2766,7 @@ fun PdfViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronLeft,
-                                contentDescription = "Previous page",
+                                contentDescription = str.prevPageDesc,
                                 tint = if (currentPage > 0) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -2779,7 +2797,7 @@ fun PdfViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronRight,
-                                contentDescription = "Next page",
+                                contentDescription = str.nextPageDesc,
                                 tint = if (currentPage < totalPages - 1) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -3300,17 +3318,18 @@ private fun PdfPageSurface(
             .then(handleDragModifier)
             .then(textSelectModifier)
     ) {
+        val str = LocalAppStrings.current
         val currentBmp = bitmap
         if (currentBmp != null && !currentBmp.isRecycled) {
             Image(
                 bitmap = currentBmp.asImageBitmap(),
-                contentDescription = "Page ${pageIndex + 1}",
+                contentDescription = str.pageNum(pageIndex + 1),
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Text(
-                text = "Page ${pageIndex + 1}",
+                text = str.pageNum(pageIndex + 1),
                 fontSize = 12.sp,
                 color = Color(0x66000000)
             )
@@ -3525,6 +3544,7 @@ private fun PdfSettingsCompactPopup(
     onShare: () -> Unit,
     onPrint: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -3540,8 +3560,8 @@ private fun PdfSettingsCompactPopup(
                 // 1. View as (Tap switch: Continuous <-> Single)
                 PdfSettingsChip(
                     icon = if (viewMode == PdfViewMode.Continuous) BrokenIcons.ViewStream else BrokenIcons.PageSingle,
-                    title = "View as",
-                    value = viewMode.label,
+                    title = str.viewAs,
+                    value = if (viewMode == PdfViewMode.Continuous) str.viewContinuous else str.viewSingle,
                     highlighted = viewMode == PdfViewMode.SinglePage,
                     accentColor = accentColor,
                     onClick = onToggleViewMode
@@ -3550,8 +3570,8 @@ private fun PdfSettingsCompactPopup(
                 // 2. Markup (Pen, Highlighter, Pointer, Eraser)
                 PdfSettingsChip(
                     icon = BrokenIcons.Brush,
-                    title = "Markup",
-                    value = if (markupEnabled) "On" else "Off",
+                    title = str.markup,
+                    value = if (markupEnabled) str.onLabel else str.offLabel,
                     highlighted = markupEnabled,
                     accentColor = accentColor,
                     onClick = onToggleMarkup
@@ -3560,7 +3580,7 @@ private fun PdfSettingsCompactPopup(
                 // 3. Compress PDF (clean outer chip without MB label)
                 PdfSettingsChip(
                     icon = BrokenIcons.Compress,
-                    title = "Compress PDF",
+                    title = str.compressPdf,
                     value = "",
                     showChevron = true,
                     onClick = onOpenCompressSubmenu
@@ -3569,7 +3589,7 @@ private fun PdfSettingsCompactPopup(
                 // 4. Export in (DOCX, PPTX, Plain text)
                 PdfSettingsChip(
                     icon = BrokenIcons.Export,
-                    title = "Export in",
+                    title = str.exportIn,
                     value = "",
                     showChevron = true,
                     onClick = onOpenExportSubmenu
@@ -3578,7 +3598,7 @@ private fun PdfSettingsCompactPopup(
                 // 5. Share (Android native share sheet)
                 PdfSettingsChip(
                     icon = BrokenIcons.Share,
-                    title = "Share",
+                    title = str.share,
                     value = "",
                     onClick = onShare
                 )
@@ -3586,8 +3606,8 @@ private fun PdfSettingsCompactPopup(
                 // 6. Print (Android system print menu)
                 PdfSettingsChip(
                     icon = BrokenIcons.Print,
-                    title = "Print",
-                    value = "System",
+                    title = str.print,
+                    value = str.systemPrint,
                     onClick = onPrint
                 )
             }
@@ -3604,12 +3624,12 @@ private fun PdfSettingsCompactPopup(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = str.back,
                         tint = Color.White,
                         modifier = Modifier.size(17.dp)
                     )
                     Text(
-                        text = "Export in",
+                        text = str.exportIn,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -3617,6 +3637,16 @@ private fun PdfSettingsCompactPopup(
                 }
 
                 PdfExportFormat.entries.forEach { fmt ->
+                    val fmtLabel = when (fmt) {
+                        PdfExportFormat.Docx -> str.exportDocx
+                        PdfExportFormat.Pptx -> str.exportPptx
+                        PdfExportFormat.PlainText -> str.exportTxt
+                    }
+                    val fmtDetail = when (fmt) {
+                        PdfExportFormat.Docx -> str.exportDocxDetail
+                        PdfExportFormat.Pptx -> str.exportPptxDetail
+                        PdfExportFormat.PlainText -> str.exportTxtDetail
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3627,13 +3657,13 @@ private fun PdfSettingsCompactPopup(
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = fmt.label,
+                            text = fmtLabel,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
                         )
                         Text(
-                            text = fmt.detail,
+                            text = fmtDetail,
                             fontSize = 11.sp,
                             color = Color(0xA6FFFFFF)
                         )
@@ -3653,12 +3683,12 @@ private fun PdfSettingsCompactPopup(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = str.back,
                         tint = Color.White,
                         modifier = Modifier.size(17.dp)
                     )
                     Text(
-                        text = "Compress PDF",
+                        text = str.compressPdf,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -3666,13 +3696,23 @@ private fun PdfSettingsCompactPopup(
                 }
 
                 Text(
-                    text = "Current size: $fileSizeLabel",
+                    text = str.currentSize(fileSizeLabel),
                     fontSize = 11.sp,
                     color = Color(0x99FFFFFF),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
                 PdfCompressLevel.entries.forEach { level ->
+                    val lvlLabel = when (level) {
+                        PdfCompressLevel.Light -> str.compressLight
+                        PdfCompressLevel.Balanced -> str.compressBalanced
+                        PdfCompressLevel.Maximum -> str.compressMax
+                    }
+                    val lvlDetail = when (level) {
+                        PdfCompressLevel.Light -> str.compressLightDetail
+                        PdfCompressLevel.Balanced -> str.compressBalancedDetail
+                        PdfCompressLevel.Maximum -> str.compressMaxDetail
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3683,13 +3723,13 @@ private fun PdfSettingsCompactPopup(
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = level.label,
+                            text = lvlLabel,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
                         )
                         Text(
-                            text = level.detail,
+                            text = lvlDetail,
                             fontSize = 11.sp,
                             color = Color(0xA6FFFFFF)
                         )
@@ -3785,6 +3825,7 @@ private fun PdfMarkupToolbar(
     onSave: () -> Unit,
     onDone: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val swatches = remember(activeTool) {
         if (activeTool == PdfMarkupTool.Highlighter) {
             listOf(
@@ -3827,6 +3868,12 @@ private fun PdfMarkupToolbar(
             )
             tools.forEach { (tool, icon) ->
                 val selected = tool == activeTool
+                val tLabel = when (tool) {
+                    PdfMarkupTool.Pen -> str.toolPen
+                    PdfMarkupTool.Highlighter -> str.toolHighlight
+                    PdfMarkupTool.Pointer -> str.toolPointer
+                    PdfMarkupTool.Eraser -> str.toolEraser
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -3844,12 +3891,12 @@ private fun PdfMarkupToolbar(
                 ) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = tool.label,
+                        contentDescription = tLabel,
                         tint = if (selected) accentColor else Color.White,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = tool.label,
+                        text = tLabel,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (selected) accentColor else Color.White,
@@ -3924,9 +3971,9 @@ private fun PdfMarkupToolbar(
                     ) {
                         Text(
                             text = when (thicknessLevel) {
-                                0 -> "Size S"
-                                1 -> "Size M"
-                                else -> "Size L"
+                                0 -> str.sizeS
+                                1 -> str.sizeM
+                                else -> str.sizeL
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -3949,7 +3996,7 @@ private fun PdfMarkupToolbar(
             ) {
                 MarkupActionIconBtn(
                     icon = BrokenIcons.ChevronLeft,
-                    desc = "Previous page",
+                    desc = str.prevPageDesc,
                     enabled = currentPage > 0,
                     onClick = onPrevPage
                 )
@@ -3961,7 +4008,7 @@ private fun PdfMarkupToolbar(
                 )
                 MarkupActionIconBtn(
                     icon = BrokenIcons.ChevronRight,
-                    desc = "Next page",
+                    desc = str.nextPageDesc,
                     enabled = currentPage < totalPages - 1,
                     onClick = onNextPage
                 )
@@ -3973,19 +4020,19 @@ private fun PdfMarkupToolbar(
             ) {
                 MarkupActionIconBtn(
                     icon = BrokenIcons.Undo,
-                    desc = "Undo",
+                    desc = str.undo,
                     enabled = canUndo,
                     onClick = onUndo
                 )
                 MarkupActionIconBtn(
                     icon = BrokenIcons.Redo,
-                    desc = "Redo",
+                    desc = str.redo,
                     enabled = canRedo,
                     onClick = onRedo
                 )
                 MarkupActionIconBtn(
                     icon = BrokenIcons.Save,
-                    desc = "Save annotated PDF",
+                    desc = str.saveAnnotatedPdfDesc,
                     enabled = hasAnyMarkup,
                     tint = if (hasAnyMarkup) accentColor else Color(0x4DFFFFFF),
                     onClick = onSave
@@ -3999,7 +4046,7 @@ private fun PdfMarkupToolbar(
                         .clickable(onClick = onDone)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                    Text(str.done, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                 }
             }
         }

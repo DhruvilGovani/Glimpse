@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var showAddPicker by remember { mutableStateOf(false) }
     var actionWalletItem by remember { mutableStateOf<WalletItem?>(null) }
     var isSearchOpen by remember { mutableStateOf(false) }
@@ -99,7 +100,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
             ) {
                 GlassCircleButton(
                     icon = BrokenIcons.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = str.back,
                     onClick = {
                         if (isSearchOpen) {
                             isSearchOpen = false
@@ -136,7 +137,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                             ) {
                                 if (vm.walletSearchQuery.isEmpty()) {
                                     Text(
-                                        text = "Search in Private Wallet...",
+                                        text = str.searchInWallet,
                                         color = p.muted,
                                         fontSize = 14.sp,
                                         maxLines = 1
@@ -160,7 +161,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                             }
                             Icon(
                                 imageVector = BrokenIcons.Close,
-                                contentDescription = "Close search",
+                                contentDescription = str.clearSearchDesc,
                                 tint = p.muted,
                                 modifier = Modifier
                                     .size(18.dp)
@@ -177,7 +178,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                 } else {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Private Wallet",
+                            text = str.privateWallet,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = p.ink,
@@ -186,7 +187,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                         )
                         val count = vm.walletItems.size
                         Text(
-                            text = if (count == 0) "Empty · Hidden from Glimpse" else "$count hidden file${if (count == 1) "" else "s"}",
+                            text = if (count == 0) str.walletEmptyCompact else str.hiddenFilesCount(count),
                             fontSize = 12.sp,
                             color = p.muted,
                             maxLines = 1
@@ -195,12 +196,12 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
 
                     GlassCircleButton(
                         icon = BrokenIcons.Search,
-                        contentDescription = "Search wallet",
+                        contentDescription = str.searchWalletDesc,
                         onClick = { isSearchOpen = true }
                     )
                     GlassCircleButton(
                         icon = BrokenIcons.Add,
-                        contentDescription = "Add files to wallet",
+                        contentDescription = str.addFilesWalletDesc,
                         tint = p.accent,
                         onClick = { showAddPicker = true }
                     )
@@ -212,7 +213,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
             when {
                 vm.isWalletLoading -> {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("Unlocking vault...", color = p.muted, fontSize = 14.sp)
+                        Text(str.unlockingVault, color = p.muted, fontSize = 14.sp)
                     }
                 }
 
@@ -248,14 +249,14 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                                     )
                                 }
                                 Text(
-                                    text = "Your Private Wallet is empty",
+                                    text = str.walletEmptyTitle,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = p.ink,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "Files added here are moved into isolated storage and will never appear in Browse, Categories, Recent, or Search.",
+                                    text = str.walletEmptyDesc,
                                     fontSize = 13.sp,
                                     color = p.muted,
                                     textAlign = TextAlign.Center
@@ -279,7 +280,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
-                                        text = "Add files",
+                                        text = str.addFiles,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = p.accent
@@ -293,7 +294,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                 filteredItems.isEmpty() -> {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Text(
-                            text = "No matching files in Private Wallet",
+                            text = str.noMatchingWalletFiles,
                             color = p.muted,
                             fontSize = 14.sp
                         )
@@ -343,7 +344,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "${formatBytes(wItem.size)}, ${formatRelativeTime(wItem.addedAtMs)}",
+                                            text = "${formatBytes(wItem.size)}, ${str.relativeTime(wItem.addedAtMs)}",
                                             fontSize = 12.sp,
                                             color = p.muted,
                                             maxLines = 1
@@ -355,7 +356,7 @@ fun PrivateWalletOverlayScreen(vm: GlimpseViewModel) {
                                     ) {
                                         Icon(
                                             imageVector = BrokenIcons.MoreHoriz,
-                                            contentDescription = "Wallet item options",
+                                            contentDescription = str.walletItemOptionsDesc,
                                             tint = p.muted
                                         )
                                     }
@@ -391,6 +392,7 @@ private fun WalletItemActionSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val fileItem = remember(item.id) { item.toFileItem(vm.repo.getWalletFile(item.id)) }
     val origFolder = item.originalRelPath.ifEmpty { "Download" }
 
@@ -412,7 +414,7 @@ private fun WalletItemActionSheet(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${formatBytes(item.size)} · From $origFolder",
+                    text = "${formatBytes(item.size)} · ${str.fromLoc(origFolder)}",
                     fontSize = 12.sp,
                     color = p.muted,
                     maxLines = 1,
@@ -426,7 +428,7 @@ private fun WalletItemActionSheet(
             ) {
                 WalletActionTile(
                     icon = BrokenIcons.Restore,
-                    label = "Move out",
+                    label = str.moveOut,
                     tint = p.accent,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -435,7 +437,7 @@ private fun WalletItemActionSheet(
                 }
                 WalletActionTile(
                     icon = BrokenIcons.OpenInNew,
-                    label = "Open with",
+                    label = str.openWith,
                     tint = p.ink,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -444,7 +446,7 @@ private fun WalletItemActionSheet(
                 }
                 WalletActionTile(
                     icon = BrokenIcons.Share,
-                    label = "Share",
+                    label = str.share,
                     tint = p.ink,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -467,7 +469,7 @@ private fun WalletItemActionSheet(
                     .padding(vertical = 12.dp)
             ) {
                 Text(
-                    text = "Delete permanently",
+                    text = str.deletePermanently,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFE5484D)
@@ -510,6 +512,7 @@ private fun WalletAddFilesSheet(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     var pickerPath by remember { mutableStateOf<List<String>>(emptyList()) }
     var entries by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -537,13 +540,13 @@ private fun WalletAddFilesSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Add files to Wallet",
+                        text = str.addFilesToWalletTitle,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
                     )
                     Text(
-                        text = pickerPath.joinToString("/").ifEmpty { "Internal storage" },
+                        text = pickerPath.joinToString("/").ifEmpty { str.internalStorage },
                         fontSize = 12.sp,
                         color = p.muted,
                         maxLines = 1,
@@ -552,7 +555,7 @@ private fun WalletAddFilesSheet(
                 }
                 if (picked.isNotEmpty()) {
                     Text(
-                        text = "${picked.size} selected",
+                        text = str.selectedCount(picked.size),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.accent
@@ -571,7 +574,7 @@ private fun WalletAddFilesSheet(
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = "← Back to ${pickerPath.dropLast(1).lastOrNull() ?: "Internal storage"}",
+                        text = str.backTo(pickerPath.dropLast(1).lastOrNull() ?: str.internalStorage),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.accent
@@ -587,12 +590,12 @@ private fun WalletAddFilesSheet(
                 when {
                     isLoading -> {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Text("Loading...", color = p.muted, fontSize = 13.sp)
+                            Text(str.loading, color = p.muted, fontSize = 13.sp)
                         }
                     }
                     entries.isEmpty() -> {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Text("Empty folder", color = p.muted, fontSize = 13.sp)
+                            Text(str.emptyFolder, color = p.muted, fontSize = 13.sp)
                         }
                     }
                     else -> {
@@ -642,7 +645,7 @@ private fun WalletAddFilesSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = if (item.isDir) "${item.itemCount} items" else formatBytes(item.size),
+                                            text = if (item.isDir) str.itemsCount(item.itemCount) else formatBytes(item.size),
                                             fontSize = 11.5.sp,
                                             color = p.muted,
                                             maxLines = 1
@@ -679,13 +682,13 @@ private fun WalletAddFilesSheet(
                 SelectionCircle(checked = removeOriginals)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Move out of public storage",
+                        text = str.moveOutPublic,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.ink
                     )
                     Text(
-                        text = if (removeOriginals) "Removes original so it won't show anywhere outside" else "Keeps a copy in original folder",
+                        text = if (removeOriginals) str.moveOutPublicOnSub else str.moveOutPublicOffSub,
                         fontSize = 11.sp,
                         color = p.muted
                     )
@@ -711,8 +714,8 @@ private fun WalletAddFilesSheet(
                     .padding(vertical = 13.dp)
             ) {
                 Text(
-                    text = if (picked.isEmpty()) "Select files to add"
-                    else "${if (removeOriginals) "Move" else "Copy"} ${picked.size} file${if (picked.size == 1) "" else "s"} to Wallet",
+                    text = if (picked.isEmpty()) str.selectFilesToAdd
+                    else str.addToWalletLabel(removeOriginals, picked.size),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (picked.isNotEmpty()) p.accent else p.muted
@@ -731,6 +734,7 @@ fun WalletPasskeySetupDialog(
     onSuccess: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var currentInput by remember { mutableStateOf("") }
     var newInput by remember { mutableStateOf("") }
     var confirmInput by remember { mutableStateOf("") }
@@ -741,15 +745,15 @@ fun WalletPasskeySetupDialog(
 
     fun submit() {
         if (isChanging && !vm.verifyWalletPasskey(currentInput)) {
-            errorMsg = "Current passkey is incorrect"
+            errorMsg = str.errCurrentPasskey
             return
         }
         if (newInput.length < 4) {
-            errorMsg = "Passkey must be at least 4 characters"
+            errorMsg = str.errPasskeyLength
             return
         }
         if (newInput != confirmInput) {
-            errorMsg = "Passkeys do not match"
+            errorMsg = str.errPasskeyMismatch
             return
         }
         vm.saveWalletPasskey(newInput)
@@ -764,14 +768,14 @@ fun WalletPasskeySetupDialog(
         textContentColor = p.ink,
         title = {
             Text(
-                text = if (isChanging) "Change wallet passkey" else "Set wallet passkey",
+                text = if (isChanging) str.changeWalletPasskey else str.setWalletPasskey,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Used to unlock your Private Wallet.",
+                    text = str.walletPasskeySub,
                     fontSize = 12.5.sp,
                     color = p.muted
                 )
@@ -779,7 +783,7 @@ fun WalletPasskeySetupDialog(
                     OutlinedTextField(
                         value = currentInput,
                         onValueChange = { currentInput = it; errorMsg = null },
-                        label = { Text("Current passkey") },
+                        label = { Text(str.currentPasskey) },
                         singleLine = true,
                         visualTransformation = visual,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
@@ -789,7 +793,7 @@ fun WalletPasskeySetupDialog(
                 OutlinedTextField(
                     value = newInput,
                     onValueChange = { newInput = it; errorMsg = null },
-                    label = { Text("New passkey (4+ chars)") },
+                    label = { Text(str.newPasskey) },
                     singleLine = true,
                     visualTransformation = visual,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
@@ -798,7 +802,7 @@ fun WalletPasskeySetupDialog(
                 OutlinedTextField(
                     value = confirmInput,
                     onValueChange = { confirmInput = it; errorMsg = null },
-                    label = { Text("Confirm passkey") },
+                    label = { Text(str.confirmPasskey) },
                     singleLine = true,
                     visualTransformation = visual,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -819,7 +823,7 @@ fun WalletPasskeySetupDialog(
                         )
                     }
                     Text(
-                        text = if (showText) "Hide" else "Show",
+                        text = if (showText) str.hide else str.show,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.accent,
@@ -833,12 +837,12 @@ fun WalletPasskeySetupDialog(
         },
         confirmButton = {
             TextButton(onClick = { submit() }) {
-                Text("Save", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.save, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )
@@ -851,6 +855,7 @@ fun WalletPasskeyVerifyDialog(
     onVerified: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var input by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showText by remember { mutableStateOf(false) }
@@ -865,7 +870,7 @@ fun WalletPasskeyVerifyDialog(
         if (vm.verifyWalletPasskey(input)) {
             onVerified()
         } else {
-            errorMsg = "Incorrect passkey"
+            errorMsg = str.errIncorrectPasskey
         }
     }
 
@@ -875,13 +880,13 @@ fun WalletPasskeyVerifyDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text("Unlock Private Wallet", fontWeight = FontWeight.Bold) },
+        title = { Text(str.unlockPrivateWallet, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it; errorMsg = null },
-                    label = { Text("Enter passkey") },
+                    label = { Text(str.enterPasskey) },
                     singleLine = true,
                     isError = errorMsg != null,
                     visualTransformation = if (showText) VisualTransformation.None else PasswordVisualTransformation(),
@@ -903,7 +908,7 @@ fun WalletPasskeyVerifyDialog(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = if (showText) "Hide" else "Show",
+                        text = if (showText) str.hide else str.show,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.accent,
@@ -917,12 +922,12 @@ fun WalletPasskeyVerifyDialog(
         },
         confirmButton = {
             TextButton(onClick = { tryVerify() }) {
-                Text("Unlock", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.unlock, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )

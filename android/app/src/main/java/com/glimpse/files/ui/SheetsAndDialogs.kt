@@ -52,58 +52,59 @@ fun FileActionBottomSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val isArchive = item.ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2")
 
     val actions = buildList {
-        add(SheetActionSpec(BrokenIcons.ContentCopy, "Copy") {
+        add(SheetActionSpec(BrokenIcons.ContentCopy, str.copy) {
             onDismiss()
             vm.clipboard = ClipboardState(listOf(item), item.pathSegments, isMove = false)
             if (vm.overlays.isNotEmpty()) {
                 vm.overlays.clear()
                 vm.activeTab = 1
             }
-            vm.showToast("Copied. Open a folder and tap Paste.")
+            vm.showToast(str.toastCopied(isMove = false, count = 1))
         })
-        add(SheetActionSpec(BrokenIcons.DriveFileMove, "Move") {
+        add(SheetActionSpec(BrokenIcons.DriveFileMove, str.move) {
             onDismiss()
             vm.clipboard = ClipboardState(listOf(item), item.pathSegments, isMove = true)
             if (vm.overlays.isNotEmpty()) {
                 vm.overlays.clear()
                 vm.activeTab = 1
             }
-            vm.showToast("Ready to move. Open a folder and tap Paste.")
+            vm.showToast(str.toastCopied(isMove = true, count = 1))
         })
-        add(SheetActionSpec(BrokenIcons.Edit, "Rename") {
+        add(SheetActionSpec(BrokenIcons.Edit, str.rename) {
             onDismiss()
             vm.renameTarget = item
         })
         if (item.isDir) {
             val targetSegs = item.pathSegments + item.name
             val isPinned = vm.settings.pinnedFolders.any { it == targetSegs }
-            add(SheetActionSpec(BrokenIcons.PushPin, if (isPinned) "Unpin" else "Pin to Home") {
+            add(SheetActionSpec(BrokenIcons.PushPin, if (isPinned) str.unpinBtn else str.pinToHome) {
                 onDismiss()
                 vm.togglePinFolder(targetSegs)
             })
         } else {
-            add(SheetActionSpec(BrokenIcons.OpenInNew, "Open with") {
+            add(SheetActionSpec(BrokenIcons.OpenInNew, str.openWith) {
                 onDismiss()
                 vm.openFileWith(item)
             })
-            add(SheetActionSpec(BrokenIcons.Share, "Share") {
+            add(SheetActionSpec(BrokenIcons.Share, str.share) {
                 onDismiss()
                 vm.shareItems(listOf(item))
             })
         }
-        add(SheetActionSpec(BrokenIcons.Delete, "Delete", Color(0xFFE5484D)) {
+        add(SheetActionSpec(BrokenIcons.Delete, str.delete, Color(0xFFE5484D)) {
             onDismiss()
             vm.requestDeleteItems(listOf(item))
         })
         if (isArchive) {
-            add(SheetActionSpec(BrokenIcons.Archive, "Inspect") {
+            add(SheetActionSpec(BrokenIcons.Archive, str.inspectAction) {
                 onDismiss()
                 vm.openOverlay(OverlayScreen.ZipInspector(item))
             })
-            add(SheetActionSpec(BrokenIcons.Download, "Extract") {
+            add(SheetActionSpec(BrokenIcons.Download, str.extractAction) {
                 onDismiss()
                 vm.extractArchive(item, extractHere = false)
             })
@@ -125,8 +126,8 @@ fun FileActionBottomSheet(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            val loc = item.pathSegments.joinToString("/").ifEmpty { "Internal storage" }
-            val sizeStr = if (item.isDir) "${item.itemCount} items" else formatBytes(item.size)
+            val loc = item.pathSegments.joinToString("/").ifEmpty { str.internalStorage }
+            val sizeStr = if (item.isDir) str.itemsCount(item.itemCount) else formatBytes(item.size)
             Text(
                 text = "$sizeStr, $loc",
                 fontSize = 13.sp,
@@ -187,8 +188,9 @@ fun CreateNewItemDialog(
     onCreate: (name: String, isFolder: Boolean) -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var isFolder by remember { mutableStateOf(true) }
-    var name by remember { mutableStateOf("New folder") }
+    var name by remember(str) { mutableStateOf(str.newFolderDefault) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -196,10 +198,10 @@ fun CreateNewItemDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text("Create new", fontWeight = FontWeight.Bold) },
+        title = { Text(str.createNew, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("In $folderLabel", fontSize = 13.sp, color = p.muted)
+                Text(str.inFolder(folderLabel), fontSize = 13.sp, color = p.muted)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -207,7 +209,7 @@ fun CreateNewItemDialog(
                         .background(Color(0x28808080))
                         .padding(3.dp)
                 ) {
-                    listOf(true to "Folder", false to "File").forEach { (folderOpt, label) ->
+                    listOf(true to str.folderLabel, false to str.fileLabel).forEach { (folderOpt, label) ->
                         val active = isFolder == folderOpt
                         Box(
                             contentAlignment = Alignment.Center,
@@ -217,7 +219,7 @@ fun CreateNewItemDialog(
                                 .background(if (active) p.cardFill else Color.Transparent)
                                 .clickable {
                                     isFolder = folderOpt
-                                    name = if (folderOpt) "New folder" else "New file.txt"
+                                    name = if (folderOpt) str.newFolderDefault else str.newFileDefault
                                 }
                                 .padding(vertical = 8.dp)
                         ) {
@@ -242,12 +244,12 @@ fun CreateNewItemDialog(
                 onCreate(name, isFolder)
                 onDismiss()
             }) {
-                Text("Create", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.create, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )
@@ -260,6 +262,7 @@ fun RenameItemDialog(
     onRename: (String) -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var name by remember(item) { mutableStateOf(item.name) }
 
     AlertDialog(
@@ -268,7 +271,7 @@ fun RenameItemDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text("Rename", fontWeight = FontWeight.Bold) },
+        title = { Text(str.rename, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -282,12 +285,12 @@ fun RenameItemDialog(
                 onRename(name)
                 onDismiss()
             }) {
-                Text("Save", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.save, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )
@@ -301,6 +304,7 @@ fun CompressZipDialog(
     onCompress: (String) -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     var name by remember(defaultName) { mutableStateOf(defaultName) }
 
     AlertDialog(
@@ -309,11 +313,11 @@ fun CompressZipDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text("Create .zip archive", fontWeight = FontWeight.Bold) },
+        title = { Text(str.createZipArchive, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = if (itemCount > 0) "$itemCount selected item(s)" else "Compress current folder",
+                    text = if (itemCount > 0) str.selectedItemsZip(itemCount) else str.compressCurrentFolder,
                     fontSize = 13.sp,
                     color = p.muted
                 )
@@ -330,12 +334,12 @@ fun CompressZipDialog(
                 onCompress(name)
                 onDismiss()
             }) {
-                Text("Compress", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.compressBtn, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )
@@ -348,8 +352,9 @@ fun PinFolderPickerDialog(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val curPath = vm.pinPickerPath
-    val titleText = curPath.lastOrNull() ?: "Internal storage"
+    val titleText = curPath.lastOrNull() ?: str.internalStorage
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -359,7 +364,7 @@ fun PinFolderPickerDialog(
         textContentColor = p.ink,
         title = {
             Text(
-                text = "Pin folders ($titleText)",
+                text = str.pinFoldersTitle(titleText),
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
                 maxLines = 1,
@@ -379,7 +384,7 @@ fun PinFolderPickerDialog(
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                     ) {
                         Text(
-                            text = "← Back to ${curPath.dropLast(1).lastOrNull() ?: "Internal"}",
+                            text = str.backTo(curPath.dropLast(1).lastOrNull() ?: str.internalShort),
                             fontWeight = FontWeight.SemiBold,
                             color = p.accent,
                             fontSize = 13.sp
@@ -389,7 +394,7 @@ fun PinFolderPickerDialog(
 
                 if (vm.pinPickerFolders.isEmpty()) {
                     Text(
-                        text = "No subfolders here.",
+                        text = str.noSubfoldersHere,
                         fontSize = 13.sp,
                         color = p.muted,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -435,7 +440,7 @@ fun PinFolderPickerDialog(
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
                                     Text(
-                                        text = if (isPinned) "Pinned" else "Pin",
+                                        text = if (isPinned) str.pinnedBtn else str.pinBtn,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isPinned) Color.White else p.ink
@@ -449,7 +454,7 @@ fun PinFolderPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", fontWeight = FontWeight.Bold, color = p.accent)
+                Text(str.done, fontWeight = FontWeight.Bold, color = p.accent)
             }
         }
     )
@@ -463,29 +468,30 @@ fun ConfirmDeleteDialog(
     onConfirm: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
-    val label = if (items.size == 1) "\"${items.first().name}\"" else "${items.size} items"
+    val str = LocalAppStrings.current
+    val label = if (items.size == 1) "\"${items.first().name}\"" else str.itemsCount(items.size)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.overlayBg,
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text("Move to Recycle Bin?", fontWeight = FontWeight.Bold) },
+        title = { Text(str.moveToRecycleBinTitle, fontWeight = FontWeight.Bold) },
         text = {
             Text(
-                text = "Move $label to the Recycle Bin? You can restore them later.",
+                text = str.moveToRecycleBinBody(label),
                 fontSize = 13.sp,
                 color = p.muted
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Delete", fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                Text(str.delete, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.muted)
+                Text(str.cancel, color = p.muted)
             }
         }
     )
@@ -497,6 +503,7 @@ fun HomeUpdatePromptSheet(
     onDismiss: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val rel = vm.latestRelease ?: return
     val isDownloaded = vm.downloadedApkFile?.isFile == true &&
         vm.downloadedApkVersion == rel.versionName
@@ -531,14 +538,14 @@ fun HomeUpdatePromptSheet(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Update available",
+                        text = str.updateAvailable,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.ink
                     )
                     val szPart = if (rel.apkSizeBytes > 0L) " · ${formatBytes(rel.apkSizeBytes)}" else ""
                     Text(
-                        text = "v${vm.installedVersionName} → ${rel.tagName}$szPart",
+                        text = str.updateBannerSub(vm.installedVersionName, rel.tagName, szPart),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.accent
@@ -547,9 +554,7 @@ fun HomeUpdatePromptSheet(
             }
 
             Text(
-                text = rel.changelog.ifEmpty {
-                    "A newer release of Glimpse is ready on GitHub. Download and install the latest APK directly."
-                },
+                text = rel.changelog.ifEmpty { str.updateChangelogFallback },
                 fontSize = 13.sp,
                 color = p.muted,
                 maxLines = 4,
@@ -566,7 +571,7 @@ fun HomeUpdatePromptSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Downloading APK...", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text(str.downloadingApk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
                         Text("$pct% · $dlStr$totStr", fontSize = 12.sp, color = p.accent)
                     }
                     Box(
@@ -601,9 +606,9 @@ fun HomeUpdatePromptSheet(
             ) {
                 Text(
                     text = when {
-                        vm.isDownloadingUpdate -> "Downloading..."
-                        isDownloaded -> "Install ${rel.tagName}"
-                        else -> "Update now"
+                        vm.isDownloadingUpdate -> str.downloading
+                        isDownloaded -> str.installTag(rel.tagName)
+                        else -> str.updateNow
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -624,7 +629,7 @@ fun HomeUpdatePromptSheet(
                         .clickable { vm.dismissHomeUpdatePrompt(neverAgain = false) }
                         .padding(vertical = 10.dp)
                 ) {
-                    Text("Later", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                    Text(str.later, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
                 }
                 Box(
                     contentAlignment = Alignment.Center,
@@ -635,7 +640,7 @@ fun HomeUpdatePromptSheet(
                         .clickable { vm.dismissHomeUpdatePrompt(neverAgain = true) }
                         .padding(vertical = 10.dp)
                 ) {
-                    Text("Never on Home", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    Text(str.neverOnHome, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
                 }
             }
 

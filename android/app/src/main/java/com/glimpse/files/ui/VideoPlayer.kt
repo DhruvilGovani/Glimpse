@@ -119,6 +119,7 @@ fun VideoPlayerOverlayScreen(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -165,12 +166,14 @@ fun VideoPlayerOverlayScreen(
 
     // Transient feedback badges
     var centerBadgeText by remember { mutableStateOf<String?>(null) }
+    var centerBadgeIcon by remember { mutableStateOf(BrokenIcons.FitScreen) }
     var badgeCounter by remember { mutableIntStateOf(0) }
     var seekRippleText by remember { mutableStateOf<String?>(null) }
     var seekRippleCounter by remember { mutableIntStateOf(0) }
 
-    fun triggerCenterBadge(text: String) {
+    fun triggerCenterBadge(text: String, icon: ImageVector = BrokenIcons.FitScreen) {
         centerBadgeText = text
+        centerBadgeIcon = icon
         badgeCounter++
     }
 
@@ -189,9 +192,9 @@ fun VideoPlayerOverlayScreen(
                     importedSubtitles = importedSubtitles.filterNot { it.id == loaded.id } + loaded
                     selectedSubtitleId = loaded.id
                     nativeTimedText = ""
-                    triggerCenterBadge("Loaded: ${loaded.label}")
+                    triggerCenterBadge(str.loadedSubtitle(loaded.label))
                 } else {
-                    vm.showToast("Could not read .srt / .vtt subtitle")
+                    vm.showToast(str.toastCouldNotReadSrt)
                 }
             }
         }
@@ -351,7 +354,7 @@ fun VideoPlayerOverlayScreen(
 
         val setupJob = scope.launch {
             if (!file.isFile) {
-                vm.showToast("Video file not found")
+                vm.showToast(str.toastVideoNotFound)
                 return@launch
             }
 
@@ -504,13 +507,13 @@ fun VideoPlayerOverlayScreen(
                             isPlaying = true
                         } catch (_: Exception) {
                             isPlaying = false
-                            vm.showToast("Unable to play ${activeItem.name}")
+                            vm.showToast(str.toastUnablePlay(activeItem.name))
                         }
                     }
                     setOnErrorListener { errMp, _, _ ->
                         if (mediaPlayerRef === errMp) {
                             isPlaying = false
-                            vm.showToast("Unable to play ${activeItem.name}")
+                            vm.showToast(str.toastUnablePlay(activeItem.name))
                         }
                         true
                     }
@@ -520,7 +523,7 @@ fun VideoPlayerOverlayScreen(
                 mediaPlayerRef = createdMp
             } catch (_: Exception) {
                 isPlaying = false
-                vm.showToast("Unable to play ${activeItem.name}")
+                vm.showToast(str.toastUnablePlay(activeItem.name))
             }
         }
 
@@ -567,12 +570,12 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    val currentAudioLabel = remember(audioTracks, selectedAudioTrackIndex) {
+    val currentAudioLabel = remember(audioTracks, selectedAudioTrackIndex, str) {
         audioTracks.firstOrNull { it.trackIndex == selectedAudioTrackIndex }?.label
-            ?: if (audioTracks.isEmpty()) "Default" else "Track 1"
+            ?: if (audioTracks.isEmpty()) str.defaultLabel else (audioTracks.firstOrNull()?.label ?: str.defaultLabel)
     }
-    val currentSubtitleLabel = remember(activeSubtitleOption, selectedSubtitleId) {
-        if (selectedSubtitleId == "off" || activeSubtitleOption == null) "Off"
+    val currentSubtitleLabel = remember(activeSubtitleOption, selectedSubtitleId, str) {
+        if (selectedSubtitleId == "off" || activeSubtitleOption == null) str.offLabel
         else activeSubtitleOption.label
     }
 
@@ -708,7 +711,10 @@ fun VideoPlayerOverlayScreen(
                                         val next = (cur - steps * 0.05f).coerceIn(0.05f, 1.0f)
                                         lp.screenBrightness = next
                                         win.attributes = lp
-                                        triggerCenterBadge("Brightness ${(next * 100).roundToInt()}%")
+                                        triggerCenterBadge(
+                                            str.brightnessPct((next * 100).roundToInt()),
+                                            BrokenIcons.BrightnessMedium
+                                        )
                                     }
                                 } else {
                                     // Right side: Media Volume
@@ -717,7 +723,7 @@ fun VideoPlayerOverlayScreen(
                                     val nextVol = (curVol - steps).coerceIn(0, maxVol)
                                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
                                     val pct = ((nextVol.toFloat() / maxVol.toFloat()) * 100f).roundToInt()
-                                    triggerCenterBadge("Volume $pct%")
+                                    triggerCenterBadge(str.volumePct(pct), BrokenIcons.VolumeUp)
                                 }
                             }
                         }
@@ -772,12 +778,7 @@ fun VideoPlayerOverlayScreen(
                         .border(1.dp, Color(0x36FFFFFF), CircleShape)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    val icon = when {
-                        msg.startsWith("Brightness") -> BrokenIcons.BrightnessMedium
-                        msg.startsWith("Volume") -> BrokenIcons.VolumeUp
-                        else -> BrokenIcons.FitScreen
-                    }
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(centerBadgeIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Text(
                         text = msg,
                         fontSize = 13.sp,
@@ -851,12 +852,12 @@ fun VideoPlayerOverlayScreen(
             ) {
                 Icon(
                     imageVector = BrokenIcons.Lock,
-                    contentDescription = "Unlock screen",
+                    contentDescription = str.unlockScreenDesc,
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Unlock",
+                    text = str.unlock,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
@@ -904,7 +905,7 @@ fun VideoPlayerOverlayScreen(
                     ) {
                         Icon(
                             imageVector = BrokenIcons.KeyboardArrowDown,
-                            contentDescription = "Close video player",
+                            contentDescription = str.closeVideoPlayerDesc,
                             tint = Color.White,
                             modifier = Modifier.size(30.dp)
                         )
@@ -933,7 +934,7 @@ fun VideoPlayerOverlayScreen(
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = details?.decoderBadge ?: "HW Dec",
+                                    text = details?.decoderBadge ?: str.hwDecoderBadge,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -1114,7 +1115,7 @@ fun VideoPlayerOverlayScreen(
                             // 1. Lock UI button (shifted from top-right to beside Screen Orientation)
                             BottomHudIconButton(
                                 icon = BrokenIcons.LockOpen,
-                                contentDescription = "Lock UI",
+                                contentDescription = str.lockUiDesc,
                                 onClick = {
                                     showSettingsMenu = false
                                     isUiLocked = true
@@ -1126,7 +1127,7 @@ fun VideoPlayerOverlayScreen(
                             // 2. Screen Orientation toggle
                             BottomHudIconButton(
                                 icon = BrokenIcons.ScreenRotation,
-                                contentDescription = "Rotate screen",
+                                contentDescription = str.rotateScreenDesc,
                                 onClick = {
                                     val act = activity
                                     if (act != null) {
@@ -1144,14 +1145,14 @@ fun VideoPlayerOverlayScreen(
                             // 3. Fit / Crop / Stretch toggle
                             BottomHudIconButton(
                                 icon = BrokenIcons.FitScreen,
-                                contentDescription = "Aspect ratio",
+                                contentDescription = str.aspectRatioDesc,
                                 onClick = {
                                     aspectMode = when (aspectMode) {
                                         VideoAspectMode.Fit -> VideoAspectMode.Crop
                                         VideoAspectMode.Crop -> VideoAspectMode.Stretch
                                         VideoAspectMode.Stretch -> VideoAspectMode.Fit
                                     }
-                                    triggerCenterBadge(aspectMode.label)
+                                    triggerCenterBadge(str.aspectLabel(aspectMode))
                                     hudInteractionCounter++
                                 }
                             )
@@ -1384,6 +1385,7 @@ private fun RightSideSettingsPopup(
     onSelectSubtitle: (SubtitleOption) -> Unit,
     onPickExternalSubtitle: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -1398,25 +1400,25 @@ private fun RightSideSettingsPopup(
                 // 5 Chips: Audio, Subtitles, Repeat, Speed, Play as audio
                 SettingsPopupChip(
                     icon = BrokenIcons.Audiotrack,
-                    title = "Audio",
+                    title = str.audioMenuLabel,
                     value = audioLabel,
                     showChevron = true,
                     onClick = onOpenAudioSubmenu
                 )
                 SettingsPopupChip(
                     icon = BrokenIcons.Subtitles,
-                    title = "Subtitles",
+                    title = str.subtitlesMenu,
                     value = subtitleLabel,
                     showChevron = true,
                     onClick = onOpenSubtitlesSubmenu
                 )
                 SettingsPopupChip(
                     icon = if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
-                    title = "Repeat",
+                    title = str.repeatMenu,
                     value = when (repeatMode) {
-                        RepeatMode.Off -> "Off"
-                        RepeatMode.One -> "One"
-                        RepeatMode.All -> "All"
+                        RepeatMode.Off -> str.offLabel
+                        RepeatMode.One -> str.repeatOneShort
+                        RepeatMode.All -> str.repeatAllShort
                     },
                     highlighted = repeatMode != RepeatMode.Off,
                     accentColor = accentColor,
@@ -1424,7 +1426,7 @@ private fun RightSideSettingsPopup(
                 )
                 SettingsPopupChip(
                     icon = BrokenIcons.Speed,
-                    title = "Speed",
+                    title = str.speedMenu,
                     value = String.format("%.2gx", speed),
                     highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
                     accentColor = accentColor,
@@ -1432,7 +1434,7 @@ private fun RightSideSettingsPopup(
                 )
                 SettingsPopupChip(
                     icon = BrokenIcons.Headphones,
-                    title = "Play as audio",
+                    title = str.playAsAudio,
                     value = "",
                     showChevron = true,
                     onClick = onPlayAsAudio
@@ -1440,10 +1442,10 @@ private fun RightSideSettingsPopup(
             }
 
             SettingsPopupPage.Audio -> {
-                PopupSubmenuHeader(title = "Audio track", onBack = onBackToMain)
+                PopupSubmenuHeader(title = str.audioTrackMenu, onBack = onBackToMain)
                 if (audioTracks.isEmpty()) {
                     Text(
-                        text = "Default audio track",
+                        text = str.defaultAudioTrack,
                         fontSize = 12.sp,
                         color = Color(0xAAFFFFFF),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
@@ -1469,14 +1471,14 @@ private fun RightSideSettingsPopup(
             }
 
             SettingsPopupPage.Subtitles -> {
-                PopupSubmenuHeader(title = "Subtitles", onBack = onBackToMain)
+                PopupSubmenuHeader(title = str.subtitlesMenu, onBack = onBackToMain)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
-                    val offOption = SubtitleOption(id = "off", label = "Off", isExternal = false)
+                    val offOption = SubtitleOption(id = "off", label = str.offLabel, isExternal = false)
                     PopupSelectionRow(
-                        label = "Off",
+                        label = str.offLabel,
                         selected = selectedSubtitleId == "off",
                         accentColor = accentColor,
                         onClick = { onSelectSubtitle(offOption) }
@@ -1508,7 +1510,7 @@ private fun RightSideSettingsPopup(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Load .srt / .vtt",
+                            text = str.loadSrtVtt,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -1589,6 +1591,7 @@ private fun PopupSubmenuHeader(
     title: String,
     onBack: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1600,7 +1603,7 @@ private fun PopupSubmenuHeader(
     ) {
         Icon(
             imageVector = BrokenIcons.ArrowBack,
-            contentDescription = "Back",
+            contentDescription = str.back,
             tint = Color.White,
             modifier = Modifier.size(17.dp)
         )
@@ -1620,6 +1623,7 @@ private fun PopupSelectionRow(
     accentColor: Color,
     onClick: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1644,7 +1648,7 @@ private fun PopupSelectionRow(
         if (selected) {
             Icon(
                 imageVector = BrokenIcons.Check,
-                contentDescription = "Selected",
+                contentDescription = str.selectedLabel,
                 tint = accentColor,
                 modifier = Modifier.size(16.dp)
             )

@@ -55,6 +55,21 @@ enum class AppFont(val key: String, val label: String) {
     }
 }
 
+enum class AppLanguage(val key: String, val nativeLabel: String, val tag: String) {
+    Auto("auto", "System", ""),
+    English("en", "English", "en"),
+    Hindi("hi", "हिन्दी", "hi"),
+    Spanish("es", "Español", "es"),
+    French("fr", "Français", "fr"),
+    German("de", "Deutsch", "de"),
+    Portuguese("pt", "Português", "pt");
+
+    companion object {
+        fun fromKey(k: String?): AppLanguage =
+            entries.firstOrNull { it.key == k } ?: Auto
+    }
+}
+
 data class FileItem(
     val name: String,
     val pathSegments: List<String>,
@@ -146,6 +161,7 @@ fun formatLargeFileThreshold(mb: Int): String = when {
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.Auto,
+    val language: AppLanguage = AppLanguage.Auto,
     val accentHue: Float = 200f,
     val wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
     val customWallpaperPath: String? = null,

@@ -362,6 +362,7 @@ fun DocxViewerOverlayScreen(
     vm: GlimpseViewModel
 ) {
     val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -438,7 +439,7 @@ fun DocxViewerOverlayScreen(
             currentPage = 0
             isOpening = false
         }.onFailure { err ->
-            loadError = err.message ?: "Unable to open document"
+            loadError = err.message ?: str.unableToOpenDoc
             isOpening = false
         }
     }
@@ -575,14 +576,14 @@ fun DocxViewerOverlayScreen(
         strokesByPage[entry.pageIndex] = entry.previousStrokes
     }
 
-    fun copyStringToClipboard(text: String, msg: String = "Copied to clipboard") {
+    fun copyStringToClipboard(text: String, msg: String = str.toastCopiedClipboard) {
         if (text.isBlank()) return
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Document Text", text))
             vm.showToast(msg)
         } catch (_: Exception) {
-            vm.showToast("Could not copy text")
+            vm.showToast(str.toastCouldNotCopyText)
         }
     }
 
@@ -622,7 +623,7 @@ fun DocxViewerOverlayScreen(
         if (newStrokes.isNotEmpty()) {
             pushUndo(sel.pageIndex)
             strokesByPage[sel.pageIndex] = strokesByPage[sel.pageIndex].orEmpty() + newStrokes
-            vm.showToast("Highlighted selection")
+            vm.showToast(str.toastHighlightedSelection)
         }
         textSelection = null
     }
@@ -640,7 +641,12 @@ fun DocxViewerOverlayScreen(
         )
         pushUndo(elSel.pageIndex)
         strokesByPage[elSel.pageIndex] = strokesByPage[elSel.pageIndex].orEmpty() + stroke
-        vm.showToast("Highlighted ${el.kind.label.lowercase()}")
+        val elLabel = when (el.kind) {
+            DocxElementKind.Image -> str.imageLabel
+            DocxElementKind.Table -> str.tableLabel
+            DocxElementKind.TextBlock -> str.textBlockLabel
+        }
+        vm.showToast(str.toastHighlightElement(elLabel))
         elementSelection = null
     }
 
@@ -651,7 +657,7 @@ fun DocxViewerOverlayScreen(
         val ext = media.substringAfterLast('.', "png").lowercase().ifBlank { "png" }
         val base = item.name.substringBeforeLast('.', item.name)
         scope.launch {
-            processingLabel = if (shareAfter) "Preparing image..." else "Saving image..."
+            processingLabel = if (shareAfter) str.preparingImage else str.savingImage
             val outFile = if (shareAfter) {
                 File(context.cacheDir, "${base}_page${elSel.pageIndex + 1}_${System.currentTimeMillis()}.$ext")
             } else {
@@ -664,10 +670,10 @@ fun DocxViewerOverlayScreen(
                     val mime = if (ext == "jpg" || ext == "jpeg") "image/jpeg" else "image/$ext"
                     vm.shareFileWithMime(saved, mime)
                 } else {
-                    vm.onPdfExported(saved, "Saved ${saved.name}")
+                    vm.onPdfExported(saved, str.savedName(saved.name))
                 }
             }.onFailure { err ->
-                vm.showToast(err.message ?: "Could not extract image")
+                vm.showToast(err.message ?: str.toastCouldNotExtractImage)
             }
             elementSelection = null
         }
@@ -680,7 +686,7 @@ fun DocxViewerOverlayScreen(
         val targetFile = vm.repo.createUniqueFileIn(item.pathSegments, "${base}${suffix}.pdf")
         val snapshot = strokesByPage.mapValues { it.value.toList() }
         scope.launch {
-            processingLabel = "Exporting to PDF..."
+            processingLabel = str.exportingToPdf
             val res = eng.exportToPdf(
                 destFile = targetFile,
                 drawMarkupOnPage = { c, pw, ph, idx ->
@@ -688,14 +694,14 @@ fun DocxViewerOverlayScreen(
                     if (s.isNotEmpty()) drawDocxStrokesOnAndroidCanvas(c, pw, ph, s)
                 },
                 onProgress = { cur, tot ->
-                    processingLabel = "Exporting page $cur / $tot..."
+                    processingLabel = str.exportingPageProgress(cur, tot)
                 }
             )
             processingLabel = null
             res.onSuccess { pdf ->
-                vm.onPdfExported(pdf, "Exported ${pdf.name}")
+                vm.onPdfExported(pdf, str.exportedName(pdf.name))
             }.onFailure { err ->
-                vm.showToast("Export failed: ${err.message ?: "error"}")
+                vm.showToast(str.toastExportFailedWith(err.message ?: str.errGeneric))
             }
         }
     }
@@ -712,7 +718,7 @@ fun DocxViewerOverlayScreen(
             vm.shareFileWithMime(activeFile, mime)
         } else {
             scope.launch {
-                processingLabel = "Preparing marked PDF to share..."
+                processingLabel = str.preparingMarkedPdfShare
                 val tempPdf = File(context.cacheDir, "glimpse_doc_share_${System.currentTimeMillis()}.pdf")
                 val snapshot = strokesByPage.mapValues { it.value.toList() }
                 val res = eng.exportToPdf(
@@ -722,14 +728,14 @@ fun DocxViewerOverlayScreen(
                         if (s.isNotEmpty()) drawDocxStrokesOnAndroidCanvas(c, pw, ph, s)
                     },
                     onProgress = { cur, tot ->
-                        processingLabel = "Preparing page $cur / $tot..."
+                        processingLabel = str.preparingPageProgress(cur, tot)
                     }
                 )
                 processingLabel = null
                 res.onSuccess { readyPdf ->
                     vm.sharePdfFile(readyPdf)
                 }.onFailure {
-                    vm.showToast("Could not prepare document to share")
+                    vm.showToast(str.toastCouldNotPrepDocShare)
                 }
             }
         }
@@ -740,13 +746,13 @@ fun DocxViewerOverlayScreen(
         showMoreMenu = false
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
-            vm.showToast("System print service unavailable")
+            vm.showToast(str.toastPrintUnavailable)
             return
         }
         val jobName = item.name.substringBeforeLast('.', item.name).ifBlank { "Glimpse Document" }
         val snapshot = strokesByPage.mapValues { it.value.toList() }
         scope.launch {
-            processingLabel = "Preparing pages for print..."
+            processingLabel = str.preparingPagesPrint
             val tempPrint = File(context.cacheDir, "glimpse_doc_print_${System.currentTimeMillis()}.pdf")
             val res = eng.exportToPdf(
                 destFile = tempPrint,
@@ -755,7 +761,7 @@ fun DocxViewerOverlayScreen(
                     if (s.isNotEmpty()) drawDocxStrokesOnAndroidCanvas(c, pw, ph, s)
                 },
                 onProgress = { cur, tot ->
-                    processingLabel = "Preparing page $cur / $tot..."
+                    processingLabel = str.preparingPageProgress(cur, tot)
                 }
             )
             processingLabel = null
@@ -767,10 +773,10 @@ fun DocxViewerOverlayScreen(
                         PrintAttributes.Builder().build()
                     )
                 } catch (_: Exception) {
-                    vm.showToast("Could not open print dialog")
+                    vm.showToast(str.toastCouldNotOpenPrint)
                 }
             }.onFailure {
-                vm.showToast("Could not prepare document for printing")
+                vm.showToast(str.toastCouldNotPrepDocPrint)
             }
         }
     }
@@ -806,7 +812,7 @@ fun DocxViewerOverlayScreen(
         val activeEngine = engine
         if (isOpening) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text("Opening document...", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+                Text(str.openingDoc, color = Color(0xB3FFFFFF), fontSize = 14.sp)
             }
         } else if (loadError != null || activeEngine == null) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(32.dp)) {
@@ -815,7 +821,7 @@ fun DocxViewerOverlayScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = loadError ?: "Unable to render this document.",
+                        text = loadError ?: str.unableToRenderDoc,
                         color = Color(0xCCFFFFFF),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
@@ -828,7 +834,7 @@ fun DocxViewerOverlayScreen(
                             .clickable { vm.openFileWith(item) }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
-                        Text("Open externally", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(str.openExternally, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1231,7 +1237,7 @@ fun DocxViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = str.back,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1264,7 +1270,7 @@ fun DocxViewerOverlayScreen(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Find in doc...",
+                                        text = str.findInDoc,
                                         color = Color(0x88FFFFFF),
                                         fontSize = 14.sp,
                                         maxLines = 1
@@ -1310,7 +1316,7 @@ fun DocxViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = str.clearSearchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -1339,7 +1345,7 @@ fun DocxViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.Search,
-                                    contentDescription = "Find in document",
+                                    contentDescription = str.findInDoc,
                                     tint = Color.White,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -1362,7 +1368,7 @@ fun DocxViewerOverlayScreen(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = BrokenIcons.MoreHoriz,
-                                contentDescription = "More options",
+                                contentDescription = str.moreOptionsDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1387,8 +1393,8 @@ fun DocxViewerOverlayScreen(
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         val statusText = when {
-                            isSearchingDoc -> "Searching..."
-                            searchMatches.isEmpty() -> "No matches"
+                            isSearchingDoc -> str.searching
+                            searchMatches.isEmpty() -> str.noMatches
                             else -> "${activeMatchIndex + 1} / ${searchMatches.size}"
                         }
                         Text(
@@ -1411,7 +1417,7 @@ fun DocxViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronLeft,
-                                    contentDescription = "Previous match",
+                                    contentDescription = str.prevMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1428,7 +1434,7 @@ fun DocxViewerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronRight,
-                                    contentDescription = "Next match",
+                                    contentDescription = str.nextMatchDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1455,7 +1461,8 @@ fun DocxViewerOverlayScreen(
                 markupEnabled = markupEnabled,
                 onToggleViewMode = {
                     viewMode = if (viewMode == DocxViewMode.Continuous) DocxViewMode.SinglePage else DocxViewMode.Continuous
-                    vm.showToast("View: ${viewMode.label}")
+                    val vLabel = if (viewMode == DocxViewMode.Continuous) str.viewContinuous else str.viewSingle
+                    vm.showToast(str.toastViewMode(vLabel))
                 },
                 onToggleMarkup = {
                     markupEnabled = !markupEnabled
@@ -1499,14 +1506,14 @@ fun DocxViewerOverlayScreen(
             ) {
                 DocxActionChip(
                     icon = BrokenIcons.ContentCopy,
-                    label = "Copy",
+                    label = str.copy,
                     accentColor = p.accent,
                     highlighted = true,
                     onClick = { copyCurrentTextSelection() }
                 )
                 DocxActionChip(
                     icon = BrokenIcons.Highlight,
-                    label = "Highlight",
+                    label = str.highlight,
                     accentColor = Color(0xFFFFD60A),
                     highlighted = false,
                     onClick = { highlightCurrentTextSelection() }
@@ -1514,7 +1521,7 @@ fun DocxViewerOverlayScreen(
                 if (parentElement != null && sel != null) {
                     DocxActionChip(
                         icon = BrokenIcons.FitScreen,
-                        label = if (parentElement.kind == DocxElementKind.Table) "Table" else "Element",
+                        label = if (parentElement.kind == DocxElementKind.Table) str.tableLabel else str.elementLabel,
                         accentColor = Color.White,
                         highlighted = false,
                         onClick = {
@@ -1525,7 +1532,7 @@ fun DocxViewerOverlayScreen(
                 }
                 DocxActionChip(
                     icon = BrokenIcons.Check,
-                    label = "All",
+                    label = str.allLabel,
                     accentColor = Color.White,
                     highlighted = false,
                     onClick = {
@@ -1545,7 +1552,7 @@ fun DocxViewerOverlayScreen(
                         .background(Color(0x22FFFFFF))
                         .clickable { textSelection = null }
                 ) {
-                    Icon(BrokenIcons.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(BrokenIcons.Close, contentDescription = str.close, tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -1571,8 +1578,13 @@ fun DocxViewerOverlayScreen(
                         .border(1.dp, p.accent.copy(alpha = 0.55f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
+                    val elTitle = when (el.kind) {
+                        DocxElementKind.Image -> str.imageLabel
+                        DocxElementKind.Table -> str.tableLabel
+                        DocxElementKind.TextBlock -> str.textBlockLabel
+                    }
                     Text(
-                        text = el.kind.label,
+                        text = elTitle,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.accent,
@@ -1581,14 +1593,14 @@ fun DocxViewerOverlayScreen(
                     if (el.kind == DocxElementKind.Image && el.mediaPath != null) {
                         DocxActionChip(
                             icon = BrokenIcons.Save,
-                            label = "Save",
+                            label = str.save,
                             accentColor = p.accent,
                             highlighted = true,
                             onClick = { saveSelectedImageElement(shareAfter = false) }
                         )
                         DocxActionChip(
                             icon = BrokenIcons.Share,
-                            label = "Share",
+                            label = str.share,
                             accentColor = Color.White,
                             highlighted = false,
                             onClick = { saveSelectedImageElement(shareAfter = true) }
@@ -1597,13 +1609,13 @@ fun DocxViewerOverlayScreen(
                         if (el.text.isNotBlank()) {
                             DocxActionChip(
                                 icon = BrokenIcons.ContentCopy,
-                                label = if (el.kind == DocxElementKind.Table) "Copy table" else "Copy text",
+                                label = if (el.kind == DocxElementKind.Table) str.copyTable else str.copyText,
                                 accentColor = p.accent,
                                 highlighted = true,
                                 onClick = {
                                     copyStringToClipboard(
                                         el.text,
-                                        if (el.kind == DocxElementKind.Table) "Copied table to clipboard" else "Copied text to clipboard"
+                                        if (el.kind == DocxElementKind.Table) str.toastCopiedTable else str.toastCopiedText
                                     )
                                     elementSelection = null
                                 }
@@ -1611,7 +1623,7 @@ fun DocxViewerOverlayScreen(
                         }
                         DocxActionChip(
                             icon = BrokenIcons.Highlight,
-                            label = "Highlight",
+                            label = str.highlight,
                             accentColor = Color(0xFFFFD60A),
                             highlighted = false,
                             onClick = { highlightSelectedElement() }
@@ -1625,7 +1637,7 @@ fun DocxViewerOverlayScreen(
                             .background(Color(0x22FFFFFF))
                             .clickable { elementSelection = null }
                     ) {
-                        Icon(BrokenIcons.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(BrokenIcons.Close, contentDescription = str.close, tint = Color.White, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -1672,7 +1684,7 @@ fun DocxViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronLeft,
-                                contentDescription = "Previous page",
+                                contentDescription = str.prevPageDesc,
                                 tint = if (currentPage > 0) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1703,7 +1715,7 @@ fun DocxViewerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ChevronRight,
-                                contentDescription = "Next page",
+                                contentDescription = str.nextPageDesc,
                                 tint = if (currentPage < totalPages - 1) Color.White else Color(0x4DFFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1787,7 +1799,7 @@ fun DocxViewerOverlayScreen(
                     panOffset = Offset.Zero
                 },
                 onSave = {
-                    if (!hasAnyMarkup) vm.showToast("Draw markup on a page before saving")
+                    if (!hasAnyMarkup) vm.showToast(str.toastDrawMarkupFirstPage)
                     else exportDocumentAsPdf(suffix = "_marked")
                 },
                 onDone = { markupEnabled = false }
@@ -2161,17 +2173,18 @@ private fun DocxPageSurface(
             .then(handleDragModifier)
             .then(selectInputModifier)
     ) {
+        val str = LocalAppStrings.current
         val currentBmp = bitmap
         if (currentBmp != null && !currentBmp.isRecycled) {
             Image(
                 bitmap = currentBmp.asImageBitmap(),
-                contentDescription = "Page ${pageIndex + 1}",
+                contentDescription = str.pageNum(pageIndex + 1),
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Text(
-                text = "Page ${pageIndex + 1}",
+                text = str.pageNum(pageIndex + 1),
                 fontSize = 12.sp,
                 color = Color(0x66000000)
             )
@@ -2351,6 +2364,7 @@ private fun DocxMoreCompactPopup(
     onShare: () -> Unit,
     onPrint: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -2363,36 +2377,36 @@ private fun DocxMoreCompactPopup(
     ) {
         DocxPopupChip(
             icon = if (viewMode == DocxViewMode.Continuous) BrokenIcons.ViewStream else BrokenIcons.PageSingle,
-            title = "View as",
-            value = viewMode.label,
+            title = str.viewAs,
+            value = if (viewMode == DocxViewMode.Continuous) str.viewContinuous else str.viewSingle,
             highlighted = viewMode == DocxViewMode.SinglePage,
             accentColor = accentColor,
             onClick = onToggleViewMode
         )
         DocxPopupChip(
             icon = BrokenIcons.Brush,
-            title = "Markup",
-            value = if (markupEnabled) "On" else "Off",
+            title = str.markup,
+            value = if (markupEnabled) str.onLabel else str.offLabel,
             highlighted = markupEnabled,
             accentColor = accentColor,
             onClick = onToggleMarkup
         )
         DocxPopupChip(
             icon = BrokenIcons.Export,
-            title = "Export as PDF",
+            title = str.exportAsPdf,
             value = "",
             onClick = onExportPdf
         )
         DocxPopupChip(
             icon = BrokenIcons.Share,
-            title = "Share",
+            title = str.share,
             value = "",
             onClick = onShare
         )
         DocxPopupChip(
             icon = BrokenIcons.Print,
-            title = "Print",
-            value = "System",
+            title = str.print,
+            value = str.systemPrint,
             onClick = onPrint
         )
     }
@@ -2474,6 +2488,7 @@ private fun DocxMarkupToolbar(
     onSave: () -> Unit,
     onDone: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val swatches = remember(activeTool) {
         if (activeTool == DocxMarkupTool.Highlighter) {
             listOf(Color(0xFFFFD60A), Color(0xFF30D158), Color(0xFF64D2FF), Color(0xFFFF69B4), Color(0xFFFF9F0A))
@@ -2501,6 +2516,12 @@ private fun DocxMarkupToolbar(
             )
             tools.forEach { (tool, icon) ->
                 val selected = tool == activeTool
+                val tLabel = when (tool) {
+                    DocxMarkupTool.Pen -> str.toolPen
+                    DocxMarkupTool.Highlighter -> str.toolHighlight
+                    DocxMarkupTool.Pointer -> str.toolPointer
+                    DocxMarkupTool.Eraser -> str.toolEraser
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -2516,8 +2537,8 @@ private fun DocxMarkupToolbar(
                         .clickable { onSelectTool(tool) }
                         .padding(vertical = 7.dp, horizontal = 2.dp)
                 ) {
-                    Icon(icon, contentDescription = tool.label, tint = if (selected) accentColor else Color.White, modifier = Modifier.size(14.dp))
-                    Text(tool.label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) accentColor else Color.White, maxLines = 1, softWrap = false)
+                    Icon(icon, contentDescription = tLabel, tint = if (selected) accentColor else Color.White, modifier = Modifier.size(14.dp))
+                    Text(tLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) accentColor else Color.White, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -2567,9 +2588,9 @@ private fun DocxMarkupToolbar(
                     ) {
                         Text(
                             text = when (thicknessLevel) {
-                                0 -> "Size S"
-                                1 -> "Size M"
-                                else -> "Size L"
+                                0 -> str.sizeS
+                                1 -> str.sizeM
+                                else -> str.sizeL
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -2587,16 +2608,16 @@ private fun DocxMarkupToolbar(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DocxMarkupIconBtn(BrokenIcons.ChevronLeft, "Previous page", currentPage > 0, onClick = onPrevPage)
+                DocxMarkupIconBtn(BrokenIcons.ChevronLeft, str.prevPageDesc, currentPage > 0, onClick = onPrevPage)
                 Text("${currentPage + 1} / $totalPages", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                DocxMarkupIconBtn(BrokenIcons.ChevronRight, "Next page", currentPage < totalPages - 1, onClick = onNextPage)
+                DocxMarkupIconBtn(BrokenIcons.ChevronRight, str.nextPageDesc, currentPage < totalPages - 1, onClick = onNextPage)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DocxMarkupIconBtn(BrokenIcons.Undo, "Undo", canUndo, onClick = onUndo)
-                DocxMarkupIconBtn(BrokenIcons.Redo, "Redo", canRedo, onClick = onRedo)
+                DocxMarkupIconBtn(BrokenIcons.Undo, str.undo, canUndo, onClick = onUndo)
+                DocxMarkupIconBtn(BrokenIcons.Redo, str.redo, canRedo, onClick = onRedo)
                 DocxMarkupIconBtn(
                     BrokenIcons.Save,
-                    "Save marked PDF",
+                    str.saveMarkedPdfDesc,
                     hasAnyMarkup,
                     tint = if (hasAnyMarkup) accentColor else Color(0x4DFFFFFF),
                     onClick = onSave
@@ -2610,7 +2631,7 @@ private fun DocxMarkupToolbar(
                         .clickable(onClick = onDone)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                    Text(str.done, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                 }
             }
         }

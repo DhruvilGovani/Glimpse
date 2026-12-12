@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.glimpse.files.data.EnglishStrings
 import com.glimpse.files.ui.BrokenIcons
 import com.glimpse.files.ui.BrowseTabContent
 import com.glimpse.files.ui.LocalGlimpseMetrics
@@ -91,6 +92,7 @@ import com.glimpse.files.ui.HomeUpdatePromptSheet
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
 import com.glimpse.files.ui.LiquidSheetPortalHost
 import com.glimpse.files.ui.LiquidWallpaper
+import com.glimpse.files.ui.LocalAppStrings
 import com.glimpse.files.ui.LocalGlimpsePalette
 import com.glimpse.files.ui.LocalLiquidSheetPortal
 import com.glimpse.files.ui.LocalSceneBackdrop
@@ -164,7 +166,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "Open Settings > Apps > Special app access > All files access and allow Glimpse", Toast.LENGTH_LONG).show()
+            val hint = vmRef?.strings?.storageAccessToastHint ?: EnglishStrings.storageAccessToastHint
+            Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -205,6 +208,7 @@ fun GlimpseAppRoot(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val isSelecting = vm.selectedKeys.isNotEmpty()
     val topOverlay = vm.overlays.lastOrNull()
 
@@ -282,7 +286,7 @@ fun GlimpseAppRoot(
                         .padding(horizontal = 18.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = "Glimpse",
+                        text = str.appName,
                         fontSize = (24f * m.fontScale).sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
@@ -293,18 +297,18 @@ fun GlimpseAppRoot(
                         if (vm.activeTab == 1) {
                             GlassCircleButton(
                                 icon = BrokenIcons.Add,
-                                contentDescription = "New folder or file",
+                                contentDescription = str.newFolderOrFileDesc,
                                 onClick = { vm.showCreateDialog = true }
                             )
                         }
                         GlassCircleButton(
                             icon = BrokenIcons.Search,
-                            contentDescription = "Search",
+                            contentDescription = str.tabSearch,
                             onClick = { vm.openOverlay(OverlayScreen.Search) }
                         )
                         GlassCircleButton(
                             icon = BrokenIcons.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = str.tabSettings,
                             onClick = { vm.openOverlay(OverlayScreen.Settings) }
                         )
                     }
@@ -324,9 +328,9 @@ fun GlimpseAppRoot(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.padding(24.dp)
                             ) {
-                                Text("Allow access to your files", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                                Text(str.storageAccessTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.ink)
                                 Text(
-                                    "Glimpse needs All files access permission to manage your storage.",
+                                    str.storageAccessBody,
                                     fontSize = 13.sp,
                                     color = p.muted,
                                     textAlign = TextAlign.Center
@@ -340,7 +344,7 @@ fun GlimpseAppRoot(
                                         .clickable(onClick = onRequestAccess)
                                         .padding(vertical = 13.dp)
                                 ) {
-                                    Text("Open settings", fontWeight = FontWeight.Bold, color = p.ink)
+                                    Text(str.openSettingsBtn, fontWeight = FontWeight.Bold, color = p.ink)
                                 }
                             }
                         }
@@ -483,7 +487,7 @@ fun GlimpseAppRoot(
                                 vm.clearSelection()
                                 val paths = items.map { it.pathSegments }.distinct()
                                 if (paths.size != 1) {
-                                    vm.showToast("Select items from one folder to zip together")
+                                    vm.showToast(str.toastSelectOneFolderZip)
                                 } else {
                                     vm.zipDialogTarget = paths.first() to items.map { it.name }
                                 }

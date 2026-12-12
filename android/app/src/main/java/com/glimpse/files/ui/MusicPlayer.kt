@@ -323,6 +323,7 @@ fun MusicPlayerOverlayScreen(
     item: FileItem,
     vm: GlimpseViewModel
 ) {
+    val str = LocalAppStrings.current
     val activeItem = vm.currentAudioTrack ?: item
     val details = vm.currentAudioDetails
     val artwork = vm.currentAudioArt
@@ -585,7 +586,7 @@ fun MusicPlayerOverlayScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     val headerTitle = details?.title ?: activeItem.name.substringBeforeLast('.', activeItem.name)
-                    val headerArtist = details?.artist ?: (activeItem.pathSegments.lastOrNull() ?: "Unknown artist")
+                    val headerArtist = details?.artist ?: (activeItem.pathSegments.lastOrNull() ?: str.unknownArtist)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (playerPage == 0) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp),
@@ -607,7 +608,7 @@ fun MusicPlayerOverlayScreen(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.ArrowBack,
-                                contentDescription = if (playerPage != 0) "Back to player" else "Back",
+                                contentDescription = str.back,
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -646,7 +647,7 @@ fun MusicPlayerOverlayScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (playerPage == 1) headerTitle else "Playing Queue",
+                                    text = if (playerPage == 1) headerTitle else str.playingQueue,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -657,7 +658,7 @@ fun MusicPlayerOverlayScreen(
                                     text = if (playerPage == 1) {
                                         headerArtist
                                     } else {
-                                        "${vm.audioQueue.size} track${if (vm.audioQueue.size == 1) "" else "s"} · $headerTitle"
+                                        str.tracksCountTitle(vm.audioQueue.size, headerTitle)
                                     },
                                     fontSize = 12.sp,
                                     color = Color(0xB8FFFFFF),
@@ -684,7 +685,7 @@ fun MusicPlayerOverlayScreen(
                                                 .background(accentDot)
                                         )
                                         Text(
-                                            text = "BG",
+                                            text = str.bgPill,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Color.White
@@ -709,7 +710,7 @@ fun MusicPlayerOverlayScreen(
                             ) {
                                 Icon(
                                     imageVector = BrokenIcons.MoreHoriz,
-                                    contentDescription = "More",
+                                    contentDescription = str.tabMore,
                                     tint = Color.White,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -738,7 +739,7 @@ fun MusicPlayerOverlayScreen(
                                             .background(accentDot)
                                     )
                                     Text(
-                                        text = "BG",
+                                        text = str.bgPill,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White
@@ -908,8 +909,9 @@ private fun NowPlayingCoverSection(
     onOpenMore: () -> Unit,
     onOpenLyrics: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val displayTitle = details?.title ?: item.name.substringBeforeLast('.', item.name)
-    val displayArtist = details?.artist ?: (item.pathSegments.lastOrNull() ?: "Unknown artist")
+    val displayArtist = details?.artist ?: (item.pathSegments.lastOrNull() ?: str.unknownArtist)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed cover art (expanded & slightly zoomed) fading seamlessly behind Song Title
@@ -1010,7 +1012,7 @@ private fun NowPlayingCoverSection(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.MoreHoriz,
-                        contentDescription = "More options",
+                        contentDescription = str.moreOptionsDesc,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1053,7 +1055,7 @@ private fun NowPlayingCoverSection(
                     Spacer(Modifier.width(6.dp))
                     Icon(
                         imageVector = BrokenIcons.ChevronRight,
-                        contentDescription = "Open full lyrics",
+                        contentDescription = str.openFullLyricsDesc,
                         tint = Color(0x99FFFFFF),
                         modifier = Modifier.size(18.dp)
                     )
@@ -1126,20 +1128,20 @@ private fun NowPlayingCoverSection(
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = BrokenIcons.ChevronRight,
-                        contentDescription = "Open full lyrics",
+                        contentDescription = str.openFullLyricsDesc,
                         tint = Color(0x99FFFFFF),
                         modifier = Modifier.size(18.dp)
                     )
                 } else {
                     Text(
-                        text = "Add .lrc lyrics",
+                        text = str.addLrcLyrics,
                         fontSize = 14.sp,
                         color = Color(0x78FFFFFF)
                     )
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = BrokenIcons.ChevronRight,
-                        contentDescription = "Add lyrics",
+                        contentDescription = str.addLrcLyrics,
                         tint = Color(0x78FFFFFF),
                         modifier = Modifier.size(17.dp)
                     )
@@ -1160,6 +1162,7 @@ private fun FullLyricsSection(
     onSeekToMs: (Long) -> Unit,
     onPickLrc: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val listState = rememberLazyListState()
 
     LaunchedEffect(activeLineIndex) {
@@ -1193,7 +1196,7 @@ private fun FullLyricsSection(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "No embedded or .lrc lyrics found for this song.",
+                        text = str.noEmbeddedOrLrcLyrics,
                         fontSize = 14.sp,
                         color = Color(0x99FFFFFF),
                         textAlign = TextAlign.Center
@@ -1207,7 +1210,7 @@ private fun FullLyricsSection(
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "Load .lrc",
+                            text = str.loadLrc,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -1349,7 +1352,7 @@ private fun FullLyricsSection(
                 val sec = lyricsOffsetMs / 1000.0
                 String.format(" · %+.1fs", sec)
             } else ""
-            val badgeLabel = (lyrics?.sourceLabel ?: "No lyrics") + offsetSuffix
+            val badgeLabel = (lyrics?.sourceLabel ?: str.noLyrics) + offsetSuffix
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1385,7 +1388,7 @@ private fun FullLyricsSection(
                         .padding(horizontal = 13.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "Load .lrc",
+                        text = str.loadLrc,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -1401,6 +1404,7 @@ private fun QueueSection(
     vm: GlimpseViewModel,
     accentColor: Color
 ) {
+    val str = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1425,7 +1429,7 @@ private fun QueueSection(
             ) {
                 Icon(BrokenIcons.Shuffle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Text(
-                    text = if (vm.shuffleEnabled) "Shuffle On" else "Shuffle Off",
+                    text = if (vm.shuffleEnabled) str.shuffleOn else str.shuffleOff,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
@@ -1449,7 +1453,7 @@ private fun QueueSection(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = vm.repeatMode.label,
+                    text = str.repeatLabel(vm.repeatMode),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
@@ -1507,7 +1511,7 @@ private fun QueueSection(
                     if (isCurrent) {
                         Icon(
                             imageVector = BrokenIcons.Equalizer,
-                            contentDescription = "Now playing",
+                            contentDescription = str.nowPlaying,
                             tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1521,7 +1525,7 @@ private fun QueueSection(
                         ) {
                             Icon(
                                 imageVector = BrokenIcons.Close,
-                                contentDescription = "Remove from queue",
+                                contentDescription = str.remove,
                                 tint = Color(0x88FFFFFF),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1555,6 +1559,7 @@ private fun BottomTransportDeck(
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val safeDuration = durationMs.coerceAtLeast(1L)
     val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val displayFraction = if (isScrubbing) scrubFraction else liveFraction
@@ -1666,7 +1671,7 @@ private fun BottomTransportDeck(
             ) {
                 Icon(
                     imageVector = BrokenIcons.SkipPrevious,
-                    contentDescription = "Previous track",
+                    contentDescription = str.prevTrackDesc,
                     tint = skipButtonTint,
                     modifier = Modifier.size(34.dp)
                 )
@@ -1694,7 +1699,7 @@ private fun BottomTransportDeck(
             ) {
                 Icon(
                     imageVector = if (isPlaying) BrokenIcons.Pause else BrokenIcons.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = if (isPlaying) str.pauseDesc else str.playDesc,
                     tint = playButtonIcon,
                     modifier = Modifier
                         .rotate(16f)
@@ -1713,7 +1718,7 @@ private fun BottomTransportDeck(
             ) {
                 Icon(
                     imageVector = BrokenIcons.SkipNext,
-                    contentDescription = "Next track",
+                    contentDescription = str.nextTrackDesc,
                     tint = skipButtonTint,
                     modifier = Modifier.size(34.dp)
                 )
@@ -1738,14 +1743,14 @@ private fun BottomTransportDeck(
             ) {
                 ModePillTab(
                     icon = BrokenIcons.ChatBubbleOutline,
-                    contentDescription = "Lyrics",
+                    contentDescription = str.fieldLyrics,
                     active = playerPage == 1,
                     accentDot = accentDot,
                     onClick = onToggleLyricsPage
                 )
                 ModePillTab(
                     icon = BrokenIcons.FormatListBulleted,
-                    contentDescription = "Queue",
+                    contentDescription = str.queueTab,
                     active = playerPage == 2,
                     accentDot = accentDot,
                     onClick = onToggleQueuePage
@@ -2023,17 +2028,18 @@ private fun MusicPlayerMoreSheetContent(
     onOpenMetadata: () -> Unit,
     onPickLrc: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val track = vm.currentAudioTrack
     val ink = Color.White
     val muted = Color(0xB8FFFFFF)
 
     val sleepSubtitle = when {
-        vm.stopAfterCurrentTrack -> "End of current track"
+        vm.stopAfterCurrentTrack -> str.endOfCurrentTrack
         vm.sleepTimerRemainingSec != null -> {
             val s = vm.sleepTimerRemainingSec ?: 0
-            String.format("%d:%02d left", s / 60, s % 60)
+            str.timeLeft(s / 60, s % 60)
         }
-        else -> "Off"
+        else -> str.offLabel
     }
 
     Column(
@@ -2044,7 +2050,7 @@ private fun MusicPlayerMoreSheetContent(
             .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Text(
-            text = details?.title ?: (track?.name ?: "Now playing"),
+            text = details?.title ?: (track?.name ?: str.nowPlaying),
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = ink,
@@ -2068,9 +2074,9 @@ private fun MusicPlayerMoreSheetContent(
                 Icon(BrokenIcons.PlayCircleOutline, contentDescription = null, tint = accentColor, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Background play", fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
+                    Text(str.backgroundPlay, fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
                     Text(
-                        text = if (vm.bgPlayEnabled) "Keep playing when leaving player" else "Stop playback on back (default)",
+                        text = if (vm.bgPlayEnabled) str.bgPlayOnSub else str.bgPlayOffSub,
                         fontSize = 11.sp,
                         color = muted
                     )
@@ -2086,7 +2092,7 @@ private fun MusicPlayerMoreSheetContent(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MoreMenuTile(
                 icon = BrokenIcons.Timer,
-                title = "Sleep timer",
+                title = str.sleepTimer,
                 subtitle = sleepSubtitle,
                 accentColor = accentColor,
                 onClick = onOpenSleepTimer,
@@ -2094,7 +2100,7 @@ private fun MusicPlayerMoreSheetContent(
             )
             MoreMenuTile(
                 icon = BrokenIcons.Speed,
-                title = "Speed & pitch",
+                title = str.speedAndPitch,
                 subtitle = String.format("%.2fx · %.2fx", vm.audioSpeed, vm.audioPitch),
                 accentColor = accentColor,
                 onClick = onOpenSpeedPitch,
@@ -2107,16 +2113,16 @@ private fun MusicPlayerMoreSheetContent(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MoreMenuTile(
                 icon = BrokenIcons.ChatBubbleOutline,
-                title = "Romanize lyrics",
-                subtitle = vm.settings.romanizeMode.label,
+                title = str.romanizeLyrics,
+                subtitle = str.romanizeLabel(vm.settings.romanizeMode),
                 accentColor = accentColor,
                 onClick = onOpenRomanize,
                 modifier = Modifier.weight(1f)
             )
             MoreMenuTile(
                 icon = BrokenIcons.Info,
-                title = "Metadata",
-                subtitle = details?.codecName ?: "Track info",
+                title = str.metadataTitle,
+                subtitle = details?.codecName ?: str.trackInfoFallback,
                 accentColor = accentColor,
                 onClick = onOpenMetadata,
                 modifier = Modifier.weight(1f)
@@ -2125,8 +2131,8 @@ private fun MusicPlayerMoreSheetContent(
         if (!hasLyrics) {
             MoreMenuTile(
                 icon = BrokenIcons.Add,
-                title = "Load .lrc",
-                subtitle = "Pick external lyrics file",
+                title = str.loadLrc,
+                subtitle = str.pickLrcSub,
                 accentColor = accentColor,
                 onClick = onPickLrc,
                 modifier = Modifier.fillMaxWidth()
@@ -2140,9 +2146,9 @@ private fun MusicPlayerMoreSheetContent(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Lyrics sync offset", fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
+                    Text(str.lyricsSyncOffset, fontWeight = FontWeight.SemiBold, color = ink, fontSize = 14.sp)
                     Text(
-                        text = String.format("%+.1f seconds", vm.lyricsOffsetMs / 1000.0),
+                        text = str.offsetSeconds(vm.lyricsOffsetMs),
                         fontSize = 12.sp,
                         color = accentColor
                     )
@@ -2157,7 +2163,7 @@ private fun MusicPlayerMoreSheetContent(
                             .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                             .clickable { vm.adjustLyricsOffset(-100L) }
                     ) {
-                        Icon(BrokenIcons.Remove, contentDescription = "Delay lyrics 0.1s", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(BrokenIcons.Remove, contentDescription = str.delayLyricsDesc, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2168,7 +2174,7 @@ private fun MusicPlayerMoreSheetContent(
                             .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                             .clickable { vm.adjustLyricsOffset(100L) }
                     ) {
-                        Icon(BrokenIcons.Add, contentDescription = "Advance lyrics 0.1s", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(BrokenIcons.Add, contentDescription = str.advanceLyricsDesc, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -2178,15 +2184,15 @@ private fun MusicPlayerMoreSheetContent(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MoreMenuTile(
                 icon = if (vm.repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
-                title = "Loop mode",
-                subtitle = vm.repeatMode.label,
+                title = str.loopMode,
+                subtitle = str.repeatLabel(vm.repeatMode),
                 accentColor = accentColor,
                 onClick = { vm.cycleRepeatMode() },
                 modifier = Modifier.weight(1f)
             )
             MoreMenuTile(
                 icon = BrokenIcons.Share,
-                title = "Share audio",
+                title = str.shareAudio,
                 subtitle = track?.let { formatBytes(it.size) }.orEmpty(),
                 accentColor = accentColor,
                 onClick = {
@@ -2237,6 +2243,7 @@ private fun SpeedAndPitchDialog(
     onChange: (Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     MusicPlayerFontScope {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2244,12 +2251,12 @@ private fun SpeedAndPitchDialog(
         modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
         titleContentColor = Color.White,
         textContentColor = Color.White,
-        title = { Text("Speed & pitch", fontWeight = FontWeight.Bold) },
+        title = { Text(str.speedAndPitch, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
                     Row {
-                        Text("Playback speed", color = Color.White, modifier = Modifier.weight(1f))
+                        Text(str.playbackSpeed, color = Color.White, modifier = Modifier.weight(1f))
                         Text(String.format("%.2fx", speed), fontWeight = FontWeight.Bold, color = accentColor)
                     }
                     Slider(
@@ -2260,7 +2267,7 @@ private fun SpeedAndPitchDialog(
                 }
                 Column {
                     Row {
-                        Text("Pitch", color = Color.White, modifier = Modifier.weight(1f))
+                        Text(str.pitchLabel, color = Color.White, modifier = Modifier.weight(1f))
                         Text(String.format("%.2fx", pitch), fontWeight = FontWeight.Bold, color = accentColor)
                     }
                     Slider(
@@ -2273,12 +2280,12 @@ private fun SpeedAndPitchDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", fontWeight = FontWeight.Bold, color = accentColor)
+                Text(str.done, fontWeight = FontWeight.Bold, color = accentColor)
             }
         },
         dismissButton = {
             TextButton(onClick = { onChange(1.0f, 1.0f) }) {
-                Text("Reset 1.0x", color = Color(0xB8FFFFFF))
+                Text(str.resetSpeed, color = Color(0xB8FFFFFF))
             }
         }
     )
@@ -2295,6 +2302,7 @@ private fun SleepTimerDialog(
     onSelectEndOfTrack: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val options = listOf(10, 15, 30, 45, 60)
     MusicPlayerFontScope {
     AlertDialog(
@@ -2303,19 +2311,19 @@ private fun SleepTimerDialog(
         modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
         titleContentColor = Color.White,
         textContentColor = Color.White,
-        title = { Text("Sleep timer", fontWeight = FontWeight.Bold) },
+        title = { Text(str.sleepTimer, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (remainingSec != null) {
                     Text(
-                        text = String.format("Active: %d:%02d remaining", remainingSec / 60, remainingSec % 60),
+                        text = str.activeRemaining(remainingSec / 60, remainingSec % 60),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor
                     )
                 } else if (stopAfterTrack) {
                     Text(
-                        text = "Active: Stops at end of current track",
+                        text = str.activeStopsEndTrack,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor
@@ -2331,7 +2339,7 @@ private fun SleepTimerDialog(
                             .clickable { onSelectMinutes(mins) }
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Text("$mins minutes", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(str.minutesLabel(mins), fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                 }
 
@@ -2343,19 +2351,19 @@ private fun SleepTimerDialog(
                         .clickable(onClick = onSelectEndOfTrack)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Text("End of current track", fontWeight = FontWeight.SemiBold, color = if (stopAfterTrack) accentColor else Color.White)
+                    Text(str.endOfCurrentTrack, fontWeight = FontWeight.SemiBold, color = if (stopAfterTrack) accentColor else Color.White)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold, color = accentColor)
+                Text(str.close, fontWeight = FontWeight.Bold, color = accentColor)
             }
         },
         dismissButton = {
             if (remainingSec != null || stopAfterTrack) {
                 TextButton(onClick = { onSelectMinutes(null) }) {
-                    Text("Turn off", color = Color(0xFFE5484D))
+                    Text(str.turnOff, color = Color(0xFFE5484D))
                 }
             }
         }
@@ -2373,29 +2381,30 @@ private fun AudioMetadataDialog(
     onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val lyricsSummary = when {
-        details?.lyrics != null && details.lyrics.hasWordSync -> "Embedded / Word-Sync (${details.lyrics.lines.size} lines)"
-        details?.lyrics != null && details.lyrics.isSynced -> "${details.lyrics.sourceLabel} · Synced (${details.lyrics.lines.size} lines)"
-        details?.lyrics != null -> "${details.lyrics.sourceLabel} · Plain (${details.lyrics.lines.size} lines)"
-        details?.rawEmbeddedLyrics?.isNotBlank() == true -> "Embedded (${details.rawEmbeddedLyrics.lines().size} lines)"
-        else -> "None"
+        details?.lyrics != null && details.lyrics.hasWordSync -> str.lyricsWordSync(details.lyrics.lines.size)
+        details?.lyrics != null && details.lyrics.isSynced -> str.lyricsSynced(details.lyrics.sourceLabel, details.lyrics.lines.size)
+        details?.lyrics != null -> str.lyricsPlain(details.lyrics.sourceLabel, details.lyrics.lines.size)
+        details?.rawEmbeddedLyrics?.isNotBlank() == true -> str.lyricsEmbedded(details.rawEmbeddedLyrics.lines().size)
+        else -> str.noneLabel
     }
     val rows = buildList {
-        add("Title" to (details?.title ?: item.name))
-        add("Artist" to (details?.artist ?: "Unknown"))
-        add("Album" to (details?.album ?: "Unknown"))
-        if (!details?.albumArtist.isNullOrEmpty()) add("Album artist" to details!!.albumArtist)
-        add("Year" to (details?.year?.ifEmpty { "—" } ?: "—"))
-        if (!details?.genre.isNullOrEmpty()) add("Genre" to details!!.genre)
-        if (!details?.trackNumber.isNullOrEmpty()) add("Track #" to details!!.trackNumber)
-        if (!details?.discNumber.isNullOrEmpty()) add("Disc #" to details!!.discNumber)
-        if (!details?.composer.isNullOrEmpty()) add("Composer" to details!!.composer)
-        if (!details?.comment.isNullOrEmpty()) add("Comment" to details!!.comment)
-        add("Lyrics" to lyricsSummary)
-        add("Format" to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")))
-        add("Duration" to formatTrackTime(details?.durationMs ?: 0L))
-        add("File size" to formatBytes(item.size))
-        add("Location" to (item.pathSegments.joinToString("/").ifEmpty { "Internal storage" }))
+        add(str.fieldTitle to (details?.title ?: item.name))
+        add(str.fieldArtist to (details?.artist ?: str.unknownLabel))
+        add(str.fieldAlbum to (details?.album ?: str.unknownLabel))
+        if (!details?.albumArtist.isNullOrEmpty()) add(str.fieldAlbumArtist to details!!.albumArtist)
+        add(str.fieldYear to (details?.year?.ifEmpty { "—" } ?: "—"))
+        if (!details?.genre.isNullOrEmpty()) add(str.fieldGenre to details!!.genre)
+        if (!details?.trackNumber.isNullOrEmpty()) add(str.fieldTrackNum to details!!.trackNumber)
+        if (!details?.discNumber.isNullOrEmpty()) add(str.fieldDiscNum to details!!.discNumber)
+        if (!details?.composer.isNullOrEmpty()) add(str.fieldComposer to details!!.composer)
+        if (!details?.comment.isNullOrEmpty()) add(str.fieldComment to details!!.comment)
+        add(str.fieldLyrics to lyricsSummary)
+        add(str.fieldFormat to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")))
+        add(str.fieldDuration to formatTrackTime(details?.durationMs ?: 0L))
+        add(str.fieldFileSize to formatBytes(item.size))
+        add(str.fieldLocation to (item.pathSegments.joinToString("/").ifEmpty { str.internalStorage }))
     }
 
     MusicPlayerFontScope {
@@ -2411,7 +2420,7 @@ private fun AudioMetadataDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Audio metadata", fontWeight = FontWeight.Bold)
+                Text(str.audioMetadataTitle, fontWeight = FontWeight.Bold)
                 val editInteraction = remember { MutableInteractionSource() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2426,12 +2435,12 @@ private fun AudioMetadataDialog(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.Edit,
-                        contentDescription = "Edit metadata",
+                        contentDescription = str.editMetadata,
                         tint = accentColor,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Edit",
+                        text = str.edit,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = accentColor
@@ -2483,7 +2492,7 @@ private fun AudioMetadataDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = details?.artist ?: "Unknown artist",
+                            text = details?.artist ?: str.unknownArtist,
                             fontSize = 12.sp,
                             color = Color(0xB8FFFFFF),
                             maxLines = 1,
@@ -2506,7 +2515,7 @@ private fun AudioMetadataDialog(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White,
-                                maxLines = if (k == "Lyrics" || k == "Location" || k == "Comment") 3 else 2,
+                                maxLines = if (k == str.fieldLyrics || k == str.fieldLocation || k == str.fieldComment) 3 else 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
@@ -2517,12 +2526,12 @@ private fun AudioMetadataDialog(
         },
         dismissButton = {
             TextButton(onClick = onEdit) {
-                Text("Edit tags", fontWeight = FontWeight.SemiBold, color = accentColor)
+                Text(str.editTags, fontWeight = FontWeight.SemiBold, color = accentColor)
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold, color = Color.White)
+                Text(str.close, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     )
@@ -2539,6 +2548,7 @@ private fun AudioMetadataEditorDialog(
     accentContentColor: Color,
     onDismiss: () -> Unit
 ) {
+    val str = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var isLoadingTags by remember { mutableStateOf(true) }
     var title by remember { mutableStateOf("") }
@@ -2603,7 +2613,7 @@ private fun AudioMetadataEditorDialog(
                         bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
                     ) "image/png" else "image/jpeg"
                 } else {
-                    vm.showToast("Could not read selected image")
+                    vm.showToast(str.toastCouldNotLoadImage)
                 }
             }
         }
@@ -2617,9 +2627,9 @@ private fun AudioMetadataEditorDialog(
                 val txt = vm.readLyricsTextFromUri(uri)
                 if (!txt.isNullOrBlank()) {
                     lyricsText = txt
-                    vm.showToast("Loaded lyrics into editor")
+                    vm.showToast(str.toastLoadedLyricsEditor)
                 } else {
-                    vm.showToast("Could not read lyrics file")
+                    vm.showToast(str.toastCouldNotReadLyricsFile)
                 }
             }
         }
@@ -2661,11 +2671,11 @@ private fun AudioMetadataEditorDialog(
                                 onClick = onDismiss
                             )
                     ) {
-                        Icon(BrokenIcons.Close, contentDescription = "Cancel", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(BrokenIcons.Close, contentDescription = str.cancel, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
 
                     Text(
-                        text = "Edit metadata",
+                        text = str.editMetadata,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -2708,7 +2718,7 @@ private fun AudioMetadataEditorDialog(
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = if (vm.isSavingAudioMetadata) "Saving..." else "Save",
+                            text = if (vm.isSavingAudioMetadata) str.saving else str.save,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (vm.isSavingAudioMetadata || isLoadingTags) Color.White else accentContentColor
@@ -2725,7 +2735,7 @@ private fun AudioMetadataEditorDialog(
                             .fillMaxWidth()
                             .height(220.dp)
                     ) {
-                        Text("Loading tags...", fontSize = 14.sp, color = Color(0xB8FFFFFF))
+                        Text(str.loadingTags, fontSize = 14.sp, color = Color(0xB8FFFFFF))
                     }
                 } else {
                     Column(
@@ -2757,7 +2767,7 @@ private fun AudioMetadataEditorDialog(
                                 if (shownBmp != null && !shownBmp.isRecycled) {
                                     Image(
                                         bitmap = shownBmp.asImageBitmap(),
-                                        contentDescription = "Cover preview",
+                                        contentDescription = str.coverPreviewDesc,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -2776,14 +2786,14 @@ private fun AudioMetadataEditorDialog(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "Cover artwork",
+                                    text = str.coverArtwork,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
                                 Text(
                                     text = coverBytes?.let { "${formatBytes(it.size.toLong())} · ${coverMime.substringAfter('/').uppercase()}" }
-                                        ?: "No embedded cover",
+                                        ?: str.noEmbeddedCover,
                                     fontSize = 11.sp,
                                     color = Color(0xA8FFFFFF)
                                 )
@@ -2803,7 +2813,7 @@ private fun AudioMetadataEditorDialog(
                                             .padding(horizontal = 11.dp, vertical = 6.dp)
                                     ) {
                                         Icon(BrokenIcons.Image, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
-                                        Text("Change", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                        Text(str.change, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
                                     }
 
                                     if (coverBytes != null) {
@@ -2822,7 +2832,7 @@ private fun AudioMetadataEditorDialog(
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Icon(BrokenIcons.Delete, contentDescription = null, tint = Color(0xFFFF8589), modifier = Modifier.size(14.dp))
-                                            Text("Remove", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF8589))
+                                            Text(str.remove, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF8589))
                                         }
                                     }
                                 }
@@ -2831,32 +2841,32 @@ private fun AudioMetadataEditorDialog(
 
                         // 2. All Metadata Tag Fields
                         GlassMetaTextField(
-                            label = "Title",
+                            label = str.fieldTitle,
                             value = title,
                             onValueChange = { title = it },
                             accentColor = accentColor,
-                            placeholder = "Track title"
+                            placeholder = str.phTrackTitle
                         )
                         GlassMetaTextField(
-                            label = "Artist",
+                            label = str.fieldArtist,
                             value = artist,
                             onValueChange = { artist = it },
                             accentColor = accentColor,
-                            placeholder = "Artist name"
+                            placeholder = str.phArtistName
                         )
                         GlassMetaTextField(
-                            label = "Album",
+                            label = str.fieldAlbum,
                             value = album,
                             onValueChange = { album = it },
                             accentColor = accentColor,
-                            placeholder = "Album name"
+                            placeholder = str.phAlbumName
                         )
                         GlassMetaTextField(
-                            label = "Album artist",
+                            label = str.fieldAlbumArtist,
                             value = albumArtist,
                             onValueChange = { albumArtist = it },
                             accentColor = accentColor,
-                            placeholder = "Album artist (optional)"
+                            placeholder = str.phAlbumArtist
                         )
 
                         Row(
@@ -2864,7 +2874,7 @@ private fun AudioMetadataEditorDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             GlassMetaTextField(
-                                label = "Year",
+                                label = str.fieldYear,
                                 value = year,
                                 onValueChange = { year = it.take(10) },
                                 accentColor = accentColor,
@@ -2872,11 +2882,11 @@ private fun AudioMetadataEditorDialog(
                                 modifier = Modifier.weight(0.85f)
                             )
                             GlassMetaTextField(
-                                label = "Genre",
+                                label = str.fieldGenre,
                                 value = genre,
                                 onValueChange = { genre = it },
                                 accentColor = accentColor,
-                                placeholder = "Pop, Rock, Indie...",
+                                placeholder = str.phGenre,
                                 modifier = Modifier.weight(1.25f)
                             )
                         }
@@ -2886,37 +2896,37 @@ private fun AudioMetadataEditorDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             GlassMetaTextField(
-                                label = "Track #",
+                                label = str.fieldTrackNum,
                                 value = trackNumber,
                                 onValueChange = { trackNumber = it },
                                 accentColor = accentColor,
-                                placeholder = "1 or 1/12",
+                                placeholder = str.phTrackNum,
                                 modifier = Modifier.weight(1f)
                             )
                             GlassMetaTextField(
-                                label = "Disc #",
+                                label = str.fieldDiscNum,
                                 value = discNumber,
                                 onValueChange = { discNumber = it },
                                 accentColor = accentColor,
-                                placeholder = "1 or 1/2",
+                                placeholder = str.phDiscNum,
                                 modifier = Modifier.weight(1f)
                             )
                         }
 
                         GlassMetaTextField(
-                            label = "Composer",
+                            label = str.fieldComposer,
                             value = composer,
                             onValueChange = { composer = it },
                             accentColor = accentColor,
-                            placeholder = "Composer (optional)"
+                            placeholder = str.phComposer
                         )
 
                         GlassMetaTextField(
-                            label = "Comment",
+                            label = str.fieldComment,
                             value = comment,
                             onValueChange = { comment = it },
                             accentColor = accentColor,
-                            placeholder = "Notes or comment (optional)",
+                            placeholder = str.phComment,
                             singleLine = false,
                             maxLines = 3
                         )
@@ -2932,7 +2942,7 @@ private fun AudioMetadataEditorDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Embedded lyrics (LRC / Plain)",
+                                    text = str.embeddedLyricsLabel,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xCCFFFFFF)
@@ -2950,7 +2960,7 @@ private fun AudioMetadataEditorDialog(
                                             }
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("Import .lrc", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                        Text(str.importLrc, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                     }
 
                                     if (lyricsText.isNotEmpty()) {
@@ -2965,7 +2975,7 @@ private fun AudioMetadataEditorDialog(
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {
-                                            Text("Clear", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCFFFFFF))
+                                            Text(str.clear, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCFFFFFF))
                                         }
                                     }
                                 }
@@ -2976,7 +2986,7 @@ private fun AudioMetadataEditorDialog(
                                 value = lyricsText,
                                 onValueChange = { lyricsText = it },
                                 accentColor = accentColor,
-                                placeholder = "[00:12.34] Enter synced LRC or plain lyrics to embed into audio file...",
+                                placeholder = str.phLyrics,
                                 singleLine = false,
                                 minLines = 5,
                                 maxLines = 12
@@ -3065,6 +3075,7 @@ fun MiniMusicPlayerDisc(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val track = vm.currentAudioTrack ?: return
     val artwork = vm.currentAudioArt
     val scope = rememberCoroutineScope()
@@ -3244,7 +3255,7 @@ fun MiniMusicPlayerDisc(
                 ) {
                     Icon(
                         imageVector = BrokenIcons.PlayArrow,
-                        contentDescription = "Paused",
+                        contentDescription = str.pausedDesc,
                         tint = progressRingColor,
                         modifier = Modifier.size(20.dp * m.scale)
                     )
@@ -3293,6 +3304,7 @@ fun MiniMusicTitleBadge(
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
     val track = vm.currentAudioTrack ?: return
     val details = vm.currentAudioDetails
     val titleText = details?.title ?: track.name.substringBeforeLast('.', track.name)
@@ -3345,6 +3357,7 @@ internal fun RomanizeOptionsContent(
     selectedBg: Color,
     onSelectMode: (RomanizeMode) -> Unit
 ) {
+    val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
@@ -3357,14 +3370,14 @@ internal fun RomanizeOptionsContent(
             modifier = Modifier.padding(bottom = 8.dp)
         ) {
             Text(
-                text = "Romanize lyrics",
+                text = str.romanizeLyrics,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = inkColor
             )
             Icon(
                 imageVector = BrokenIcons.Info,
-                contentDescription = "Transliterates Hindi and other scripts into Latin letters",
+                contentDescription = str.romanizeInfoDesc,
                 tint = mutedColor,
                 modifier = Modifier.size(18.dp)
             )
@@ -3383,7 +3396,7 @@ internal fun RomanizeOptionsContent(
                     .padding(horizontal = 12.dp, vertical = 14.dp)
             ) {
                 Text(
-                    text = mode.label,
+                    text = str.romanizeLabel(mode),
                     fontSize = 15.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) accentColor else inkColor,
@@ -3392,7 +3405,7 @@ internal fun RomanizeOptionsContent(
                 if (selected) {
                     Icon(
                         imageVector = BrokenIcons.Check,
-                        contentDescription = "Selected",
+                        contentDescription = str.selectedLabel,
                         tint = accentColor,
                         modifier = Modifier.size(20.dp)
                     )
