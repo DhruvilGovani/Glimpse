@@ -285,12 +285,14 @@ object ArchiveEngine {
                     activeFile = outF
                     val bos = BufferedOutputStream(FileOutputStream(outF), 65536)
                     activeFos = bos
-                    return ISequentialOutStream { data ->
-                        if (isCancelled()) throw SevenZipException(CANCEL_TOKEN)
-                        bos.write(data)
-                        writtenBytes += data.size.toLong()
-                        report()
-                        data.size
+                    return object : ISequentialOutStream {
+                        override fun write(data: ByteArray): Int {
+                            if (isCancelled()) throw SevenZipException(CANCEL_TOKEN)
+                            bos.write(data)
+                            writtenBytes += data.size.toLong()
+                            report()
+                            return data.size
+                        }
                     }
                 }
 
@@ -363,6 +365,7 @@ object ArchiveEngine {
         onProgress: (entry: String, completedBytes: Long, totalBytes: Long) -> Unit = { _, _, _ -> },
         isCancelled: () -> Boolean = { false }
     ): ArchiveOpResult {
+        val level = if (storeOnly) 0 else preset.level
         var raf: RandomAccessFile? = null
         var outArchive: IOutCreateArchive<*>? = null
         val openedStreams = ArrayList<Closeable>()
@@ -377,7 +380,6 @@ object ArchiveEngine {
             outFile.parentFile?.mkdirs()
             val entries = collectEntries(sources, outFile.canonicalPath)
             val totalBytes = entries.sumOf { it.size }
-            val level = if (storeOnly) 0 else preset.level
             val cleanPass = password?.takeIf { it.isNotEmpty() }
 
             raf = RandomAccessFile(outFile, "rw").apply { setLength(0L) }
@@ -449,15 +451,21 @@ object ArchiveEngine {
                     val bis = BufferedInputStream(FileInputStream(entry.file), 65536)
                     currentEntryStream = bis
                     openedStreams.add(bis)
-                    return ISequentialInStream { data ->
-                        if (isCancelled()) throw SevenZipException(CANCEL_TOKEN)
-                        if (data.isEmpty()) return@ISequentialInStream 0
-                        val read = bis.read(data)
-                        if (read <= 0) {
+                    return object : ISequentialInStream {
+                        override fun read(data: ByteArray): Int {
+                            if (isCancelled()) throw SevenZipException(CANCEL_TOKEN)
+                            if (data.isEmpty()) return 0
+                            val read = bis.read(data)
+                            return if (read <= 0) {
+                                closeCurrentStream()
+                                0
+                            } else {
+                                read
+                            }
+                        }
+
+                        override fun close() {
                             closeCurrentStream()
-                            0
-                        } else {
-                            read
                         }
                     }
                 }
