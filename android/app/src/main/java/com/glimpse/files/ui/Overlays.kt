@@ -100,6 +100,7 @@ import com.glimpse.files.data.AppLanguage
 import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.AppUpdateManager
 import com.glimpse.files.data.CornerStyle
+import com.glimpse.files.data.ExitBehavior
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.RomanizeMode
@@ -1381,6 +1382,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
+
+                                SwitchOptionRow(
+                                    title = str.hideSystemNavBarTitle,
+                                    subtitle = str.hideSystemNavBarSub,
+                                    checked = s.hideSystemNavBar,
+                                    onCheckedChange = { vm.updateSettings(s.copy(hideSystemNavBar = it)) }
+                                )
                             }
                         }
                     }
@@ -1415,6 +1423,20 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     subtitle = str.compactListSub,
                                     checked = s.compactRows,
                                     onCheckedChange = { vm.updateSettings(s.copy(compactRows = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.showFolderItemCountTitle,
+                                    subtitle = str.showFolderItemCountSub,
+                                    checked = s.showFolderItemCount,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showFolderItemCount = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.showModifiedDatesTitle,
+                                    subtitle = str.showModifiedDatesSub,
+                                    checked = s.showModifiedDates,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showModifiedDates = it)) }
                                 )
 
                                 SwitchOptionRow(
@@ -1509,17 +1531,54 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 }
 
                                 SwitchOptionRow(
+                                    title = str.openWithSystemDefaultsTitle,
+                                    subtitle = str.openWithSystemDefaultsSub,
+                                    checked = s.openWithSystemDefaults,
+                                    onCheckedChange = { vm.updateSettings(s.copy(openWithSystemDefaults = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.enableRecycleBinTitle,
+                                    subtitle = str.enableRecycleBinSub,
+                                    checked = s.recycleBinEnabled,
+                                    onCheckedChange = { vm.updateSettings(s.copy(recycleBinEnabled = it)) }
+                                )
+
+                                SwitchOptionRow(
                                     title = str.confirmBeforeDelete,
                                     subtitle = str.confirmDeleteSub,
                                     checked = s.confirmBeforeDelete,
                                     onCheckedChange = { vm.updateSettings(s.copy(confirmBeforeDelete = it)) }
                                 )
 
+                                if (s.recycleBinEnabled) {
+                                    SegmentedOptionRow(
+                                        label = str.emptyBinAfter,
+                                        options = listOf(7, 14, 30).map { str.daysShort(it) },
+                                        selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).let { if (it >= 0) it else 1 },
+                                        onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
+                                    )
+                                }
+
                                 SegmentedOptionRow(
-                                    label = str.emptyBinAfter,
-                                    options = listOf(7, 14, 30).map { str.daysShort(it) },
-                                    selectedIndex = listOf(7, 14, 30).indexOf(s.binRetentionDays).let { if (it >= 0) it else 1 },
-                                    onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
+                                    label = str.exitBehaviorTitle,
+                                    options = listOf(str.exitInstant, str.exitDoublePress, str.exitAskConfirm),
+                                    selectedIndex = ExitBehavior.entries.indexOf(s.exitBehavior).coerceAtLeast(0),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(exitBehavior = ExitBehavior.entries[idx])) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.keepScreenOnTitle,
+                                    subtitle = str.keepScreenOnSub,
+                                    checked = s.keepScreenOnMedia,
+                                    onCheckedChange = { vm.updateSettings(s.copy(keepScreenOnMedia = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.hapticFeedbackTitle,
+                                    subtitle = str.hapticFeedbackSub,
+                                    checked = s.hapticsEnabled,
+                                    onCheckedChange = { vm.updateSettings(s.copy(hapticsEnabled = it)) }
                                 )
                             }
                         }
@@ -1709,6 +1768,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     label = { Text(str.defaultExtractFolder) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.extractIntoSubfolderTitle,
+                                    subtitle = str.extractIntoSubfolderSub,
+                                    checked = s.extractIntoSubfolder,
+                                    onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
                                 )
                             }
                         }

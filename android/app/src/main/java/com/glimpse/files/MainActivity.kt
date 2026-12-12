@@ -7,6 +7,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -73,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.glimpse.files.data.EnglishStrings
+import com.glimpse.files.data.ExitBehavior
 import com.glimpse.files.ui.ArchivePasswordDialog
 import com.glimpse.files.ui.ArchiveProgressDialog
 import com.glimpse.files.ui.BrokenIcons
@@ -82,6 +86,7 @@ import com.glimpse.files.ui.CategoryOverlayScreen
 import com.glimpse.files.ui.CompressZipDialog
 import com.glimpse.files.ui.ConfirmDeleteDialog
 import com.glimpse.files.ui.CreateNewItemDialog
+import com.glimpse.files.ui.ExitConfirmDialog
 import com.glimpse.files.ui.FileActionBottomSheet
 import com.glimpse.files.ui.FloatingLiquidNavPill
 import com.glimpse.files.ui.FtpServerOverlayScreen
@@ -173,6 +178,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applySystemNavBarVisibility(hide: Boolean) {
+        try {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (hide) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.navigationBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+            }
+        } catch (_: Exception) {}
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -182,13 +200,32 @@ class MainActivity : ComponentActivity() {
             val vm: GlimpseViewModel = viewModel()
             vmRef = vm
 
+            LaunchedEffect(vm.settings.hideSystemNavBar) {
+                applySystemNavBarVisibility(vm.settings.hideSystemNavBar)
+            }
+
+            val topOverlay = vm.overlays.lastOrNull()
+            val isViewingMediaOrDoc = topOverlay is OverlayScreen.VideoPlayer ||
+                topOverlay is OverlayScreen.MusicPlayer ||
+                topOverlay is OverlayScreen.PdfViewer ||
+                topOverlay is OverlayScreen.DocxViewer ||
+                topOverlay is OverlayScreen.PptViewer
+            LaunchedEffect(vm.settings.keepScreenOnMedia, isViewingMediaOrDoc) {
+                if (vm.settings.keepScreenOnMedia && isViewingMediaOrDoc) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
             GlimpseTheme(
                 settings = vm.settings,
                 customWallpaper = vm.customWallpaperBitmap
             ) {
                 GlimpseAppRoot(
                     vm = vm,
-                    onRequestAccess = { requestAllFilesAccess() }
+                    onRequestAccess = { requestAllFilesAccess() },
+                    onExitApp = { finish() }
                 )
             }
         }
@@ -197,6 +234,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         enableHighRefreshRate()
+        applySystemNavBarVisibility(vmRef?.settings?.hideSystemNavBar == true)
         vmRef?.recheckAccess()
         vmRef?.refreshShizukuStatus()
         vmRef?.resumePendingApkInstallIfReady()
@@ -206,19 +244,39 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GlimpseAppRoot(
     vm: GlimpseViewModel,
-    onRequestAccess: () -> Unit
+    onRequestAccess: () -> Unit,
+    onExitApp: () -> Unit = {}
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
     val str = LocalAppStrings.current
     val isSelecting = vm.selectedKeys.isNotEmpty()
     val topOverlay = vm.overlays.lastOrNull()
+    var lastBackPressMs by remember { mutableStateOf(0L) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = isSelecting || topOverlay != null || (vm.activeTab == 1 && vm.currentPath.isNotEmpty())) {
+    BackHandler(
+        enabled = isSelecting ||
+            topOverlay != null ||
+            (vm.activeTab == 1 && vm.currentPath.isNotEmpty()) ||
+            vm.settings.exitBehavior != ExitBehavior.Direct
+    ) {
         when {
             isSelecting -> vm.clearSelection()
             topOverlay != null -> vm.popOverlay()
             vm.activeTab == 1 && vm.currentPath.isNotEmpty() -> vm.loadBrowse(vm.currentPath.dropLast(1))
+            vm.settings.exitBehavior == ExitBehavior.DoublePress -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs <= 2000L) {
+                    onExitApp()
+                } else {
+                    lastBackPressMs = now
+                    vm.showToast(str.toastPressBackAgainToExit)
+                }
+            }
+            vm.settings.exitBehavior == ExitBehavior.AskConfirm -> {
+                showExitConfirmDialog = true
+            }
         }
     }
 
@@ -615,8 +673,19 @@ fun GlimpseAppRoot(
         vm.pendingDeleteItems?.let { itemsToDel ->
             ConfirmDeleteDialog(
                 items = itemsToDel,
+                permanent = !vm.settings.recycleBinEnabled,
                 onDismiss = { vm.pendingDeleteItems = null },
                 onConfirm = { vm.deleteItems(itemsToDel) }
+            )
+        }
+
+        if (showExitConfirmDialog) {
+            ExitConfirmDialog(
+                onDismiss = { showExitConfirmDialog = false },
+                onConfirmExit = {
+                    showExitConfirmDialog = false
+                    onExitApp()
+                }
             )
         }
 

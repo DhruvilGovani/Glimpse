@@ -160,9 +160,17 @@ class FileRepository(private val ctx: Context) {
             compactRows = prefs.getBoolean("compact_rows", false),
             showPinnedBar = prefs.getBoolean("show_pinned", true),
             showRecentCarousel = prefs.getBoolean("show_recent", true),
+            showFolderItemCount = prefs.getBoolean("show_folder_count", true),
+            showModifiedDates = prefs.getBoolean("show_mod_dates", true),
             computeFolderSizes = prefs.getBoolean("calc_dir_sizes", true),
             showFileExtensions = prefs.getBoolean("show_ext", true),
+            recycleBinEnabled = prefs.getBoolean("recycle_bin_enabled", true),
             confirmBeforeDelete = prefs.getBoolean("confirm_del", false),
+            openWithSystemDefaults = prefs.getBoolean("open_sys_defaults", false),
+            exitBehavior = ExitBehavior.fromKey(prefs.getString("exit_behavior", ExitBehavior.Direct.key)),
+            keepScreenOnMedia = prefs.getBoolean("keep_screen_on_media", true),
+            hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
+            extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
             hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -212,9 +220,17 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("compact_rows", s.compactRows)
             .putBoolean("show_pinned", s.showPinnedBar)
             .putBoolean("show_recent", s.showRecentCarousel)
+            .putBoolean("show_folder_count", s.showFolderItemCount)
+            .putBoolean("show_mod_dates", s.showModifiedDates)
             .putBoolean("calc_dir_sizes", s.computeFolderSizes)
             .putBoolean("show_ext", s.showFileExtensions)
+            .putBoolean("recycle_bin_enabled", s.recycleBinEnabled)
             .putBoolean("confirm_del", s.confirmBeforeDelete)
+            .putBoolean("open_sys_defaults", s.openWithSystemDefaults)
+            .putString("exit_behavior", s.exitBehavior.key)
+            .putBoolean("keep_screen_on_media", s.keepScreenOnMedia)
+            .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
+            .putBoolean("extract_subfolder", s.extractIntoSubfolder)
             .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
@@ -2595,6 +2611,7 @@ class FileRepository(private val ctx: Context) {
         destSegments: List<String>,
         selectedEntryNames: Set<String>? = null,
         password: String? = null,
+        createSubfolder: Boolean = true,
         onProgress: (entry: String, completedBytes: Long, totalBytes: Long) -> Unit,
         isCancelled: () -> Boolean
     ): ArchiveOpResult = withContext(Dispatchers.IO) {
@@ -2603,7 +2620,11 @@ class FileRepository(private val ctx: Context) {
             if (!srcFile.isFile) return@withContext ArchiveOpResult.Error("Archive not found")
             val baseDest = resolveDir(destSegments).apply { mkdirs() }
             val folderName = item.name.substringBeforeLast('.', item.name).ifEmpty { "Extracted" }
-            val targetDir = uniqueFile(baseDest, folderName).apply { mkdirs() }
+            val targetDir = if (createSubfolder) {
+                uniqueFile(baseDest, folderName).apply { mkdirs() }
+            } else {
+                baseDest
+            }
             val res = ArchiveEngine.extract(
                 archiveFile = srcFile,
                 targetDir = targetDir,
@@ -2614,7 +2635,7 @@ class FileRepository(private val ctx: Context) {
             )
             if (res is ArchiveOpResult.Success) {
                 notifyMediaStore(targetDir)
-            } else if (targetDir.list()?.isEmpty() == true) {
+            } else if (createSubfolder && targetDir.list()?.isEmpty() == true) {
                 try { targetDir.delete() } catch (_: Exception) {}
             }
             res

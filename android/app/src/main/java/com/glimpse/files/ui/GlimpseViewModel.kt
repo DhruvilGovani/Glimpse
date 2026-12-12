@@ -967,6 +967,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (item.isDir) {
             loadBrowse(item.pathSegments + item.name)
+        } else if (settings.openWithSystemDefaults) {
+            openFileWith(item)
         } else if (isImageFile(item)) {
             openOverlay(OverlayScreen.ImagePreview(item))
         } else if (isAudioFile(item)) {
@@ -1603,11 +1605,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
         val grouped = items.groupBy { it.pathSegments }
         val useShizuku = isShizukuActive
-        val hasPrivilegedTarget = items.any { repo.isPrivilegedPath(it.pathSegments) }
+        val permanentDelete = !settings.recycleBinEnabled || items.any { repo.isPrivilegedPath(it.pathSegments) }
         viewModelScope.launch {
             grouped.forEach { (seg, list) ->
                 val names = list.map { it.name }
-                if (repo.isPrivilegedPath(seg)) {
+                if (!settings.recycleBinEnabled || repo.isPrivilegedPath(seg)) {
                     repo.deleteDirect(seg, names, useShizuku)
                 } else {
                     repo.moveToTrash(seg, names)
@@ -1622,7 +1624,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             loadTrash()
-            showToast(strings.toastItemsDeleted(hasPrivilegedTarget, items.size))
+            showToast(strings.toastItemsDeleted(permanentDelete, items.size))
         }
     }
 
@@ -1786,6 +1788,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 destSegments = dest,
                 selectedEntryNames = selectedEntryNames,
                 password = activePassword,
+                createSubfolder = settings.extractIntoSubfolder,
                 onProgress = { entry, done, total ->
                     archiveProgress = ArchiveProgressState(
                         isCompress = false,

@@ -135,7 +135,11 @@ fun FileActionBottomSheet(
             )
             Spacer(Modifier.height(2.dp))
             val loc = item.pathSegments.joinToString("/").ifEmpty { str.internalStorage }
-            val sizeStr = if (item.isDir) str.itemsCount(item.itemCount) else formatBytes(item.size)
+            val sizeStr = if (item.isDir) {
+                if (p.showFolderItemCount) str.itemsCount(item.itemCount) else str.folderLabel
+            } else {
+                formatBytes(item.size)
+            }
             Text(
                 text = "$sizeStr, $loc",
                 fontSize = 13.sp,
@@ -730,6 +734,7 @@ fun PinFolderPickerDialog(
 @Composable
 fun ConfirmDeleteDialog(
     items: List<FileItem>,
+    permanent: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
@@ -742,10 +747,15 @@ fun ConfirmDeleteDialog(
         modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
         titleContentColor = p.ink,
         textContentColor = p.ink,
-        title = { Text(str.moveToRecycleBinTitle, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = if (permanent) str.deleteForever else str.moveToRecycleBinTitle,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Text(
-                text = str.moveToRecycleBinBody(label),
+                text = if (permanent) str.deletePermanentBody(label) else str.moveToRecycleBinBody(label),
                 fontSize = 13.sp,
                 color = p.muted
             )
@@ -753,6 +763,40 @@ fun ConfirmDeleteDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(str.delete, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(str.cancel, color = p.muted)
+            }
+        }
+    )
+}
+
+@Composable
+fun ExitConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirmExit: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.overlayBg,
+        modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
+        titleContentColor = p.ink,
+        textContentColor = p.ink,
+        title = { Text(str.exitAppTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                text = str.exitAppBody,
+                fontSize = 13.sp,
+                color = p.muted
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirmExit) {
+                Text(str.exitBtn, fontWeight = FontWeight.Bold, color = p.accent)
             }
         },
         dismissButton = {

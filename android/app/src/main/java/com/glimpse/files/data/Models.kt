@@ -55,6 +55,17 @@ enum class AppFont(val key: String, val label: String) {
     }
 }
 
+enum class ExitBehavior(val key: String) {
+    Direct("direct"),
+    DoublePress("double"),
+    AskConfirm("ask");
+
+    companion object {
+        fun fromKey(k: String?): ExitBehavior =
+            entries.firstOrNull { it.key == k } ?: Direct
+    }
+}
+
 enum class AppLanguage(val key: String, val nativeLabel: String, val tag: String) {
     English("en", "English", "en"),
     Hindi("hi", "हिन्दी", "hi"),
@@ -201,9 +212,17 @@ data class AppSettings(
     val compactRows: Boolean = false,
     val showPinnedBar: Boolean = true,
     val showRecentCarousel: Boolean = true,
+    val showFolderItemCount: Boolean = true,
+    val showModifiedDates: Boolean = true,
     val computeFolderSizes: Boolean = true,
     val showFileExtensions: Boolean = true,
+    val recycleBinEnabled: Boolean = true,
     val confirmBeforeDelete: Boolean = false,
+    val openWithSystemDefaults: Boolean = false,
+    val exitBehavior: ExitBehavior = ExitBehavior.Direct,
+    val keepScreenOnMedia: Boolean = true,
+    val hideSystemNavBar: Boolean = false,
+    val extractIntoSubfolder: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,

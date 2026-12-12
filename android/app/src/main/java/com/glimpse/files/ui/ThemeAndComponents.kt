@@ -133,6 +133,8 @@ data class GlimpsePalette(
     val cardRadiusDp: Float,
     val compactRows: Boolean,
     val showFileExtensions: Boolean,
+    val showFolderItemCount: Boolean = true,
+    val showModifiedDates: Boolean = true,
     val hapticsEnabled: Boolean,
     val wallpaper: WallpaperStyle,
     val customWallpaper: ImageBitmap? = null
@@ -183,6 +185,8 @@ fun buildGlimpsePalette(
     cardRadiusDp: Float = 22f,
     compactRows: Boolean = false,
     showFileExtensions: Boolean = true,
+    showFolderItemCount: Boolean = true,
+    showModifiedDates: Boolean = true,
     hapticsEnabled: Boolean = true,
     customWallpaper: ImageBitmap? = null
 ): GlimpsePalette {
@@ -223,6 +227,8 @@ fun buildGlimpsePalette(
             cardRadiusDp = cardRadiusDp,
             compactRows = compactRows,
             showFileExtensions = showFileExtensions,
+            showFolderItemCount = showFolderItemCount,
+            showModifiedDates = showModifiedDates,
             hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
             customWallpaper = customWallpaper
@@ -254,6 +260,8 @@ fun buildGlimpsePalette(
             cardRadiusDp = cardRadiusDp,
             compactRows = compactRows,
             showFileExtensions = showFileExtensions,
+            showFolderItemCount = showFolderItemCount,
+            showModifiedDates = showModifiedDates,
             hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
             customWallpaper = customWallpaper
@@ -381,6 +389,8 @@ fun GlimpseTheme(
         settings.cornerStyle,
         settings.compactRows,
         settings.showFileExtensions,
+        settings.showFolderItemCount,
+        settings.showModifiedDates,
         settings.hapticsEnabled,
         customImgBmp
     ) {
@@ -395,6 +405,8 @@ fun GlimpseTheme(
             cardRadiusDp = settings.cornerStyle.radiusDp,
             compactRows = settings.compactRows,
             showFileExtensions = settings.showFileExtensions,
+            showFolderItemCount = settings.showFolderItemCount,
+            showModifiedDates = settings.showModifiedDates,
             hapticsEnabled = settings.hapticsEnabled,
             customWallpaper = customImgBmp
         )
@@ -1104,10 +1116,17 @@ fun FileListItemRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 val subtitle = if (item.isDir) {
-                    val szPart = item.computedDirSize?.takeIf { it > 0L }?.let { ", ${formatBytes(it)}" } ?: ""
-                    "${str.itemsCount(item.itemCount)}$szPart"
+                    val parts = buildList {
+                        if (p.showFolderItemCount) add(str.itemsCount(item.itemCount))
+                        item.computedDirSize?.takeIf { it > 0L }?.let { add(formatBytes(it)) }
+                    }
+                    parts.joinToString(", ").ifEmpty { str.folderLabel }
                 } else {
-                    "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
+                    if (p.showModifiedDates) {
+                        "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
+                    } else {
+                        formatBytes(item.size)
+                    }
                 }
                 Text(
                     text = subtitle,
@@ -1227,9 +1246,17 @@ fun FileGridItemCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 val sub = if (item.isDir) {
-                    str.itemsCount(item.itemCount)
+                    val parts = buildList {
+                        if (p.showFolderItemCount) add(str.itemsCount(item.itemCount))
+                        item.computedDirSize?.takeIf { it > 0L }?.let { add(formatBytes(it)) }
+                    }
+                    parts.joinToString(", ").ifEmpty { str.folderLabel }
                 } else {
-                    "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
+                    if (p.showModifiedDates) {
+                        "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
+                    } else {
+                        formatBytes(item.size)
+                    }
                 }
                 Text(
                     text = sub,
