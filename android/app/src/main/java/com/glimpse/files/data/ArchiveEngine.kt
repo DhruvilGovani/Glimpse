@@ -11,7 +11,9 @@ import net.sf.sevenzipjbinding.IOutCreateCallback
 import net.sf.sevenzipjbinding.IOutFeatureSetEncryptHeader
 import net.sf.sevenzipjbinding.IOutFeatureSetLevel
 import net.sf.sevenzipjbinding.IOutFeatureSetMultithreading
+import net.sf.sevenzipjbinding.IOutItem7z
 import net.sf.sevenzipjbinding.IOutItemBase
+import net.sf.sevenzipjbinding.IOutItemZip
 import net.sf.sevenzipjbinding.ISequentialInStream
 import net.sf.sevenzipjbinding.ISequentialOutStream
 import net.sf.sevenzipjbinding.PropID
@@ -408,7 +410,9 @@ object ArchiveEngine {
                 }
             }
 
-            open class BaseCreateCallback<T : IOutItemBase> : IOutCreateCallback<T> {
+            open class BaseCreateCallback<T : IOutItemBase>(
+                private val configureItem: (T, SourceEntry) -> Unit
+            ) : IOutCreateCallback<T> {
                 override fun setTotal(total: Long) {
                     if (total > 0L) reportedTotal = total
                     report(force = true)
@@ -430,11 +434,9 @@ object ArchiveEngine {
                     activeName = entry.file.name
                     report(force = true)
                     val item = outItemFactory.createOutItem()
-                    item.propertyPath = entry.relPath
-                    item.propertyIsDir = entry.isDir
-                    item.propertyLastModificationTime = Date(entry.file.lastModified())
+                    configureItem(item, entry)
                     if (!entry.isDir) {
-                        item.dataSize = entry.size
+                        item.setDataSize(entry.size)
                     }
                     return item
                 }
@@ -461,19 +463,32 @@ object ArchiveEngine {
                 }
             }
 
-            fun <T : IOutItemBase> runCreate(archive: IOutCreateArchive<T>) {
+            fun <T : IOutItemBase> runCreate(
+                archive: IOutCreateArchive<T>,
+                configureItem: (T, SourceEntry) -> Unit
+            ) {
                 val callback: IOutCreateCallback<T> = if (cleanPass != null) {
-                    object : BaseCreateCallback<T>(), ICryptoGetTextPassword {
+                    object : BaseCreateCallback<T>(configureItem), ICryptoGetTextPassword {
                         override fun cryptoGetTextPassword(): String = cleanPass
                     }
                 } else {
-                    BaseCreateCallback()
+                    BaseCreateCallback(configureItem)
                 }
                 archive.createArchive(outStream, entries.size, callback)
             }
 
-            @Suppress("UNCHECKED_CAST")
-            runCreate(opened as IOutCreateArchive<IOutItemBase>)
+            when (opened) {
+                is net.sf.sevenzipjbinding.IOutCreateArchive7z -> runCreate(opened) { item: IOutItem7z, entry ->
+                    item.setPropertyPath(entry.relPath)
+                    item.setPropertyIsDir(entry.isDir)
+                    item.setPropertyLastModificationTime(Date(entry.file.lastModified()))
+                }
+                is net.sf.sevenzipjbinding.IOutCreateArchiveZip -> runCreate(opened) { item: IOutItemZip, entry ->
+                    item.setPropertyPath(entry.relPath)
+                    item.setPropertyIsDir(entry.isDir)
+                    item.setPropertyLastModificationTime(Date(entry.file.lastModified()))
+                }
+            }
             closeCurrentStream()
 
             if (isCancelled()) {

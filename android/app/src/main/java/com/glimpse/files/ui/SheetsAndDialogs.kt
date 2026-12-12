@@ -264,8 +264,6 @@ fun CreateNewItemDialog(
 }
 
 @Composable
-
-@Composable
 fun RenameItemDialog(
     item: FileItem,
     onDismiss: () -> Unit,
@@ -305,8 +303,6 @@ fun RenameItemDialog(
         }
     )
 }
-
-@Composable
 
 @Composable
 fun CompressZipDialog(
@@ -618,9 +614,6 @@ fun ArchiveProgressDialog(
 }
 
 @Composable
-
-
-@Composable
 fun PinFolderPickerDialog(
     vm: GlimpseViewModel,
     onDismiss: () -> Unit
@@ -733,9 +726,6 @@ fun PinFolderPickerDialog(
         }
     )
 }
-
-@Composable
-
 
 @Composable
 fun ConfirmDeleteDialog(
