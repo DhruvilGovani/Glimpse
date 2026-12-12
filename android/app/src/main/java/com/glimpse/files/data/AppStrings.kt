@@ -1,752 +1,754 @@
 package com.glimpse.files.data
 
 import androidx.compose.runtime.Immutable
-import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.round
 
 @Immutable
-data class AppStrings(
+class AppStrings(
+    private val table: Map<String, String>,
+    private val fallback: Map<String, String> = table
+) {
+    private fun s(key: String): String = table[key] ?: fallback[key] ?: key
     // App & Core Navigation
-    val appName: String,
-    val tabHome: String,
-    val tabBrowse: String,
-    val tabSettings: String,
-    val tabSearch: String,
-    val tabMore: String,
+    val appName: String get() = s("appName")
+    val tabHome: String get() = s("tabHome")
+    val tabBrowse: String get() = s("tabBrowse")
+    val tabSettings: String get() = s("tabSettings")
+    val tabSearch: String get() = s("tabSearch")
+    val tabMore: String get() = s("tabMore")
 
     // Generic Actions & States
-    val back: String,
-    val close: String,
-    val cancel: String,
-    val save: String,
-    val saving: String,
-    val done: String,
-    val create: String,
-    val delete: String,
-    val deleteForever: String,
-    val rename: String,
-    val copy: String,
-    val move: String,
-    val zip: String,
-    val share: String,
-    val openWith: String,
-    val openExternally: String,
-    val selectAll: String,
-    val clear: String,
-    val loading: String,
-    val loadingFile: String,
-    val reset: String,
-    val retry: String,
-    val change: String,
-    val remove: String,
-    val edit: String,
-    val unlock: String,
-    val show: String,
-    val hide: String,
-    val onLabel: String,
-    val offLabel: String,
-    val enabledLabel: String,
-    val disabledLabel: String,
-    val grantedLabel: String,
-    val requiredLabel: String,
-    val selectedLabel: String,
-    val undo: String,
-    val redo: String,
-    val discard: String,
-    val folderLabel: String,
-    val foldersLabel: String,
-    val fileLabel: String,
-    val allItemsLabel: String,
-    val internalStorage: String,
-    val internalShort: String,
-    val rootFsLabel: String,
-    val rootShort: String,
-    val newFolderOrFileDesc: String,
-    val clearSearchDesc: String,
+    val back: String get() = s("back")
+    val close: String get() = s("close")
+    val cancel: String get() = s("cancel")
+    val save: String get() = s("save")
+    val saving: String get() = s("saving")
+    val done: String get() = s("done")
+    val create: String get() = s("create")
+    val delete: String get() = s("delete")
+    val deleteForever: String get() = s("deleteForever")
+    val rename: String get() = s("rename")
+    val copy: String get() = s("copy")
+    val move: String get() = s("move")
+    val zip: String get() = s("zip")
+    val share: String get() = s("share")
+    val openWith: String get() = s("openWith")
+    val openExternally: String get() = s("openExternally")
+    val selectAll: String get() = s("selectAll")
+    val clear: String get() = s("clear")
+    val loading: String get() = s("loading")
+    val loadingFile: String get() = s("loadingFile")
+    val reset: String get() = s("reset")
+    val retry: String get() = s("retry")
+    val change: String get() = s("change")
+    val remove: String get() = s("remove")
+    val edit: String get() = s("edit")
+    val unlock: String get() = s("unlock")
+    val show: String get() = s("show")
+    val hide: String get() = s("hide")
+    val onLabel: String get() = s("onLabel")
+    val offLabel: String get() = s("offLabel")
+    val enabledLabel: String get() = s("enabledLabel")
+    val disabledLabel: String get() = s("disabledLabel")
+    val grantedLabel: String get() = s("grantedLabel")
+    val requiredLabel: String get() = s("requiredLabel")
+    val selectedLabel: String get() = s("selectedLabel")
+    val undo: String get() = s("undo")
+    val redo: String get() = s("redo")
+    val discard: String get() = s("discard")
+    val folderLabel: String get() = s("folderLabel")
+    val foldersLabel: String get() = s("foldersLabel")
+    val fileLabel: String get() = s("fileLabel")
+    val allItemsLabel: String get() = s("allItemsLabel")
+    val internalStorage: String get() = s("internalStorage")
+    val internalShort: String get() = s("internalShort")
+    val rootFsLabel: String get() = s("rootFsLabel")
+    val rootShort: String get() = s("rootShort")
+    val newFolderOrFileDesc: String get() = s("newFolderOrFileDesc")
+    val clearSearchDesc: String get() = s("clearSearchDesc")
 
     // Permissions & Main Shell
-    val storageAccessTitle: String,
-    val storageAccessBody: String,
-    val openSettingsBtn: String,
-    val storageAccessToastHint: String,
-    val clearClipboardDesc: String,
+    val storageAccessTitle: String get() = s("storageAccessTitle")
+    val storageAccessBody: String get() = s("storageAccessBody")
+    val openSettingsBtn: String get() = s("openSettingsBtn")
+    val storageAccessToastHint: String get() = s("storageAccessToastHint")
+    val clearClipboardDesc: String get() = s("clearClipboardDesc")
 
     // Categories
-    val catImages: String,
-    val catVideos: String,
-    val catApks: String,
-    val catArchives: String,
-    val catDownloads: String,
-    val catDocuments: String,
-    val catAudio: String,
-    val catLargeFiles: String,
-    val catLast7Days: String,
-    val catRecent: String,
-    val catThisWeek: String,
+    val catImages: String get() = s("catImages")
+    val catVideos: String get() = s("catVideos")
+    val catApks: String get() = s("catApks")
+    val catArchives: String get() = s("catArchives")
+    val catDownloads: String get() = s("catDownloads")
+    val catDocuments: String get() = s("catDocuments")
+    val catAudio: String get() = s("catAudio")
+    val catLargeFiles: String get() = s("catLargeFiles")
+    val catLast7Days: String get() = s("catLast7Days")
+    val catRecent: String get() = s("catRecent")
+    val catThisWeek: String get() = s("catThisWeek")
 
     // Sort Modes
-    val sortNewest: String,
-    val sortOldest: String,
-    val sortAZ: String,
-    val sortZA: String,
+    val sortNewest: String get() = s("sortNewest")
+    val sortOldest: String get() = s("sortOldest")
+    val sortAZ: String get() = s("sortAZ")
+    val sortZA: String get() = s("sortZA")
 
     // Enums & Presets
-    val themeAuto: String,
-    val themeLight: String,
-    val themeDark: String,
-    val wallAurora: String,
-    val wallOcean: String,
-    val wallSunset: String,
-    val wallNebula: String,
-    val wallForest: String,
-    val wallMinimal: String,
-    val cornerCrisp: String,
-    val cornerSoft: String,
-    val cornerPill: String,
-    val romanizeOff: String,
-    val romanizeUnderEachLine: String,
-    val romanizeInstead: String,
-    val repeatOff: String,
-    val repeatAll: String,
-    val repeatOne: String,
-    val aspectFit: String,
-    val aspectCrop: String,
-    val aspectStretch: String,
+    val themeAuto: String get() = s("themeAuto")
+    val themeLight: String get() = s("themeLight")
+    val themeDark: String get() = s("themeDark")
+    val wallAurora: String get() = s("wallAurora")
+    val wallOcean: String get() = s("wallOcean")
+    val wallSunset: String get() = s("wallSunset")
+    val wallNebula: String get() = s("wallNebula")
+    val wallForest: String get() = s("wallForest")
+    val wallMinimal: String get() = s("wallMinimal")
+    val cornerCrisp: String get() = s("cornerCrisp")
+    val cornerSoft: String get() = s("cornerSoft")
+    val cornerPill: String get() = s("cornerPill")
+    val romanizeOff: String get() = s("romanizeOff")
+    val romanizeUnderEachLine: String get() = s("romanizeUnderEachLine")
+    val romanizeInstead: String get() = s("romanizeInstead")
+    val repeatOff: String get() = s("repeatOff")
+    val repeatAll: String get() = s("repeatAll")
+    val repeatOne: String get() = s("repeatOne")
+    val aspectFit: String get() = s("aspectFit")
+    val aspectCrop: String get() = s("aspectCrop")
+    val aspectStretch: String get() = s("aspectStretch")
 
     // Languages
-    val languageSystem: String,
-    val languageEnglishName: String,
-    val languageHindiName: String,
-    val languageSpanishName: String,
-    val languageFrenchName: String,
-    val languageGermanName: String,
-    val languagePortugueseName: String,
+    val languageEnglishName: String get() = s("languageEnglishName")
+    val languageHindiName: String get() = s("languageHindiName")
+    val languageSpanishName: String get() = s("languageSpanishName")
+    val languageFrenchName: String get() = s("languageFrenchName")
+    val languageGermanName: String get() = s("languageGermanName")
+    val languagePortugueseName: String get() = s("languagePortugueseName")
 
     // Home & Browse
-    val quickCategories: String,
-    val customizeShortcutsTitle: String,
-    val customizeShortcutsDesc: String,
-    val customizeShortcutsReorderDesc: String,
-    val quickCategoryShortcutSub: String,
-    val allExtraToolsSub: String,
-    val wirelessWifiTransferSub: String,
-    val modifiedIn7DaysSub: String,
-    val resetDefaults: String,
-    val pinnedFolders: String,
-    val pinBtn: String,
-    val pinnedBtn: String,
-    val unpinBtn: String,
-    val pinToHome: String,
-    val pinTitle: String,
-    val pasteHere: String,
-    val switchViewDesc: String,
-    val cancelSelectionDesc: String,
-    val pinFolderDesc: String,
-    val viewAllRecentDesc: String,
-    val recentTitle: String,
-    val moreFoldersTitle: String,
-    val noSubfoldersHere: String,
-    val emptyFolder: String,
-    val nothingHereYet: String,
-    val browseRootBtn: String,
+    val quickCategories: String get() = s("quickCategories")
+    val customizeShortcutsTitle: String get() = s("customizeShortcutsTitle")
+    val customizeShortcutsDesc: String get() = s("customizeShortcutsDesc")
+    val customizeShortcutsReorderDesc: String get() = s("customizeShortcutsReorderDesc")
+    val quickCategoryShortcutSub: String get() = s("quickCategoryShortcutSub")
+    val allExtraToolsSub: String get() = s("allExtraToolsSub")
+    val wirelessWifiTransferSub: String get() = s("wirelessWifiTransferSub")
+    val modifiedIn7DaysSub: String get() = s("modifiedIn7DaysSub")
+    val resetDefaults: String get() = s("resetDefaults")
+    val pinnedFolders: String get() = s("pinnedFolders")
+    val pinBtn: String get() = s("pinBtn")
+    val pinnedBtn: String get() = s("pinnedBtn")
+    val unpinBtn: String get() = s("unpinBtn")
+    val pinToHome: String get() = s("pinToHome")
+    val pinTitle: String get() = s("pinTitle")
+    val pasteHere: String get() = s("pasteHere")
+    val switchViewDesc: String get() = s("switchViewDesc")
+    val cancelSelectionDesc: String get() = s("cancelSelectionDesc")
+    val pinFolderDesc: String get() = s("pinFolderDesc")
+    val viewAllRecentDesc: String get() = s("viewAllRecentDesc")
+    val recentTitle: String get() = s("recentTitle")
+    val moreFoldersTitle: String get() = s("moreFoldersTitle")
+    val noSubfoldersHere: String get() = s("noSubfoldersHere")
+    val emptyFolder: String get() = s("emptyFolder")
+    val nothingHereYet: String get() = s("nothingHereYet")
+    val browseRootBtn: String get() = s("browseRootBtn")
 
     // Storage Analytics
-    val storageAnalytics: String,
-    val gbUsedLabel: String,
-    val sliceApps: String,
-    val sliceImages: String,
-    val sliceVideos: String,
-    val sliceAudio: String,
-    val sliceArchives: String,
-    val sliceDocuments: String,
-    val sliceOther: String,
-    val sliceSystem: String,
+    val storageAnalytics: String get() = s("storageAnalytics")
+    val gbUsedLabel: String get() = s("gbUsedLabel")
+    val sliceApps: String get() = s("sliceApps")
+    val sliceImages: String get() = s("sliceImages")
+    val sliceVideos: String get() = s("sliceVideos")
+    val sliceAudio: String get() = s("sliceAudio")
+    val sliceArchives: String get() = s("sliceArchives")
+    val sliceDocuments: String get() = s("sliceDocuments")
+    val sliceOther: String get() = s("sliceOther")
+    val sliceSystem: String get() = s("sliceSystem")
 
     // Search
-    val searchPlaceholder: String,
-    val searchEmptyPrompt: String,
-    val searchNoMatches: String,
+    val searchPlaceholder: String get() = s("searchPlaceholder")
+    val searchEmptyPrompt: String get() = s("searchEmptyPrompt")
+    val searchNoMatches: String get() = s("searchNoMatches")
 
     // More Tools
-    val runningLabel: String,
-    val stoppedLabel: String,
-    val toolArchivesSub: String,
-    val toolCompressTitle: String,
-    val toolCompressSub: String,
-    val toolThisWeekSub: String,
+    val runningLabel: String get() = s("runningLabel")
+    val stoppedLabel: String get() = s("stoppedLabel")
+    val toolArchivesSub: String get() = s("toolArchivesSub")
+    val toolCompressTitle: String get() = s("toolCompressTitle")
+    val toolCompressSub: String get() = s("toolCompressSub")
+    val toolThisWeekSub: String get() = s("toolThisWeekSub")
 
     // Recycle Bin
-    val recycleBin: String,
-    val emptyingRecycleBin: String,
-    val recycleBinEmpty: String,
-    val restoreAction: String,
-    val emptyRecycleBin: String,
+    val recycleBin: String get() = s("recycleBin")
+    val emptyingRecycleBin: String get() = s("emptyingRecycleBin")
+    val recycleBinEmpty: String get() = s("recycleBinEmpty")
+    val restoreAction: String get() = s("restoreAction")
+    val emptyRecycleBin: String get() = s("emptyRecycleBin")
 
     // FTP Server
-    val ftpServer: String,
-    val wirelessTransfer: String,
-    val ftpRunningDesc: String,
-    val ftpStoppedDesc: String,
-    val ftpWifiHint: String,
-    val ftpDisabledHint: String,
+    val ftpServer: String get() = s("ftpServer")
+    val wirelessTransfer: String get() = s("wirelessTransfer")
+    val ftpRunningDesc: String get() = s("ftpRunningDesc")
+    val ftpStoppedDesc: String get() = s("ftpStoppedDesc")
+    val ftpWifiHint: String get() = s("ftpWifiHint")
+    val ftpDisabledHint: String get() = s("ftpDisabledHint")
 
     // Zip Inspector & Image Preview
-    val zipEmptyOrUnsupported: String,
-    val extractHere: String,
-    val loadingImage: String,
-    val unableToLoadImage: String,
+    val zipEmptyOrUnsupported: String get() = s("zipEmptyOrUnsupported")
+    val extractHere: String get() = s("extractHere")
+    val loadingImage: String get() = s("loadingImage")
+    val unableToLoadImage: String get() = s("unableToLoadImage")
 
     // Settings Sections
-    val secAppearanceTitle: String,
-    val secAppearanceSub: String,
-    val secLayoutTitle: String,
-    val secLayoutSub: String,
-    val secBehaviorTitle: String,
-    val secBehaviorSub: String,
-    val secPowerToolsTitle: String,
-    val secPowerToolsSub: String,
-    val secAppDevTitle: String,
-    val secAppDevSub: String,
+    val secAppearanceTitle: String get() = s("secAppearanceTitle")
+    val secAppearanceSub: String get() = s("secAppearanceSub")
+    val secLayoutTitle: String get() = s("secLayoutTitle")
+    val secLayoutSub: String get() = s("secLayoutSub")
+    val secBehaviorTitle: String get() = s("secBehaviorTitle")
+    val secBehaviorSub: String get() = s("secBehaviorSub")
+    val secPowerToolsTitle: String get() = s("secPowerToolsTitle")
+    val secPowerToolsSub: String get() = s("secPowerToolsSub")
+    val secAppDevTitle: String get() = s("secAppDevTitle")
+    val secAppDevSub: String get() = s("secAppDevSub")
 
     // Appearance Settings
-    val themeLabelTitle: String,
-    val appLanguage: String,
-    val appLanguageSheetDesc: String,
-    val chooseLanguageDesc: String,
-    val appFont: String,
-    val chooseAppFontDesc: String,
-    val appFontSheetDesc: String,
-    val appFontSample: String,
-    val customFontFallback: String,
-    val importedTtfSample: String,
-    val replaceTtfFont: String,
-    val importTtfFont: String,
-    val removeCustomFontDesc: String,
-    val wallpaperLabel: String,
-    val choosePhoto: String,
-    val wallpaperDim: String,
-    val glassStyle: String,
-    val glassPresetClear: String,
-    val glassPresetSoft: String,
-    val glassPresetFrosted: String,
-    val liquidRefraction: String,
-    val glassBlur: String,
-    val glassOpacity: String,
-    val cornerStyle: String,
-    val accentPresets: String,
-    val customAccentHue: String,
-    val lyricsFontSize: String,
-    val romanizeLyrics: String,
-    val chooseRomanizeDesc: String,
+    val themeLabelTitle: String get() = s("themeLabelTitle")
+    val appLanguage: String get() = s("appLanguage")
+    val appLanguageSheetDesc: String get() = s("appLanguageSheetDesc")
+    val chooseLanguageDesc: String get() = s("chooseLanguageDesc")
+    val appFont: String get() = s("appFont")
+    val chooseAppFontDesc: String get() = s("chooseAppFontDesc")
+    val appFontSheetDesc: String get() = s("appFontSheetDesc")
+    val appFontSample: String get() = s("appFontSample")
+    val customFontFallback: String get() = s("customFontFallback")
+    val importedTtfSample: String get() = s("importedTtfSample")
+    val replaceTtfFont: String get() = s("replaceTtfFont")
+    val importTtfFont: String get() = s("importTtfFont")
+    val removeCustomFontDesc: String get() = s("removeCustomFontDesc")
+    val wallpaperLabel: String get() = s("wallpaperLabel")
+    val choosePhoto: String get() = s("choosePhoto")
+    val wallpaperDim: String get() = s("wallpaperDim")
+    val glassStyle: String get() = s("glassStyle")
+    val glassPresetClear: String get() = s("glassPresetClear")
+    val glassPresetSoft: String get() = s("glassPresetSoft")
+    val glassPresetFrosted: String get() = s("glassPresetFrosted")
+    val liquidRefraction: String get() = s("liquidRefraction")
+    val glassBlur: String get() = s("glassBlur")
+    val glassOpacity: String get() = s("glassOpacity")
+    val cornerStyle: String get() = s("cornerStyle")
+    val accentPresets: String get() = s("accentPresets")
+    val customAccentHue: String get() = s("customAccentHue")
+    val lyricsFontSize: String get() = s("lyricsFontSize")
+    val romanizeLyrics: String get() = s("romanizeLyrics")
+    val chooseRomanizeDesc: String get() = s("chooseRomanizeDesc")
 
     // Layout & Behavior Settings
-    val startScreen: String,
-    val gridColumns: String,
-    val compactListDensity: String,
-    val compactListSub: String,
-    val homeRecentCarousel: String,
-    val homePinnedBar: String,
-    val showHiddenFiles: String,
-    val showHiddenSub: String,
-    val showFileExtensions: String,
-    val showExtensionsSub: String,
-    val calcFolderSizes: String,
-    val calcFolderSizesSub: String,
-    val largeFilesThreshold: String,
-    val confirmBeforeDelete: String,
-    val confirmDeleteSub: String,
-    val emptyBinAfter: String,
+    val startScreen: String get() = s("startScreen")
+    val gridColumns: String get() = s("gridColumns")
+    val compactListDensity: String get() = s("compactListDensity")
+    val compactListSub: String get() = s("compactListSub")
+    val homeRecentCarousel: String get() = s("homeRecentCarousel")
+    val homePinnedBar: String get() = s("homePinnedBar")
+    val showHiddenFiles: String get() = s("showHiddenFiles")
+    val showHiddenSub: String get() = s("showHiddenSub")
+    val showFileExtensions: String get() = s("showFileExtensions")
+    val showExtensionsSub: String get() = s("showExtensionsSub")
+    val calcFolderSizes: String get() = s("calcFolderSizes")
+    val calcFolderSizesSub: String get() = s("calcFolderSizesSub")
+    val largeFilesThreshold: String get() = s("largeFilesThreshold")
+    val confirmBeforeDelete: String get() = s("confirmBeforeDelete")
+    val confirmDeleteSub: String get() = s("confirmDeleteSub")
+    val emptyBinAfter: String get() = s("emptyBinAfter")
 
     // Power Tools Settings
-    val privateWallet: String,
-    val enablePrivateWallet: String,
-    val enableWalletSub: String,
-    val changePasskey: String,
-    val setupPasskey: String,
-    val passkeyConfigured: String,
-    val passkeyRequiredSub: String,
-    val openWalletDesc: String,
-    val ftpPortLabel: String,
-    val ftpPortError: String,
-    val ftpUserLabel: String,
-    val ftpPasswordLabel: String,
-    val defaultExtractFolder: String,
+    val privateWallet: String get() = s("privateWallet")
+    val enablePrivateWallet: String get() = s("enablePrivateWallet")
+    val enableWalletSub: String get() = s("enableWalletSub")
+    val changePasskey: String get() = s("changePasskey")
+    val setupPasskey: String get() = s("setupPasskey")
+    val passkeyConfigured: String get() = s("passkeyConfigured")
+    val passkeyRequiredSub: String get() = s("passkeyRequiredSub")
+    val openWalletDesc: String get() = s("openWalletDesc")
+    val ftpPortLabel: String get() = s("ftpPortLabel")
+    val ftpPortError: String get() = s("ftpPortError")
+    val ftpUserLabel: String get() = s("ftpUserLabel")
+    val ftpPasswordLabel: String get() = s("ftpPasswordLabel")
+    val defaultExtractFolder: String get() = s("defaultExtractFolder")
 
     // App & Developer Settings & Updates
-    val appTagline: String,
-    val appUpdates: String,
-    val checkingReleases: String,
-    val checkGithubPrompt: String,
-    val installApk: String,
-    val downloadAndInstall: String,
-    val downloading: String,
-    val recheck: String,
-    val checkForUpdates: String,
-    val checking: String,
-    val neverPromptHome: String,
-    val neverPromptHomeSub: String,
-    val aboutGlimpse: String,
-    val pkgLabel: String,
-    val frameworkLabel: String,
-    val frameworkValue: String,
-    val mediaEngineLabel: String,
-    val mediaEngineValue: String,
-    val githubRepoLabel: String,
-    val soleDeveloper: String,
-    val devRoleSubtitle: String,
-    val advancedAndRoot: String,
-    val rootModeShizuku: String,
-    val rootModeSub: String,
-    val shizukuStatus: String,
-    val shizukuConnectedRoot: String,
-    val shizukuConnectedShell: String,
-    val shizukuConnecting: String,
-    val shizukuAdbHint: String,
-    val shizukuPermRequired: String,
-    val shizukuNotRunning: String,
-    val shizukuNotInstalled: String,
-    val authorizeShizuku: String,
-    val openShizuku: String,
-    val downloadShizuku: String,
-    val maintenance: String,
-    val allFilesAccess: String,
-    val thumbMediaCache: String,
-    val cacheEmptyLimit: String,
-    val clearCache: String,
-    val resetAllSettings: String,
+    val appTagline: String get() = s("appTagline")
+    val appUpdates: String get() = s("appUpdates")
+    val checkingReleases: String get() = s("checkingReleases")
+    val checkGithubPrompt: String get() = s("checkGithubPrompt")
+    val installApk: String get() = s("installApk")
+    val downloadAndInstall: String get() = s("downloadAndInstall")
+    val downloading: String get() = s("downloading")
+    val recheck: String get() = s("recheck")
+    val checkForUpdates: String get() = s("checkForUpdates")
+    val neverPromptHome: String get() = s("neverPromptHome")
+    val neverPromptHomeSub: String get() = s("neverPromptHomeSub")
+    val neverOnHome: String get() = s("neverOnHome")
+    val checking: String get() = s("checking")
+    val aboutGlimpse: String get() = s("aboutGlimpse")
+    val pkgLabel: String get() = s("pkgLabel")
+    val frameworkLabel: String get() = s("frameworkLabel")
+    val frameworkValue: String get() = s("frameworkValue")
+    val mediaEngineLabel: String get() = s("mediaEngineLabel")
+    val mediaEngineValue: String get() = s("mediaEngineValue")
+    val githubRepoLabel: String get() = s("githubRepoLabel")
+    val soleDeveloper: String get() = s("soleDeveloper")
+    val devRoleSubtitle: String get() = s("devRoleSubtitle")
+    val advancedAndRoot: String get() = s("advancedAndRoot")
+    val rootModeShizuku: String get() = s("rootModeShizuku")
+    val rootModeSub: String get() = s("rootModeSub")
+    val shizukuStatus: String get() = s("shizukuStatus")
+    val shizukuConnectedRoot: String get() = s("shizukuConnectedRoot")
+    val shizukuConnectedShell: String get() = s("shizukuConnectedShell")
+    val shizukuConnecting: String get() = s("shizukuConnecting")
+    val shizukuAdbHint: String get() = s("shizukuAdbHint")
+    val shizukuPermRequired: String get() = s("shizukuPermRequired")
+    val shizukuNotRunning: String get() = s("shizukuNotRunning")
+    val shizukuNotInstalled: String get() = s("shizukuNotInstalled")
+    val authorizeShizuku: String get() = s("authorizeShizuku")
+    val openShizuku: String get() = s("openShizuku")
+    val downloadShizuku: String get() = s("downloadShizuku")
+    val maintenance: String get() = s("maintenance")
+    val allFilesAccess: String get() = s("allFilesAccess")
+    val thumbMediaCache: String get() = s("thumbMediaCache")
+    val cacheEmptyLimit: String get() = s("cacheEmptyLimit")
+    val clearCache: String get() = s("clearCache")
+    val resetAllSettings: String get() = s("resetAllSettings")
 
     // File Action Sheet & Dialogs
-    val inspectAction: String,
-    val extractAction: String,
-    val createNew: String,
-    val newFolderDefault: String,
-    val newFileDefault: String,
-    val createZipArchive: String,
-    val compressCurrentFolder: String,
-    val compressBtn: String,
-    val moveToRecycleBinTitle: String,
-    val updateAvailable: String,
-    val updateChangelogFallback: String,
-    val downloadingApk: String,
-    val updateNow: String,
-    val later: String,
-    val neverOnHome: String,
+    val inspectAction: String get() = s("inspectAction")
+    val extractAction: String get() = s("extractAction")
+    val createNew: String get() = s("createNew")
+    val newFolderDefault: String get() = s("newFolderDefault")
+    val newFileDefault: String get() = s("newFileDefault")
+    val createZipArchive: String get() = s("createZipArchive")
+    val compressCurrentFolder: String get() = s("compressCurrentFolder")
+    val compressBtn: String get() = s("compressBtn")
+    val moveToRecycleBinTitle: String get() = s("moveToRecycleBinTitle")
+    val updateAvailable: String get() = s("updateAvailable")
+    val updateChangelogFallback: String get() = s("updateChangelogFallback")
+    val downloadingApk: String get() = s("downloadingApk")
+    val updateNow: String get() = s("updateNow")
+    val later: String get() = s("later")
 
     // Music Player
-    val nowPlaying: String,
-    val playingQueue: String,
-    val noLyrics: String,
-    val activeStopsEndTrack: String,
-    val unknownArtist: String,
-    val unknownLabel: String,
-    val unknownAlbum: String,
-    val backgroundPlay: String,
-    val bgPlayOnSub: String,
-    val bgPlayOffSub: String,
-    val bgPill: String,
-    val sleepTimer: String,
-    val endOfCurrentTrack: String,
-    val speedAndPitch: String,
-    val playbackSpeed: String,
-    val pitchLabel: String,
-    val resetSpeed: String,
-    val romanizeInfoDesc: String,
-    val metadataTitle: String,
-    val trackInfoFallback: String,
-    val loadLrc: String,
-    val pickLrcSub: String,
-    val lyricsSyncOffset: String,
-    val loopMode: String,
-    val shareAudio: String,
-    val shuffleOn: String,
-    val shuffleOff: String,
-    val addLrcLyrics: String,
-    val noEmbeddedOrLrcLyrics: String,
-    val audioMetadataTitle: String,
-    val editTags: String,
-    val editMetadata: String,
-    val loadingTags: String,
-    val coverArtwork: String,
-    val coverPreviewDesc: String,
-    val noEmbeddedCover: String,
-    val fieldTitle: String,
-    val fieldArtist: String,
-    val fieldAlbum: String,
-    val fieldAlbumArtist: String,
-    val fieldYear: String,
-    val fieldGenre: String,
-    val fieldTrackNum: String,
-    val fieldDiscNum: String,
-    val fieldComposer: String,
-    val fieldComment: String,
-    val fieldLyrics: String,
-    val fieldFormat: String,
-    val fieldDuration: String,
-    val fieldFileSize: String,
-    val fieldLocation: String,
-    val phTrackTitle: String,
-    val phArtistName: String,
-    val phAlbumName: String,
-    val phAlbumArtist: String,
-    val phGenre: String,
-    val phTrackNum: String,
-    val phDiscNum: String,
-    val phComposer: String,
-    val phComment: String,
-    val phLyrics: String,
-    val importLrc: String,
-    val embeddedLyricsLabel: String,
-    val turnOff: String,
-    val noneLabel: String,
+    val nowPlaying: String get() = s("nowPlaying")
+    val playingQueue: String get() = s("playingQueue")
+    val noLyrics: String get() = s("noLyrics")
+    val activeStopsEndTrack: String get() = s("activeStopsEndTrack")
+    val unknownArtist: String get() = s("unknownArtist")
+    val unknownLabel: String get() = s("unknownLabel")
+    val unknownAlbum: String get() = s("unknownAlbum")
+    val backgroundPlay: String get() = s("backgroundPlay")
+    val bgPlayOnSub: String get() = s("bgPlayOnSub")
+    val bgPlayOffSub: String get() = s("bgPlayOffSub")
+    val bgPill: String get() = s("bgPill")
+    val sleepTimer: String get() = s("sleepTimer")
+    val endOfCurrentTrack: String get() = s("endOfCurrentTrack")
+    val speedAndPitch: String get() = s("speedAndPitch")
+    val playbackSpeed: String get() = s("playbackSpeed")
+    val pitchLabel: String get() = s("pitchLabel")
+    val resetSpeed: String get() = s("resetSpeed")
+    val romanizeInfoDesc: String get() = s("romanizeInfoDesc")
+    val metadataTitle: String get() = s("metadataTitle")
+    val trackInfoFallback: String get() = s("trackInfoFallback")
+    val loadLrc: String get() = s("loadLrc")
+    val pickLrcSub: String get() = s("pickLrcSub")
+    val lyricsSyncOffset: String get() = s("lyricsSyncOffset")
+    val loopMode: String get() = s("loopMode")
+    val shareAudio: String get() = s("shareAudio")
+    val shuffleOn: String get() = s("shuffleOn")
+    val shuffleOff: String get() = s("shuffleOff")
+    val addLrcLyrics: String get() = s("addLrcLyrics")
+    val noEmbeddedOrLrcLyrics: String get() = s("noEmbeddedOrLrcLyrics")
+    val audioMetadataTitle: String get() = s("audioMetadataTitle")
+    val editTags: String get() = s("editTags")
+    val editMetadata: String get() = s("editMetadata")
+    val loadingTags: String get() = s("loadingTags")
+    val coverArtwork: String get() = s("coverArtwork")
+    val coverPreviewDesc: String get() = s("coverPreviewDesc")
+    val noEmbeddedCover: String get() = s("noEmbeddedCover")
+    val fieldTitle: String get() = s("fieldTitle")
+    val fieldArtist: String get() = s("fieldArtist")
+    val fieldAlbum: String get() = s("fieldAlbum")
+    val fieldAlbumArtist: String get() = s("fieldAlbumArtist")
+    val fieldYear: String get() = s("fieldYear")
+    val fieldGenre: String get() = s("fieldGenre")
+    val fieldTrackNum: String get() = s("fieldTrackNum")
+    val fieldDiscNum: String get() = s("fieldDiscNum")
+    val fieldComposer: String get() = s("fieldComposer")
+    val fieldComment: String get() = s("fieldComment")
+    val fieldLyrics: String get() = s("fieldLyrics")
+    val fieldFormat: String get() = s("fieldFormat")
+    val fieldDuration: String get() = s("fieldDuration")
+    val fieldFileSize: String get() = s("fieldFileSize")
+    val fieldLocation: String get() = s("fieldLocation")
+    val phTrackTitle: String get() = s("phTrackTitle")
+    val phArtistName: String get() = s("phArtistName")
+    val phAlbumName: String get() = s("phAlbumName")
+    val phAlbumArtist: String get() = s("phAlbumArtist")
+    val phGenre: String get() = s("phGenre")
+    val phTrackNum: String get() = s("phTrackNum")
+    val phDiscNum: String get() = s("phDiscNum")
+    val phComposer: String get() = s("phComposer")
+    val phComment: String get() = s("phComment")
+    val phLyrics: String get() = s("phLyrics")
+    val importLrc: String get() = s("importLrc")
+    val embeddedLyricsLabel: String get() = s("embeddedLyricsLabel")
+    val turnOff: String get() = s("turnOff")
+    val noneLabel: String get() = s("noneLabel")
 
     // Video Player
-    val playAsAudio: String,
-    val audioMenuLabel: String,
-    val audioTrackMenu: String,
-    val subtitlesMenu: String,
-    val repeatMenu: String,
-    val repeatOneShort: String,
-    val repeatAllShort: String,
-    val speedMenu: String,
-    val noAudioTracksFound: String,
-    val noSubtitlesFound: String,
-    val addExternalSrtVtt: String,
-    val loadSrtVtt: String,
-    val defaultLabel: String,
-    val defaultAudioTrack: String,
-    val lockUiDesc: String,
-    val rotateScreenDesc: String,
-    val aspectRatioDesc: String,
-    val closeVideoPlayerDesc: String,
-    val unlockScreenDesc: String,
-    val hwDecoderBadge: String,
+    val playAsAudio: String get() = s("playAsAudio")
+    val audioMenuLabel: String get() = s("audioMenuLabel")
+    val audioTrackMenu: String get() = s("audioTrackMenu")
+    val subtitlesMenu: String get() = s("subtitlesMenu")
+    val repeatMenu: String get() = s("repeatMenu")
+    val repeatOneShort: String get() = s("repeatOneShort")
+    val repeatAllShort: String get() = s("repeatAllShort")
+    val speedMenu: String get() = s("speedMenu")
+    val noAudioTracksFound: String get() = s("noAudioTracksFound")
+    val noSubtitlesFound: String get() = s("noSubtitlesFound")
+    val addExternalSrtVtt: String get() = s("addExternalSrtVtt")
+    val loadSrtVtt: String get() = s("loadSrtVtt")
+    val defaultLabel: String get() = s("defaultLabel")
+    val defaultAudioTrack: String get() = s("defaultAudioTrack")
+    val lockUiDesc: String get() = s("lockUiDesc")
+    val rotateScreenDesc: String get() = s("rotateScreenDesc")
+    val aspectRatioDesc: String get() = s("aspectRatioDesc")
+    val closeVideoPlayerDesc: String get() = s("closeVideoPlayerDesc")
+    val unlockScreenDesc: String get() = s("unlockScreenDesc")
+    val hwDecoderBadge: String get() = s("hwDecoderBadge")
 
     // Private Wallet
-    val searchInWallet: String,
-    val searchWalletDesc: String,
-    val addFilesWalletDesc: String,
-    val walletEmptyCompact: String,
-    val unlockingVault: String,
-    val walletEmptyTitle: String,
-    val walletEmptyDesc: String,
-    val addFiles: String,
-    val noMatchingWalletFiles: String,
-    val addFilesToWalletTitle: String,
-    val walletItemOptionsDesc: String,
-    val moveOut: String,
-    val deletePermanently: String,
-    val moveOutPublic: String,
-    val moveOutPublicOnSub: String,
-    val moveOutPublicOffSub: String,
-    val selectFilesToAdd: String,
-    val changeWalletPasskey: String,
-    val setWalletPasskey: String,
-    val walletPasskeySub: String,
-    val currentPasskey: String,
-    val newPasskey: String,
-    val confirmPasskey: String,
-    val errCurrentPasskey: String,
-    val errPasskeyLength: String,
-    val errPasskeyMismatch: String,
-    val errIncorrectPasskey: String,
-    val unlockPrivateWallet: String,
-    val enterPasskey: String,
+    val searchInWallet: String get() = s("searchInWallet")
+    val searchWalletDesc: String get() = s("searchWalletDesc")
+    val addFilesWalletDesc: String get() = s("addFilesWalletDesc")
+    val walletEmptyCompact: String get() = s("walletEmptyCompact")
+    val unlockingVault: String get() = s("unlockingVault")
+    val walletEmptyTitle: String get() = s("walletEmptyTitle")
+    val walletEmptyDesc: String get() = s("walletEmptyDesc")
+    val addFiles: String get() = s("addFiles")
+    val noMatchingWalletFiles: String get() = s("noMatchingWalletFiles")
+    val addFilesToWalletTitle: String get() = s("addFilesToWalletTitle")
+    val walletItemOptionsDesc: String get() = s("walletItemOptionsDesc")
+    val moveOut: String get() = s("moveOut")
+    val deletePermanently: String get() = s("deletePermanently")
+    val moveOutPublic: String get() = s("moveOutPublic")
+    val moveOutPublicOnSub: String get() = s("moveOutPublicOnSub")
+    val moveOutPublicOffSub: String get() = s("moveOutPublicOffSub")
+    val selectFilesToAdd: String get() = s("selectFilesToAdd")
+    val changeWalletPasskey: String get() = s("changeWalletPasskey")
+    val setWalletPasskey: String get() = s("setWalletPasskey")
+    val walletPasskeySub: String get() = s("walletPasskeySub")
+    val currentPasskey: String get() = s("currentPasskey")
+    val newPasskey: String get() = s("newPasskey")
+    val confirmPasskey: String get() = s("confirmPasskey")
+    val errCurrentPasskey: String get() = s("errCurrentPasskey")
+    val errPasskeyLength: String get() = s("errPasskeyLength")
+    val errPasskeyMismatch: String get() = s("errPasskeyMismatch")
+    val errIncorrectPasskey: String get() = s("errIncorrectPasskey")
+    val unlockPrivateWallet: String get() = s("unlockPrivateWallet")
+    val enterPasskey: String get() = s("enterPasskey")
 
     // Text Viewer
-    val openingFile: String,
-    val unableToReadFile: String,
-    val findInFilePlaceholder: String,
-    val searchInFileDesc: String,
-    val moreOptionsDesc: String,
-    val noMatches: String,
-    val prevMatchDesc: String,
-    val nextMatchDesc: String,
-    val lineSingular: String,
-    val linePlural: String,
-    val editedSuffix: String,
-    val editingSuffix: String,
-    val showLineNumbers: String,
-    val editLock: String,
-    val lockedLabel: String,
-    val unlockedLabel: String,
-    val copyAllText: String,
-    val unsavedChanges: String,
+    val openingFile: String get() = s("openingFile")
+    val unableToReadFile: String get() = s("unableToReadFile")
+    val findInFilePlaceholder: String get() = s("findInFilePlaceholder")
+    val searchInFileDesc: String get() = s("searchInFileDesc")
+    val moreOptionsDesc: String get() = s("moreOptionsDesc")
+    val noMatches: String get() = s("noMatches")
+    val prevMatchDesc: String get() = s("prevMatchDesc")
+    val nextMatchDesc: String get() = s("nextMatchDesc")
+    val lineSingular: String get() = s("lineSingular")
+    val linePlural: String get() = s("linePlural")
+    val editedSuffix: String get() = s("editedSuffix")
+    val editingSuffix: String get() = s("editingSuffix")
+    val showLineNumbers: String get() = s("showLineNumbers")
+    val editLock: String get() = s("editLock")
+    val lockedLabel: String get() = s("lockedLabel")
+    val unlockedLabel: String get() = s("unlockedLabel")
+    val copyAllText: String get() = s("copyAllText")
+    val unsavedChanges: String get() = s("unsavedChanges")
 
     // PDF / DOCX / PPTX Viewers
-    val openingPdf: String,
-    val openingDoc: String,
-    val openingPres: String,
-    val viewAs: String,
-    val viewContinuous: String,
-    val viewSingle: String,
-    val markup: String,
-    val compressPdf: String,
-    val exportIn: String,
-    val exportAsPdf: String,
-    val print: String,
-    val systemPrint: String,
-    val findInPdf: String,
-    val findInDoc: String,
-    val findInPres: String,
-    val pdfSettingsDesc: String,
-    val searching: String,
-    val highlight: String,
-    val tableLabel: String,
-    val blockLabel: String,
-    val elementLabel: String,
-    val allLabel: String,
-    val copyTable: String,
-    val copyText: String,
-    val textBlockLabel: String,
-    val imageLabel: String,
-    val compressLight: String,
-    val compressLightDetail: String,
-    val compressBalanced: String,
-    val compressBalancedDetail: String,
-    val compressMax: String,
-    val compressMaxDetail: String,
-    val exportDocx: String,
-    val exportDocxDetail: String,
-    val exportPptx: String,
-    val exportPptxDetail: String,
-    val exportTxt: String,
-    val exportTxtDetail: String,
-    val toolPen: String,
-    val toolHighlight: String,
-    val toolPointer: String,
-    val toolEraser: String,
-    val sizeS: String,
-    val sizeM: String,
-    val sizeL: String,
-    val prevPageDesc: String,
-    val nextPageDesc: String,
+    val openingPdf: String get() = s("openingPdf")
+    val openingDoc: String get() = s("openingDoc")
+    val openingPres: String get() = s("openingPres")
+    val viewAs: String get() = s("viewAs")
+    val viewContinuous: String get() = s("viewContinuous")
+    val viewSingle: String get() = s("viewSingle")
+    val markup: String get() = s("markup")
+    val compressPdf: String get() = s("compressPdf")
+    val exportIn: String get() = s("exportIn")
+    val exportAsPdf: String get() = s("exportAsPdf")
+    val print: String get() = s("print")
+    val systemPrint: String get() = s("systemPrint")
+    val findInPdf: String get() = s("findInPdf")
+    val findInDoc: String get() = s("findInDoc")
+    val findInPres: String get() = s("findInPres")
+    val pdfSettingsDesc: String get() = s("pdfSettingsDesc")
+    val searching: String get() = s("searching")
+    val highlight: String get() = s("highlight")
+    val tableLabel: String get() = s("tableLabel")
+    val blockLabel: String get() = s("blockLabel")
+    val elementLabel: String get() = s("elementLabel")
+    val allLabel: String get() = s("allLabel")
+    val copyTable: String get() = s("copyTable")
+    val copyText: String get() = s("copyText")
+    val textBlockLabel: String get() = s("textBlockLabel")
+    val imageLabel: String get() = s("imageLabel")
+    val compressLight: String get() = s("compressLight")
+    val compressLightDetail: String get() = s("compressLightDetail")
+    val compressBalanced: String get() = s("compressBalanced")
+    val compressBalancedDetail: String get() = s("compressBalancedDetail")
+    val compressMax: String get() = s("compressMax")
+    val compressMaxDetail: String get() = s("compressMaxDetail")
+    val exportDocx: String get() = s("exportDocx")
+    val exportDocxDetail: String get() = s("exportDocxDetail")
+    val exportPptx: String get() = s("exportPptx")
+    val exportPptxDetail: String get() = s("exportPptxDetail")
+    val exportTxt: String get() = s("exportTxt")
+    val exportTxtDetail: String get() = s("exportTxtDetail")
+    val toolPen: String get() = s("toolPen")
+    val toolHighlight: String get() = s("toolHighlight")
+    val toolPointer: String get() = s("toolPointer")
+    val toolEraser: String get() = s("toolEraser")
+    val sizeS: String get() = s("sizeS")
+    val sizeM: String get() = s("sizeM")
+    val sizeL: String get() = s("sizeL")
+    val prevPageDesc: String get() = s("prevPageDesc")
+    val nextPageDesc: String get() = s("nextPageDesc")
 
     // Toasts & ViewModel Feedback
-    val toastShizukuAuthorized: String,
-    val toastShizukuDenied: String,
-    val toastRootModeEnabled: String,
-    val toastRootModeDisabled: String,
-    val toastShizukuNotInstalled: String,
-    val toastNoInternet: String,
-    val toastUpToDate: String,
-    val toastUpdateCheckFailed: String,
-    val toastWalletEnabled: String,
-    val toastWalletDisabled: String,
-    val toastWalletPasskeySaved: String,
-    val toastCouldNotAddFiles: String,
-    val toastFileMissingWallet: String,
-    val toastInstallUnknownApps: String,
-    val toastHomeUpdatePromptsOff: String,
-    val toastCacheCleared: String,
-    val toastSettingsReset: String,
-    val toastWallpaperUpdated: String,
-    val toastCouldNotLoadImage: String,
-    val toastInvalidTtf: String,
-    val toastCustomFontRemoved: String,
-    val toastKeepOneShortcut: String,
-    val toastMaxEightShortcuts: String,
-    val toastShortcutsReset: String,
-    val toastNoAppCanOpen: String,
-    val toastAudioNotFound: String,
-    val toastVideoNotFound: String,
-    val toastSleepTimerPaused: String,
-    val toastWillPauseAfterTrack: String,
-    val toastMetadataSaved: String,
-    val toastCouldNotReadLrc: String,
-    val toastCouldNotReadSrt: String,
-    val toastLoadedLyricsEditor: String,
-    val toastCouldNotReadLyricsFile: String,
-    val toastSelectOneFolderCopy: String,
-    val toastSelectOneFolderMove: String,
-    val toastSelectOneFolderZip: String,
-    val toastFolderCannotInsideSelf: String,
-    val toastTransferFailed: String,
-    val toastCouldNotShare: String,
-    val toastSelectFilesShare: String,
-    val toastFolderCreated: String,
-    val toastFileCreated: String,
-    val toastRenameFailed: String,
-    val toastCompressing: String,
-    val toastCompressionFailed: String,
-    val toastExtractionFailed: String,
-    val toastDeletedForever: String,
-    val toastRecycleBinEmptied: String,
-    val toastFtpStarted: String,
-    val toastFtpStopped: String,
-    val toastCouldNotOpenLink: String,
-    val toastCopiedClipboard: String,
-    val toastCouldNotCopyText: String,
-    val toastHighlightedSelection: String,
-    val toastCouldNotExportImage: String,
-    val toastCouldNotExtractImage: String,
-    val toastDrawMarkupFirstPage: String,
-    val toastDrawMarkupFirstSlide: String,
-    val toastPrintUnavailable: String,
-    val toastCouldNotOpenPrint: String,
-    val toastCouldNotPrepPdfPrint: String,
-    val toastCouldNotPrepDocPrint: String,
-    val toastCouldNotPrepPresPrint: String,
-    val toastCouldNotPrepPdfShare: String,
-    val toastCouldNotPrepDocShare: String,
-    val toastCouldNotPrepPresShare: String,
-    val toastNoSelectableTextPage: String,
-    val toastLargeFileReadOnly: String,
-    val toastFilesOver4MbLocked: String,
-    val toastEditUnlocked: String,
-    val toastEditLocked: String,
-    val toastExportFailed: String,
+    val toastShizukuAuthorized: String get() = s("toastShizukuAuthorized")
+    val toastShizukuDenied: String get() = s("toastShizukuDenied")
+    val toastRootModeEnabled: String get() = s("toastRootModeEnabled")
+    val toastRootModeDisabled: String get() = s("toastRootModeDisabled")
+    val toastShizukuNotInstalled: String get() = s("toastShizukuNotInstalled")
+    val toastNoInternet: String get() = s("toastNoInternet")
+    val toastUpToDate: String get() = s("toastUpToDate")
+    val toastUpdateCheckFailed: String get() = s("toastUpdateCheckFailed")
+    val toastHomeUpdatePromptsOff: String get() = s("toastHomeUpdatePromptsOff")
+    val toastWalletEnabled: String get() = s("toastWalletEnabled")
+    val toastWalletDisabled: String get() = s("toastWalletDisabled")
+    val toastWalletPasskeySaved: String get() = s("toastWalletPasskeySaved")
+    val toastCouldNotAddFiles: String get() = s("toastCouldNotAddFiles")
+    val toastFileMissingWallet: String get() = s("toastFileMissingWallet")
+    val toastInstallUnknownApps: String get() = s("toastInstallUnknownApps")
+    val toastCacheCleared: String get() = s("toastCacheCleared")
+    val toastSettingsReset: String get() = s("toastSettingsReset")
+    val toastWallpaperUpdated: String get() = s("toastWallpaperUpdated")
+    val toastCouldNotLoadImage: String get() = s("toastCouldNotLoadImage")
+    val toastInvalidTtf: String get() = s("toastInvalidTtf")
+    val toastCustomFontRemoved: String get() = s("toastCustomFontRemoved")
+    val toastKeepOneShortcut: String get() = s("toastKeepOneShortcut")
+    val toastMaxEightShortcuts: String get() = s("toastMaxEightShortcuts")
+    val toastShortcutsReset: String get() = s("toastShortcutsReset")
+    val toastNoAppCanOpen: String get() = s("toastNoAppCanOpen")
+    val toastAudioNotFound: String get() = s("toastAudioNotFound")
+    val toastVideoNotFound: String get() = s("toastVideoNotFound")
+    val toastSleepTimerPaused: String get() = s("toastSleepTimerPaused")
+    val toastWillPauseAfterTrack: String get() = s("toastWillPauseAfterTrack")
+    val toastMetadataSaved: String get() = s("toastMetadataSaved")
+    val toastCouldNotReadLrc: String get() = s("toastCouldNotReadLrc")
+    val toastCouldNotReadSrt: String get() = s("toastCouldNotReadSrt")
+    val toastLoadedLyricsEditor: String get() = s("toastLoadedLyricsEditor")
+    val toastCouldNotReadLyricsFile: String get() = s("toastCouldNotReadLyricsFile")
+    val toastSelectOneFolderCopy: String get() = s("toastSelectOneFolderCopy")
+    val toastSelectOneFolderMove: String get() = s("toastSelectOneFolderMove")
+    val toastSelectOneFolderZip: String get() = s("toastSelectOneFolderZip")
+    val toastFolderCannotInsideSelf: String get() = s("toastFolderCannotInsideSelf")
+    val toastTransferFailed: String get() = s("toastTransferFailed")
+    val toastCouldNotShare: String get() = s("toastCouldNotShare")
+    val toastSelectFilesShare: String get() = s("toastSelectFilesShare")
+    val toastFolderCreated: String get() = s("toastFolderCreated")
+    val toastFileCreated: String get() = s("toastFileCreated")
+    val toastRenameFailed: String get() = s("toastRenameFailed")
+    val toastCompressing: String get() = s("toastCompressing")
+    val toastCompressionFailed: String get() = s("toastCompressionFailed")
+    val toastExtractionFailed: String get() = s("toastExtractionFailed")
+    val toastDeletedForever: String get() = s("toastDeletedForever")
+    val toastRecycleBinEmptied: String get() = s("toastRecycleBinEmptied")
+    val toastFtpStarted: String get() = s("toastFtpStarted")
+    val toastFtpStopped: String get() = s("toastFtpStopped")
+    val toastCouldNotOpenLink: String get() = s("toastCouldNotOpenLink")
+    val toastCopiedClipboard: String get() = s("toastCopiedClipboard")
+    val toastCouldNotCopyText: String get() = s("toastCouldNotCopyText")
+    val toastHighlightedSelection: String get() = s("toastHighlightedSelection")
+    val toastCouldNotExportImage: String get() = s("toastCouldNotExportImage")
+    val toastCouldNotExtractImage: String get() = s("toastCouldNotExtractImage")
+    val toastDrawMarkupFirstPage: String get() = s("toastDrawMarkupFirstPage")
+    val toastDrawMarkupFirstSlide: String get() = s("toastDrawMarkupFirstSlide")
+    val toastPrintUnavailable: String get() = s("toastPrintUnavailable")
+    val toastCouldNotOpenPrint: String get() = s("toastCouldNotOpenPrint")
+    val toastCouldNotPrepPdfPrint: String get() = s("toastCouldNotPrepPdfPrint")
+    val toastCouldNotPrepDocPrint: String get() = s("toastCouldNotPrepDocPrint")
+    val toastCouldNotPrepPresPrint: String get() = s("toastCouldNotPrepPresPrint")
+    val toastCouldNotPrepPdfShare: String get() = s("toastCouldNotPrepPdfShare")
+    val toastCouldNotPrepDocShare: String get() = s("toastCouldNotPrepDocShare")
+    val toastCouldNotPrepPresShare: String get() = s("toastCouldNotPrepPresShare")
+    val toastNoSelectableTextPage: String get() = s("toastNoSelectableTextPage")
+    val toastLargeFileReadOnly: String get() = s("toastLargeFileReadOnly")
+    val toastFilesOver4MbLocked: String get() = s("toastFilesOver4MbLocked")
+    val toastEditUnlocked: String get() = s("toastEditUnlocked")
+    val toastEditLocked: String get() = s("toastEditLocked")
+    val toastExportFailed: String get() = s("toastExportFailed")
 
     // Parameterized formatters stored per language via compact pattern strings
-    val fmtPaste: String,
-    val fmtUsedOutOf: String,
-    val fmtFreeGb: String,
-    val fmtFreeOfGb: String,
-    val noRecentFilesFound: String,
-    val fmtGbSlice: String,
-    val fmtColsCount: String,
-    val fmtDaysShort: String,
-    val fmtItemsCount: String,
-    val fmtItemsInBin: String,
-    val fmtFilesOver: String,
-    val fmtSelectedCount: String,
-    val fmtShortcutLimit: String,
-    val fmtDoneCount: String,
-    val fmtRecycleRetention: String,
-    val fmtDeletedAgo: String,
-    val fmtFtpCreds: String,
-    val fmtZipSummary: String,
-    val fmtExtractTo: String,
-    val fmtToolLargeFiles: String,
-    val fmtBackTo: String,
-    val fmtPinFoldersTitle: String,
-    val fmtInFolder: String,
-    val fmtSelectedItemsZip: String,
-    val fmtMoveToRecycleBinBody: String,
-    val fmtUpdateTag: String,
-    val fmtNewTag: String,
-    val fmtDownloadingTag: String,
-    val fmtUpdateAvailableTag: String,
-    val fmtLatestReleaseTag: String,
-    val fmtInstalledVersion: String,
-    val fmtApkSizeInstalled: String,
-    val fmtBuildDownloads: String,
-    val fmtBuildOnly: String,
-    val fmtCacheStatus: String,
-    val fmtInstallTag: String,
-    val fmtTracksCountTitle: String,
-    val fmtTimeLeft: String,
-    val fmtActiveRemaining: String,
-    val fmtOffsetSeconds: String,
-    val fmtLoadedSubtitle: String,
-    val fmtMinutes: String,
-    val fmtLyricsWordSync: String,
-    val fmtLyricsSynced: String,
-    val fmtLyricsPlain: String,
-    val fmtLyricsEmbedded: String,
-    val fmtAspectRatio: String,
-    val fmtBrightness: String,
-    val fmtVolume: String,
-    val fmtHiddenFilesCount: String,
-    val fmtFromLoc: String,
-    val fmtAddToWalletMove: String,
-    val fmtAddToWalletCopy: String,
-    val fmtUnsavedChangesBody: String,
-    val fmtCurrentSize: String,
-    val fmtMinAgo: String,
-    val fmtHourAgo: String,
-    val fmtDayAgo: String,
-    val fmtCopiedOne: String,
-    val fmtCopiedMany: String,
-    val fmtMoveOne: String,
-    val fmtMoveMany: String,
-    val fmtToastUpdateTag: String,
-    val fmtToastRestoredOut: String,
-    val fmtToastCouldNotRestore: String,
-    val fmtToastDeletedName: String,
-    val fmtToastDownloadFailed: String,
-    val fmtToastCouldNotInstallApk: String,
-    val fmtToastFontSet: String,
-    val fmtToastUnpinned: String,
-    val fmtToastPinned: String,
-    val fmtToastUnablePlay: String,
-    val fmtToastLyricsLoaded: String,
-    val fmtToastMovedCount: String,
-    val fmtToastPastedCount: String,
-    val fmtToastCouldNotCreate: String,
-    val fmtToastAlreadyExists: String,
-    val fmtToastRenamedTo: String,
-    val fmtToastCreatedZip: String,
-    val fmtToastExtracting: String,
-    val fmtToastExtractedTo: String,
-    val fmtToastRestoredItem: String,
-    val fmtToastFtpError: String,
-    val fmtToastSaveFailed: String,
-    val fmtToastSavedName: String,
-    val fmtToastCopiedAllLines: String,
-    val fmtToastHighlightEl: String,
-    val fmtToastCompressionFailed: String,
-    val fmtToastExportFailed: String,
-    val fmtToastViewMode: String,
-    val fmtSystemDefaultLang: String,
-    val openFullLyricsDesc: String,
-    val prevTrackDesc: String,
-    val nextTrackDesc: String,
-    val playDesc: String,
-    val pauseDesc: String,
-    val pausedDesc: String,
-    val queueTab: String,
-    val delayLyricsDesc: String,
-    val advanceLyricsDesc: String,
-    val unableToOpenPdf: String,
-    val unableToRenderPdf: String,
-    val unableToOpenDoc: String,
-    val unableToRenderDoc: String,
-    val unableToOpenPres: String,
-    val unableToRenderPres: String,
-    val prevSlideDesc: String,
-    val nextSlideDesc: String,
-    val saveAnnotatedPdfDesc: String,
-    val saveMarkedPdfDesc: String,
-    val clearSelectionDesc: String,
-    val textBoxLabel: String,
-    val shapeLabel: String,
-    val toastCopiedTable: String,
-    val toastCopiedText: String,
-    val preparingImage: String,
-    val savingImage: String,
-    val savingAnnotatedPdf: String,
-    val compressingPdf: String,
-    val preparingPdfPrint: String,
-    val preparingPagesPrint: String,
-    val preparingSlidesPrint: String,
-    val preparingPdfShare: String,
-    val preparingMarkedPdfShare: String,
-    val exportingToPdf: String,
-    val errGeneric: String,
-    val errUnableReachGithub: String,
-    val errFailedUpdateMetadata: String,
-    val errNetworkError: String,
-    val errFailedShort: String,
-    val fmtPageNum: String,
-    val fmtSlideNum: String,
-    val fmtSavedName: String,
-    val fmtSavedSizeReduction: String,
-    val fmtSavedWithSize: String,
-    val fmtExportedName: String,
-    val fmtSavingPageProgress: String,
-    val fmtCompressingPageProgress: String,
-    val fmtPreparingPageProgress: String,
-    val fmtPreparingSlideProgress: String,
-    val fmtExportingToFormat: String,
-    val fmtExtractingPageProgress: String,
-    val fmtExportingDocxProgress: String,
-    val fmtBuildingSlideProgress: String,
-    val fmtExportingPageProgress: String,
-    val fmtExportingSlideProgress: String,
-    val fmtToastWalletMovedCount: String,
-    val fmtToastWalletCopiedCount: String,
-    val fmtToastDeletedCount: String,
-    val fmtToastMovedRecycleBinCount: String
-) {
+    val fmtPaste: String get() = s("fmtPaste")
+    val fmtUsedOutOf: String get() = s("fmtUsedOutOf")
+    val fmtFreeGb: String get() = s("fmtFreeGb")
+    val fmtFreeOfGb: String get() = s("fmtFreeOfGb")
+    val noRecentFilesFound: String get() = s("noRecentFilesFound")
+    val fmtGbSlice: String get() = s("fmtGbSlice")
+    val fmtColsCount: String get() = s("fmtColsCount")
+    val fmtDaysShort: String get() = s("fmtDaysShort")
+    val fmtItemsCount: String get() = s("fmtItemsCount")
+    val fmtItemsInBin: String get() = s("fmtItemsInBin")
+    val fmtFilesOver: String get() = s("fmtFilesOver")
+    val fmtSelectedCount: String get() = s("fmtSelectedCount")
+    val fmtShortcutLimit: String get() = s("fmtShortcutLimit")
+    val fmtDoneCount: String get() = s("fmtDoneCount")
+    val fmtRecycleRetention: String get() = s("fmtRecycleRetention")
+    val fmtDeletedAgo: String get() = s("fmtDeletedAgo")
+    val fmtFtpCreds: String get() = s("fmtFtpCreds")
+    val fmtZipSummary: String get() = s("fmtZipSummary")
+    val fmtExtractTo: String get() = s("fmtExtractTo")
+    val fmtToolLargeFiles: String get() = s("fmtToolLargeFiles")
+    val fmtBackTo: String get() = s("fmtBackTo")
+    val fmtPinFoldersTitle: String get() = s("fmtPinFoldersTitle")
+    val fmtInFolder: String get() = s("fmtInFolder")
+    val fmtSelectedItemsZip: String get() = s("fmtSelectedItemsZip")
+    val fmtMoveToRecycleBinBody: String get() = s("fmtMoveToRecycleBinBody")
+    val fmtUpdateTag: String get() = s("fmtUpdateTag")
+    val fmtNewTag: String get() = s("fmtNewTag")
+    val fmtDownloadingTag: String get() = s("fmtDownloadingTag")
+    val fmtUpdateAvailableTag: String get() = s("fmtUpdateAvailableTag")
+    val fmtLatestReleaseTag: String get() = s("fmtLatestReleaseTag")
+    val fmtInstalledVersion: String get() = s("fmtInstalledVersion")
+    val fmtApkSizeInstalled: String get() = s("fmtApkSizeInstalled")
+    val fmtBuildOnly: String get() = s("fmtBuildOnly")
+    val fmtBuildDownloads: String get() = s("fmtBuildDownloads")
+    val fmtCacheStatus: String get() = s("fmtCacheStatus")
+    val fmtInstallTag: String get() = s("fmtInstallTag")
+    val fmtTracksCountTitle: String get() = s("fmtTracksCountTitle")
+    val fmtTimeLeft: String get() = s("fmtTimeLeft")
+    val fmtActiveRemaining: String get() = s("fmtActiveRemaining")
+    val fmtOffsetSeconds: String get() = s("fmtOffsetSeconds")
+    val fmtLoadedSubtitle: String get() = s("fmtLoadedSubtitle")
+    val fmtMinutes: String get() = s("fmtMinutes")
+    val fmtLyricsWordSync: String get() = s("fmtLyricsWordSync")
+    val fmtLyricsSynced: String get() = s("fmtLyricsSynced")
+    val fmtLyricsPlain: String get() = s("fmtLyricsPlain")
+    val fmtLyricsEmbedded: String get() = s("fmtLyricsEmbedded")
+    val fmtAspectRatio: String get() = s("fmtAspectRatio")
+    val fmtBrightness: String get() = s("fmtBrightness")
+    val fmtVolume: String get() = s("fmtVolume")
+    val fmtHiddenFilesCount: String get() = s("fmtHiddenFilesCount")
+    val fmtFromLoc: String get() = s("fmtFromLoc")
+    val fmtAddToWalletMove: String get() = s("fmtAddToWalletMove")
+    val fmtAddToWalletCopy: String get() = s("fmtAddToWalletCopy")
+    val fmtUnsavedChangesBody: String get() = s("fmtUnsavedChangesBody")
+    val fmtCurrentSize: String get() = s("fmtCurrentSize")
+    val fmtMinAgo: String get() = s("fmtMinAgo")
+    val fmtHourAgo: String get() = s("fmtHourAgo")
+    val fmtDayAgo: String get() = s("fmtDayAgo")
+    val fmtCopiedOne: String get() = s("fmtCopiedOne")
+    val fmtCopiedMany: String get() = s("fmtCopiedMany")
+    val fmtMoveOne: String get() = s("fmtMoveOne")
+    val fmtMoveMany: String get() = s("fmtMoveMany")
+    val fmtToastUpdateTag: String get() = s("fmtToastUpdateTag")
+    val fmtToastRestoredOut: String get() = s("fmtToastRestoredOut")
+    val fmtToastCouldNotRestore: String get() = s("fmtToastCouldNotRestore")
+    val fmtToastDeletedName: String get() = s("fmtToastDeletedName")
+    val fmtToastDownloadFailed: String get() = s("fmtToastDownloadFailed")
+    val fmtToastCouldNotInstallApk: String get() = s("fmtToastCouldNotInstallApk")
+    val fmtToastFontSet: String get() = s("fmtToastFontSet")
+    val fmtToastUnpinned: String get() = s("fmtToastUnpinned")
+    val fmtToastPinned: String get() = s("fmtToastPinned")
+    val fmtToastUnablePlay: String get() = s("fmtToastUnablePlay")
+    val fmtToastLyricsLoaded: String get() = s("fmtToastLyricsLoaded")
+    val fmtToastMovedCount: String get() = s("fmtToastMovedCount")
+    val fmtToastPastedCount: String get() = s("fmtToastPastedCount")
+    val fmtToastCouldNotCreate: String get() = s("fmtToastCouldNotCreate")
+    val fmtToastAlreadyExists: String get() = s("fmtToastAlreadyExists")
+    val fmtToastRenamedTo: String get() = s("fmtToastRenamedTo")
+    val fmtToastCreatedZip: String get() = s("fmtToastCreatedZip")
+    val fmtToastExtracting: String get() = s("fmtToastExtracting")
+    val fmtToastExtractedTo: String get() = s("fmtToastExtractedTo")
+    val fmtToastRestoredItem: String get() = s("fmtToastRestoredItem")
+    val fmtToastFtpError: String get() = s("fmtToastFtpError")
+    val fmtToastSaveFailed: String get() = s("fmtToastSaveFailed")
+    val fmtToastSavedName: String get() = s("fmtToastSavedName")
+    val fmtToastCopiedAllLines: String get() = s("fmtToastCopiedAllLines")
+    val fmtToastHighlightEl: String get() = s("fmtToastHighlightEl")
+    val fmtToastCompressionFailed: String get() = s("fmtToastCompressionFailed")
+    val fmtToastExportFailed: String get() = s("fmtToastExportFailed")
+    val fmtToastViewMode: String get() = s("fmtToastViewMode")
+    val openFullLyricsDesc: String get() = s("openFullLyricsDesc")
+    val prevTrackDesc: String get() = s("prevTrackDesc")
+    val nextTrackDesc: String get() = s("nextTrackDesc")
+    val playDesc: String get() = s("playDesc")
+    val pauseDesc: String get() = s("pauseDesc")
+    val pausedDesc: String get() = s("pausedDesc")
+    val queueTab: String get() = s("queueTab")
+    val delayLyricsDesc: String get() = s("delayLyricsDesc")
+    val advanceLyricsDesc: String get() = s("advanceLyricsDesc")
+    val unableToOpenPdf: String get() = s("unableToOpenPdf")
+    val unableToRenderPdf: String get() = s("unableToRenderPdf")
+    val unableToOpenDoc: String get() = s("unableToOpenDoc")
+    val unableToRenderDoc: String get() = s("unableToRenderDoc")
+    val unableToOpenPres: String get() = s("unableToOpenPres")
+    val unableToRenderPres: String get() = s("unableToRenderPres")
+    val prevSlideDesc: String get() = s("prevSlideDesc")
+    val nextSlideDesc: String get() = s("nextSlideDesc")
+    val saveAnnotatedPdfDesc: String get() = s("saveAnnotatedPdfDesc")
+    val saveMarkedPdfDesc: String get() = s("saveMarkedPdfDesc")
+    val clearSelectionDesc: String get() = s("clearSelectionDesc")
+    val textBoxLabel: String get() = s("textBoxLabel")
+    val shapeLabel: String get() = s("shapeLabel")
+    val toastCopiedTable: String get() = s("toastCopiedTable")
+    val toastCopiedText: String get() = s("toastCopiedText")
+    val preparingImage: String get() = s("preparingImage")
+    val savingImage: String get() = s("savingImage")
+    val savingAnnotatedPdf: String get() = s("savingAnnotatedPdf")
+    val compressingPdf: String get() = s("compressingPdf")
+    val preparingPdfPrint: String get() = s("preparingPdfPrint")
+    val preparingPagesPrint: String get() = s("preparingPagesPrint")
+    val preparingSlidesPrint: String get() = s("preparingSlidesPrint")
+    val preparingPdfShare: String get() = s("preparingPdfShare")
+    val preparingMarkedPdfShare: String get() = s("preparingMarkedPdfShare")
+    val exportingToPdf: String get() = s("exportingToPdf")
+    val errGeneric: String get() = s("errGeneric")
+    val errUnableReachGithub: String get() = s("errUnableReachGithub")
+    val errFailedUpdateMetadata: String get() = s("errFailedUpdateMetadata")
+    val errNetworkError: String get() = s("errNetworkError")
+    val errFailedShort: String get() = s("errFailedShort")
+    val fmtPageNum: String get() = s("fmtPageNum")
+    val fmtSlideNum: String get() = s("fmtSlideNum")
+    val fmtSavedName: String get() = s("fmtSavedName")
+    val fmtSavedSizeReduction: String get() = s("fmtSavedSizeReduction")
+    val fmtSavedWithSize: String get() = s("fmtSavedWithSize")
+    val fmtExportedName: String get() = s("fmtExportedName")
+    val fmtSavingPageProgress: String get() = s("fmtSavingPageProgress")
+    val fmtCompressingPageProgress: String get() = s("fmtCompressingPageProgress")
+    val fmtPreparingPageProgress: String get() = s("fmtPreparingPageProgress")
+    val fmtPreparingSlideProgress: String get() = s("fmtPreparingSlideProgress")
+    val fmtExportingToFormat: String get() = s("fmtExportingToFormat")
+    val fmtExtractingPageProgress: String get() = s("fmtExtractingPageProgress")
+    val fmtExportingDocxProgress: String get() = s("fmtExportingDocxProgress")
+    val fmtBuildingSlideProgress: String get() = s("fmtBuildingSlideProgress")
+    val fmtExportingPageProgress: String get() = s("fmtExportingPageProgress")
+    val fmtExportingSlideProgress: String get() = s("fmtExportingSlideProgress")
+    val fmtToastWalletMovedCount: String get() = s("fmtToastWalletMovedCount")
+    val fmtToastWalletCopiedCount: String get() = s("fmtToastWalletCopiedCount")
+    val fmtToastDeletedCount: String get() = s("fmtToastDeletedCount")
+    val fmtToastMovedRecycleBinCount: String get() = s("fmtToastMovedRecycleBinCount")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -836,7 +838,6 @@ data class AppStrings(
     }
 
     fun languageEnglishOrLocalizedName(lang: AppLanguage): String = when (lang) {
-        AppLanguage.Auto -> languageSystem
         AppLanguage.English -> languageEnglishName
         AppLanguage.Hindi -> languageHindiName
         AppLanguage.Spanish -> languageSpanishName
@@ -845,14 +846,7 @@ data class AppStrings(
         AppLanguage.Portuguese -> languagePortugueseName
     }
 
-    fun languageDisplayLabel(lang: AppLanguage): String {
-        return if (lang == AppLanguage.Auto) {
-            val resolved = resolveSystemLanguage()
-            fmtSystemDefaultLang.replace("{0}", resolved.nativeLabel)
-        } else {
-            lang.nativeLabel
-        }
-    }
+    fun languageDisplayLabel(lang: AppLanguage): String = lang.nativeLabel
 
     fun pasteAction(count: Int, isMove: Boolean): String {
         val verb = if (isMove) move else copy
@@ -902,11 +896,15 @@ data class AppStrings(
     fun installTag(tag: String): String = fmtInstallTag.replace("{0}", tag)
     fun tracksCountTitle(count: Int, title: String): String = fmtTracksCountTitle.replace("{0}", count.toString()).replace("{1}", title)
     fun timeLeft(mins: Int, secs: Int): String =
-        fmtTimeLeft.replace("{0}", String.format("%d:%02d", mins, secs))
+        fmtTimeLeft.replace("{0}", "$mins:${secs.coerceAtLeast(0).toString().padStart(2, '0')}")
     fun activeRemaining(mins: Int, secs: Int): String =
-        fmtActiveRemaining.replace("{0}", String.format("%d:%02d", mins, secs))
-    fun offsetSeconds(offsetMs: Long): String =
-        fmtOffsetSeconds.replace("{0}", String.format("%+.1f", offsetMs / 1000.0))
+        fmtActiveRemaining.replace("{0}", "$mins:${secs.coerceAtLeast(0).toString().padStart(2, '0')}")
+    fun offsetSeconds(offsetMs: Long): String {
+        val tenths = round(offsetMs / 100.0).toLong()
+        val sign = if (tenths >= 0L) "+" else "-"
+        val absTenths = abs(tenths)
+        return fmtOffsetSeconds.replace("{0}", "$sign${absTenths / 10L}.${absTenths % 10L}")
+    }
     fun loadedSubtitle(label: String): String =
         fmtLoadedSubtitle.replace("{0}", label)
     fun minutesLabel(mins: Int): String = fmtMinutes.replace("{0}", mins.toString())
@@ -961,7 +959,7 @@ data class AppStrings(
     fun toastSaveFailed(msg: String): String = fmtToastSaveFailed.replace("{0}", msg)
     fun toastSavedName(name: String): String = fmtToastSavedName.replace("{0}", name)
     fun toastCopiedAllLines(lines: Int): String = fmtToastCopiedAllLines.replace("{0}", lines.toString())
-    fun toastHighlightElement(kindLabel: String): String = fmtToastHighlightEl.replace("{0}", kindLabel.lowercase())
+    fun toastHighlightElement(kindLabel: String): String = fmtToastHighlightEl.replace("{0}", kindLabel.lowercase(java.util.Locale.ROOT))
     fun toastCompressionFailed(msg: String): String = fmtToastCompressionFailed.replace("{0}", msg)
     fun toastExportFailedWith(msg: String): String = fmtToastExportFailed.replace("{0}", msg)
     fun toastViewMode(label: String): String = fmtToastViewMode.replace("{0}", label)
@@ -998,4172 +996,4169 @@ data class AppStrings(
         (if (privileged) fmtToastDeletedCount else fmtToastMovedRecycleBinCount).replace("{0}", count.toString())
 }
 
-fun resolveSystemLanguage(): AppLanguage {
-    val code = Locale.getDefault().language.lowercase()
-    return when (code) {
-        "hi" -> AppLanguage.Hindi
-        "es" -> AppLanguage.Spanish
-        "fr" -> AppLanguage.French
-        "de" -> AppLanguage.German
-        "pt" -> AppLanguage.Portuguese
-        else -> AppLanguage.English
+fun appStringsFor(language: AppLanguage): AppStrings = when (language) {
+    AppLanguage.Hindi -> HindiStrings
+    AppLanguage.Spanish -> SpanishStrings
+    AppLanguage.French -> FrenchStrings
+    AppLanguage.German -> GermanStrings
+    AppLanguage.Portuguese -> PortugueseStrings
+    AppLanguage.English -> EnglishStrings
+}
+
+private val EnglishMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "Home")
+        put("tabBrowse", "Browse")
+        put("tabSettings", "Settings")
+        put("tabSearch", "Search")
+        put("tabMore", "More")
+        put("back", "Back")
+        put("close", "Close")
+        put("cancel", "Cancel")
+        put("save", "Save")
+        put("saving", "Saving...")
+        put("done", "Done")
+        put("create", "Create")
+        put("delete", "Delete")
+        put("deleteForever", "Delete forever")
+        put("rename", "Rename")
+        put("copy", "Copy")
+        put("move", "Move")
+        put("zip", "Zip")
+        put("share", "Share")
+        put("openWith", "Open with")
+        put("openExternally", "Open externally")
+        put("selectAll", "Select all")
+        put("clear", "Clear")
+        put("loading", "Loading...")
+        put("loadingFile", "Loading file...")
+        put("reset", "Reset")
+        put("retry", "Retry")
+        put("change", "Change")
+        put("remove", "Remove")
+        put("edit", "Edit")
+        put("unlock", "Unlock")
+        put("show", "Show")
+        put("hide", "Hide")
+        put("onLabel", "On")
+        put("offLabel", "Off")
+        put("enabledLabel", "Enabled")
+        put("disabledLabel", "Disabled")
+        put("grantedLabel", "Granted")
+        put("requiredLabel", "Required")
+        put("selectedLabel", "Selected")
+        put("undo", "Undo")
+        put("redo", "Redo")
+        put("discard", "Discard")
+        put("folderLabel", "Folder")
+        put("foldersLabel", "Folders")
+        put("fileLabel", "File")
+        put("allItemsLabel", "All Items")
+        put("internalStorage", "Internal storage")
+        put("internalShort", "Internal")
+        put("rootFsLabel", "Root (/)")
+        put("rootShort", "Root")
+        put("newFolderOrFileDesc", "New folder or file")
+        put("clearSearchDesc", "Clear search")
+        put("storageAccessTitle", "Allow access to your files")
+        put("storageAccessBody", "Glimpse needs permission to browse and manage the folders and media stored on this device.")
+        put("openSettingsBtn", "Open settings")
+        put("storageAccessToastHint", "Open Settings > Apps > Special app access > All files access and allow Glimpse")
+        put("clearClipboardDesc", "Clear clipboard")
+        put("catImages", "Images")
+        put("catVideos", "Videos")
+        put("catApks", "APKs")
+        put("catArchives", "Archives")
+        put("catDownloads", "Downloads")
+        put("catDocuments", "Documents")
+        put("catAudio", "Audio")
+        put("catLargeFiles", "Large files")
+        put("catLast7Days", "Last 7 days")
+        put("catRecent", "Recent")
+        put("catThisWeek", "This week")
+        put("sortNewest", "Newest")
+        put("sortOldest", "Oldest")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "Auto")
+        put("themeLight", "Light")
+        put("themeDark", "Dark")
+        put("wallAurora", "Aurora")
+        put("wallOcean", "Ocean")
+        put("wallSunset", "Sunset")
+        put("wallNebula", "Nebula")
+        put("wallForest", "Forest")
+        put("wallMinimal", "Minimal")
+        put("cornerCrisp", "Crisp")
+        put("cornerSoft", "Soft")
+        put("cornerPill", "Pill")
+        put("romanizeOff", "Off")
+        put("romanizeUnderEachLine", "Under each line")
+        put("romanizeInstead", "Instead")
+        put("repeatOff", "Off")
+        put("repeatAll", "Repeat all")
+        put("repeatOne", "Repeat one")
+        put("aspectFit", "Fit")
+        put("aspectCrop", "Crop")
+        put("aspectStretch", "Stretch")
+        put("languageEnglishName", "English")
+        put("languageHindiName", "Hindi")
+        put("languageSpanishName", "Spanish")
+        put("languageFrenchName", "French")
+        put("languageGermanName", "German")
+        put("languagePortugueseName", "Portuguese")
+        put("quickCategories", "Quick Categories")
+        put("customizeShortcutsTitle", "Customize shortcuts")
+        put("customizeShortcutsDesc", "Pick up to 8 shortcuts to appear on your Home screen.")
+        put("customizeShortcutsReorderDesc", "Select up to 8 shortcuts to display on Home. Use arrows to reorder.")
+        put("quickCategoryShortcutSub", "Quick category shortcut")
+        put("allExtraToolsSub", "All extra tools & utilities")
+        put("wirelessWifiTransferSub", "Wireless Wi-Fi transfer")
+        put("modifiedIn7DaysSub", "Modified in the last 7 days")
+        put("resetDefaults", "Reset defaults")
+        put("pinnedFolders", "Pinned Folders")
+        put("pinBtn", "Pin")
+        put("pinnedBtn", "Pinned")
+        put("unpinBtn", "Unpin")
+        put("pinToHome", "Pin to Home")
+        put("pinTitle", "+ Pin")
+        put("pasteHere", "Paste here")
+        put("switchViewDesc", "Switch view")
+        put("cancelSelectionDesc", "Cancel selection")
+        put("pinFolderDesc", "Pin folder")
+        put("viewAllRecentDesc", "View all recent")
+        put("recentTitle", "Recent")
+        put("moreFoldersTitle", "More")
+        put("noSubfoldersHere", "No subfolders here.")
+        put("emptyFolder", "Empty folder")
+        put("nothingHereYet", "Nothing here yet.")
+        put("browseRootBtn", "Browse Root (/)")
+        put("storageAnalytics", "Storage analytics")
+        put("gbUsedLabel", "GB used")
+        put("sliceApps", "Apps")
+        put("sliceImages", "Images")
+        put("sliceVideos", "Videos")
+        put("sliceAudio", "Audio")
+        put("sliceArchives", "Archives")
+        put("sliceDocuments", "Documents")
+        put("sliceOther", "Other")
+        put("sliceSystem", "System")
+        put("searchPlaceholder", "Search files, folders, categories")
+        put("searchEmptyPrompt", "Type to search every file, folder and category.")
+        put("searchNoMatches", "No matches. Try a shorter name.")
+        put("runningLabel", "Running")
+        put("stoppedLabel", "Stopped")
+        put("toolArchivesSub", "Inspect and extract")
+        put("toolCompressTitle", "Compress")
+        put("toolCompressSub", "Create .zip archive")
+        put("toolThisWeekSub", "Changed in 7 days")
+        put("recycleBin", "Recycle Bin")
+        put("emptyingRecycleBin", "Emptying Recycle Bin...")
+        put("recycleBinEmpty", "The Recycle Bin is empty. Deleted files wait here until you restore or wipe them.")
+        put("restoreAction", "Restore")
+        put("emptyRecycleBin", "Empty Recycle Bin")
+        put("ftpServer", "FTP server")
+        put("wirelessTransfer", "Wireless transfer")
+        put("ftpRunningDesc", "Server is running")
+        put("ftpStoppedDesc", "Server is stopped")
+        put("ftpWifiHint", "Type this address into a PC file manager on the same Wi‑Fi network.")
+        put("ftpDisabledHint", "Turn the server on to share Internal storage over your Wi‑Fi network.")
+        put("zipEmptyOrUnsupported", "Empty or unsupported archive format (supports .zip).")
+        put("extractHere", "Extract here")
+        put("loadingImage", "Loading image...")
+        put("unableToLoadImage", "Unable to load image.")
+        put("secAppearanceTitle", "Appearance")
+        put("secAppearanceSub", "Theme, language, font, wallpaper & liquid glass")
+        put("secLayoutTitle", "Layout & Navigation")
+        put("secLayoutSub", "Start screen, grid columns, density & home bars")
+        put("secBehaviorTitle", "Storage & Behavior")
+        put("secBehaviorSub", "Hidden files, extensions, folder sizes & Recycle Bin")
+        put("secPowerToolsTitle", "Power Tools & FTP")
+        put("secPowerToolsSub", "Private Wallet, FTP server & archive defaults")
+        put("secAppDevTitle", "App & Developer")
+        put("secAppDevSub", "Updates, Dhruvil Govani, root (Shizuku) & maintenance")
+        put("themeLabelTitle", "Theme")
+        put("appLanguage", "Language")
+        put("appLanguageSheetDesc", "Switch app language immediately.")
+        put("chooseLanguageDesc", "Choose language")
+        put("appFont", "App font")
+        put("chooseAppFontDesc", "Choose app font")
+        put("appFontSheetDesc", "Applies across Glimpse (Music Player keeps Poppins).")
+        put("appFontSample", "The quick brown fox · 128 GB")
+        put("customFontFallback", "Custom font")
+        put("importedTtfSample", "Imported .ttf · 128 GB")
+        put("replaceTtfFont", "Replace .ttf font")
+        put("importTtfFont", "Import .ttf font")
+        put("removeCustomFontDesc", "Remove custom font")
+        put("wallpaperLabel", "Wallpaper")
+        put("choosePhoto", "Choose photo")
+        put("wallpaperDim", "Wallpaper dim")
+        put("glassStyle", "Glass style")
+        put("glassPresetClear", "Clear Liquid")
+        put("glassPresetSoft", "Soft Liquid")
+        put("glassPresetFrosted", "Frosted")
+        put("liquidRefraction", "Liquid refraction")
+        put("glassBlur", "Glass blur")
+        put("glassOpacity", "Glass opacity")
+        put("cornerStyle", "Corner style")
+        put("accentPresets", "Accent presets")
+        put("customAccentHue", "Custom accent hue")
+        put("lyricsFontSize", "Lyrics font size")
+        put("romanizeLyrics", "Romanize lyrics")
+        put("chooseRomanizeDesc", "Choose romanize mode")
+        put("startScreen", "Start screen")
+        put("gridColumns", "Grid columns")
+        put("compactListDensity", "Compact list density")
+        put("compactListSub", "Fit more files on screen in list view")
+        put("homeRecentCarousel", "Home recent carousel")
+        put("homePinnedBar", "Home pinned folders bar")
+        put("showHiddenFiles", "Show hidden files")
+        put("showHiddenSub", "Display dotfiles and hidden directories")
+        put("showFileExtensions", "Show file extensions")
+        put("showExtensionsSub", "Show suffixes like .pdf, .apk, .mp4")
+        put("calcFolderSizes", "Calculate folder sizes")
+        put("calcFolderSizesSub", "Compute recursive size in Browse")
+        put("largeFilesThreshold", "Large files threshold")
+        put("confirmBeforeDelete", "Confirm before delete")
+        put("confirmDeleteSub", "Ask confirmation before moving to Recycle Bin")
+        put("emptyBinAfter", "Empty bin after")
+        put("privateWallet", "Private Wallet")
+        put("enablePrivateWallet", "Enable Private Wallet")
+        put("enableWalletSub", "Hide files in an isolated passkey-protected vault")
+        put("changePasskey", "Change passkey")
+        put("setupPasskey", "Setup passkey")
+        put("passkeyConfigured", "Passkey is configured")
+        put("passkeyRequiredSub", "Required before opening wallet")
+        put("openWalletDesc", "Open Private Wallet")
+        put("ftpPortLabel", "FTP port (1024–65535)")
+        put("ftpPortError", "Enter a port between 1024 and 65535")
+        put("ftpUserLabel", "FTP user")
+        put("ftpPasswordLabel", "FTP password")
+        put("defaultExtractFolder", "Default extract folder")
+        put("appTagline", "Liquid-glass file manager & Hi-Res music player")
+        put("appUpdates", "App Updates")
+        put("checkingReleases", "Checking GitHub releases...")
+        put("checkGithubPrompt", "Check GitHub for the latest APK release")
+        put("installApk", "Install APK")
+        put("downloadAndInstall", "Download & Install")
+        put("downloading", "Downloading...")
+        put("recheck", "Recheck")
+        put("checkForUpdates", "Check for updates")
+        put("neverPromptHome", "Never prompt on Home")
+        put("neverPromptHomeSub", "Hide the automatic update sheet on the Home tab")
+        put("neverOnHome", "Never on Home")
+        put("checking", "Checking...")
+        put("aboutGlimpse", "About Glimpse")
+        put("pkgLabel", "Package")
+        put("frameworkLabel", "Framework")
+        put("frameworkValue", "Native Kotlin · Jetpack Compose")
+        put("mediaEngineLabel", "Media Engine")
+        put("mediaEngineValue", "Hi-Res FLAC/PCM · Word-Sync Lyrics")
+        put("githubRepoLabel", "GitHub Repo")
+        put("soleDeveloper", "Sole Developer")
+        put("devRoleSubtitle", "Creator, Designer & Android Developer")
+        put("advancedAndRoot", "Advanced & Root")
+        put("rootModeShizuku", "Root mode (Shizuku)")
+        put("rootModeSub", "Browse / root filesystem, Android/data & OBB via Shizuku")
+        put("shizukuStatus", "Shizuku status")
+        put("shizukuConnectedRoot", "Connected · Root (UID 0)")
+        put("shizukuConnectedShell", "Connected · ADB (UID 2000)")
+        put("shizukuConnecting", "Connecting to Shizuku...")
+        put("shizukuAdbHint", "Shizuku is running via ADB (Android/data & OBB unlocked). Start Shizuku with Root/Sui for full / root access.")
+        put("shizukuPermRequired", "Permission required")
+        put("shizukuNotRunning", "Shizuku not running")
+        put("shizukuNotInstalled", "Shizuku not installed")
+        put("authorizeShizuku", "Authorize Shizuku")
+        put("openShizuku", "Open Shizuku")
+        put("downloadShizuku", "Download Shizuku")
+        put("maintenance", "Maintenance")
+        put("allFilesAccess", "All files access")
+        put("thumbMediaCache", "Thumbnail & media cache")
+        put("cacheEmptyLimit", "Empty · 30 MB limit")
+        put("clearCache", "Clear cache")
+        put("resetAllSettings", "Reset all settings to defaults")
+        put("inspectAction", "Inspect")
+        put("extractAction", "Extract")
+        put("createNew", "Create new")
+        put("newFolderDefault", "New folder")
+        put("newFileDefault", "New file.txt")
+        put("createZipArchive", "Create .zip archive")
+        put("compressCurrentFolder", "Compress current folder")
+        put("compressBtn", "Compress")
+        put("moveToRecycleBinTitle", "Move to Recycle Bin?")
+        put("updateAvailable", "Update available")
+        put("updateChangelogFallback", "A newer release of Glimpse is ready on GitHub. Download and install the latest APK directly.")
+        put("downloadingApk", "Downloading APK...")
+        put("updateNow", "Update now")
+        put("later", "Later")
+        put("nowPlaying", "Now playing")
+        put("playingQueue", "Playing Queue")
+        put("noLyrics", "No lyrics")
+        put("activeStopsEndTrack", "Active: Stops at end of current track")
+        put("unknownArtist", "Unknown artist")
+        put("unknownLabel", "Unknown")
+        put("unknownAlbum", "Unknown album")
+        put("backgroundPlay", "Background play")
+        put("bgPlayOnSub", "Keep playing when leaving player")
+        put("bgPlayOffSub", "Stop playback on back (default)")
+        put("bgPill", "BG")
+        put("sleepTimer", "Sleep timer")
+        put("endOfCurrentTrack", "End of current track")
+        put("speedAndPitch", "Speed & pitch")
+        put("playbackSpeed", "Playback speed")
+        put("pitchLabel", "Pitch")
+        put("resetSpeed", "Reset 1.0x")
+        put("romanizeInfoDesc", "Transliterates Hindi and other scripts into Latin letters")
+        put("metadataTitle", "Metadata")
+        put("trackInfoFallback", "Track info")
+        put("loadLrc", "Load .lrc")
+        put("pickLrcSub", "Pick external lyrics file")
+        put("lyricsSyncOffset", "Lyrics sync offset")
+        put("loopMode", "Loop mode")
+        put("shareAudio", "Share audio")
+        put("shuffleOn", "Shuffle On")
+        put("shuffleOff", "Shuffle Off")
+        put("addLrcLyrics", "Add .lrc lyrics")
+        put("noEmbeddedOrLrcLyrics", "No embedded or .lrc lyrics found for this song.")
+        put("audioMetadataTitle", "Audio metadata")
+        put("editTags", "Edit tags")
+        put("editMetadata", "Edit metadata")
+        put("loadingTags", "Loading tags...")
+        put("coverArtwork", "Cover artwork")
+        put("coverPreviewDesc", "Cover preview")
+        put("noEmbeddedCover", "No embedded cover")
+        put("fieldTitle", "Title")
+        put("fieldArtist", "Artist")
+        put("fieldAlbum", "Album")
+        put("fieldAlbumArtist", "Album artist")
+        put("fieldYear", "Year")
+        put("fieldGenre", "Genre")
+        put("fieldTrackNum", "Track #")
+        put("fieldDiscNum", "Disc #")
+        put("fieldComposer", "Composer")
+        put("fieldComment", "Comment")
+        put("fieldLyrics", "Lyrics")
+        put("fieldFormat", "Format")
+        put("fieldDuration", "Duration")
+        put("fieldFileSize", "File size")
+        put("fieldLocation", "Location")
+        put("phTrackTitle", "Track title")
+        put("phArtistName", "Artist name")
+        put("phAlbumName", "Album name")
+        put("phAlbumArtist", "Album artist (optional)")
+        put("phGenre", "Pop, Rock, Indie...")
+        put("phTrackNum", "1 or 1/12")
+        put("phDiscNum", "1 or 1/2")
+        put("phComposer", "Composer (optional)")
+        put("phComment", "Notes or comment (optional)")
+        put("phLyrics", "[00:12.34] Enter synced LRC or plain lyrics to embed into audio file...")
+        put("importLrc", "Import .lrc")
+        put("embeddedLyricsLabel", "Embedded lyrics (LRC / Plain)")
+        put("turnOff", "Turn off")
+        put("noneLabel", "None")
+        put("playAsAudio", "Play as audio")
+        put("audioMenuLabel", "Audio")
+        put("audioTrackMenu", "Audio track")
+        put("subtitlesMenu", "Subtitles")
+        put("repeatMenu", "Repeat")
+        put("repeatOneShort", "One")
+        put("repeatAllShort", "All")
+        put("speedMenu", "Speed")
+        put("noAudioTracksFound", "No selectable audio tracks found")
+        put("noSubtitlesFound", "No embedded subtitles found")
+        put("addExternalSrtVtt", "Add external .srt / .vtt")
+        put("loadSrtVtt", "Load .srt / .vtt")
+        put("defaultLabel", "Default")
+        put("defaultAudioTrack", "Default audio track")
+        put("lockUiDesc", "Lock UI")
+        put("rotateScreenDesc", "Rotate screen")
+        put("aspectRatioDesc", "Aspect ratio")
+        put("closeVideoPlayerDesc", "Close video player")
+        put("unlockScreenDesc", "Unlock screen")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "Search in Private Wallet...")
+        put("searchWalletDesc", "Search wallet")
+        put("addFilesWalletDesc", "Add files to wallet")
+        put("walletEmptyCompact", "Empty · Hidden from Glimpse")
+        put("unlockingVault", "Unlocking vault...")
+        put("walletEmptyTitle", "Your Private Wallet is empty")
+        put("walletEmptyDesc", "Files added here are moved into isolated storage and will never appear in Browse, Categories, Recent, or Search.")
+        put("addFiles", "Add files")
+        put("noMatchingWalletFiles", "No matching files in Private Wallet")
+        put("addFilesToWalletTitle", "Add files to Wallet")
+        put("walletItemOptionsDesc", "Wallet item options")
+        put("moveOut", "Move out")
+        put("deletePermanently", "Delete permanently")
+        put("moveOutPublic", "Move out of public storage")
+        put("moveOutPublicOnSub", "Removes original so it won't show anywhere outside")
+        put("moveOutPublicOffSub", "Keeps a copy in original folder")
+        put("selectFilesToAdd", "Select files to add")
+        put("changeWalletPasskey", "Change wallet passkey")
+        put("setWalletPasskey", "Set wallet passkey")
+        put("walletPasskeySub", "Used to unlock your Private Wallet.")
+        put("currentPasskey", "Current passkey")
+        put("newPasskey", "New passkey (4+ chars)")
+        put("confirmPasskey", "Confirm passkey")
+        put("errCurrentPasskey", "Current passkey is incorrect")
+        put("errPasskeyLength", "Passkey must be at least 4 characters")
+        put("errPasskeyMismatch", "Passkeys do not match")
+        put("errIncorrectPasskey", "Incorrect passkey")
+        put("unlockPrivateWallet", "Unlock Private Wallet")
+        put("enterPasskey", "Enter passkey")
+        put("openingFile", "Opening file...")
+        put("unableToReadFile", "Unable to read file.")
+        put("findInFilePlaceholder", "Find in file...")
+        put("searchInFileDesc", "Search in file")
+        put("moreOptionsDesc", "More options")
+        put("noMatches", "No matches")
+        put("prevMatchDesc", "Previous match")
+        put("nextMatchDesc", "Next match")
+        put("lineSingular", "line")
+        put("linePlural", "lines")
+        put("editedSuffix", " · Edited")
+        put("editingSuffix", " · Editing")
+        put("showLineNumbers", "Show line numbers")
+        put("editLock", "Edit lock")
+        put("lockedLabel", "Locked")
+        put("unlockedLabel", "Unlocked")
+        put("copyAllText", "Copy all text")
+        put("unsavedChanges", "Unsaved changes")
+        put("openingPdf", "Opening PDF...")
+        put("openingDoc", "Opening document...")
+        put("openingPres", "Opening presentation...")
+        put("viewAs", "View as")
+        put("viewContinuous", "Continuous")
+        put("viewSingle", "Single")
+        put("markup", "Markup")
+        put("compressPdf", "Compress PDF")
+        put("exportIn", "Export in")
+        put("exportAsPdf", "Export as PDF")
+        put("print", "Print")
+        put("systemPrint", "System")
+        put("findInPdf", "Find in PDF...")
+        put("findInDoc", "Find in document...")
+        put("findInPres", "Find in presentation...")
+        put("pdfSettingsDesc", "Document settings")
+        put("searching", "Searching...")
+        put("highlight", "Highlight")
+        put("tableLabel", "Table")
+        put("blockLabel", "Block")
+        put("elementLabel", "Element")
+        put("allLabel", "All")
+        put("copyTable", "Copy table")
+        put("copyText", "Copy text")
+        put("textBlockLabel", "Text block")
+        put("imageLabel", "Image")
+        put("compressLight", "Light")
+        put("compressLightDetail", "High clarity · 130 DPI")
+        put("compressBalanced", "Balanced")
+        put("compressBalancedDetail", "Recommended · 105 DPI")
+        put("compressMax", "Maximum")
+        put("compressMaxDetail", "Smallest file · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Word document (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "PowerPoint slides (.pptx)")
+        put("exportTxt", "Plain text")
+        put("exportTxtDetail", "Raw text file (.txt)")
+        put("toolPen", "Pen")
+        put("toolHighlight", "Highlight")
+        put("toolPointer", "Pointer")
+        put("toolEraser", "Eraser")
+        put("sizeS", "Size S")
+        put("sizeM", "Size M")
+        put("sizeL", "Size L")
+        put("prevPageDesc", "Previous page")
+        put("nextPageDesc", "Next page")
+        put("toastShizukuAuthorized", "Shizuku authorized")
+        put("toastShizukuDenied", "Shizuku permission denied")
+        put("toastRootModeEnabled", "Root mode (Shizuku) enabled")
+        put("toastRootModeDisabled", "Root mode disabled")
+        put("toastShizukuNotInstalled", "Shizuku app is not installed")
+        put("toastNoInternet", "No internet connection")
+        put("toastUpToDate", "Glimpse is up to date")
+        put("toastUpdateCheckFailed", "Update check failed")
+        put("toastHomeUpdatePromptsOff", "Home update prompts turned off")
+        put("toastWalletEnabled", "Private Wallet enabled")
+        put("toastWalletDisabled", "Private Wallet disabled")
+        put("toastWalletPasskeySaved", "Wallet passkey saved")
+        put("toastCouldNotAddFiles", "Could not add selected files")
+        put("toastFileMissingWallet", "File missing from wallet")
+        put("toastInstallUnknownApps", "Allow 'Install unknown apps' for Glimpse, then return")
+        put("toastCacheCleared", "Cache cleared")
+        put("toastSettingsReset", "All settings reset to defaults")
+        put("toastWallpaperUpdated", "Wallpaper updated")
+        put("toastCouldNotLoadImage", "Could not load selected image")
+        put("toastInvalidTtf", "Invalid or unsupported .ttf font file")
+        put("toastCustomFontRemoved", "Custom font removed")
+        put("toastKeepOneShortcut", "Keep at least 1 shortcut on Home")
+        put("toastMaxEightShortcuts", "Maximum 8 shortcuts allowed on Home")
+        put("toastShortcutsReset", "Shortcuts reset to defaults")
+        put("toastNoAppCanOpen", "No app can open this file")
+        put("toastAudioNotFound", "Audio file not found")
+        put("toastVideoNotFound", "Video file not found")
+        put("toastSleepTimerPaused", "Sleep timer paused playback")
+        put("toastWillPauseAfterTrack", "Will pause after current track")
+        put("toastMetadataSaved", "Metadata saved")
+        put("toastCouldNotReadLrc", "Could not read .lrc file")
+        put("toastCouldNotReadSrt", "Could not read .srt / .vtt subtitle")
+        put("toastLoadedLyricsEditor", "Loaded lyrics into editor")
+        put("toastCouldNotReadLyricsFile", "Could not read lyrics file")
+        put("toastSelectOneFolderCopy", "Select items from one folder to copy")
+        put("toastSelectOneFolderMove", "Select items from one folder to move")
+        put("toastSelectOneFolderZip", "Select items from one folder to zip together")
+        put("toastFolderCannotInsideSelf", "A folder cannot go inside itself")
+        put("toastTransferFailed", "Transfer failed")
+        put("toastCouldNotShare", "Could not open share menu")
+        put("toastSelectFilesShare", "Select files to share")
+        put("toastFolderCreated", "Folder created")
+        put("toastFileCreated", "File created")
+        put("toastRenameFailed", "Rename failed")
+        put("toastCompressing", "Compressing...")
+        put("toastCompressionFailed", "Compression failed")
+        put("toastExtractionFailed", "Extraction failed (only .zip supported)")
+        put("toastDeletedForever", "Deleted forever")
+        put("toastRecycleBinEmptied", "Recycle Bin emptied")
+        put("toastFtpStarted", "FTP server started")
+        put("toastFtpStopped", "FTP server stopped")
+        put("toastCouldNotOpenLink", "Could not open link")
+        put("toastCopiedClipboard", "Copied to clipboard")
+        put("toastCouldNotCopyText", "Could not copy text")
+        put("toastHighlightedSelection", "Highlighted selection")
+        put("toastCouldNotExportImage", "Could not export image")
+        put("toastCouldNotExtractImage", "Could not extract image")
+        put("toastDrawMarkupFirstPage", "Draw markup on a page before saving")
+        put("toastDrawMarkupFirstSlide", "Draw markup on a slide before saving")
+        put("toastPrintUnavailable", "System print service unavailable")
+        put("toastCouldNotOpenPrint", "Could not open print dialog")
+        put("toastCouldNotPrepPdfPrint", "Could not prepare annotated PDF for printing")
+        put("toastCouldNotPrepDocPrint", "Could not prepare document for printing")
+        put("toastCouldNotPrepPresPrint", "Could not prepare presentation for printing")
+        put("toastCouldNotPrepPdfShare", "Could not prepare annotated PDF to share")
+        put("toastCouldNotPrepDocShare", "Could not prepare document to share")
+        put("toastCouldNotPrepPresShare", "Could not prepare presentation to share")
+        put("toastNoSelectableTextPage", "No selectable text on this page")
+        put("toastLargeFileReadOnly", "Large file opened read-only to prevent truncation")
+        put("toastFilesOver4MbLocked", "Files over 4 MB are locked read-only")
+        put("toastEditUnlocked", "Edit unlocked")
+        put("toastEditLocked", "Edit locked")
+        put("toastExportFailed", "Export failed")
+        put("fmtPaste", "Paste {0} ({1})")
+        put("fmtUsedOutOf", "{0} GB used of {1} GB")
+        put("fmtFreeGb", "{0} GB free")
+        put("fmtFreeOfGb", "{0} GB free of {1} GB")
+        put("noRecentFilesFound", "No recent files found.")
+        put("fmtGbSlice", "GB, {0}")
+        put("fmtColsCount", "{0} cols")
+        put("fmtDaysShort", "{0} d")
+        put("fmtItemsCount", "{0} items")
+        put("fmtItemsInBin", "{0} item(s) in bin")
+        put("fmtFilesOver", "Files over {0}")
+        put("fmtSelectedCount", "{0} selected")
+        put("fmtShortcutLimit", "{0} / 8 selected. Tap any category or tool below.")
+        put("fmtDoneCount", "Done ({0})")
+        put("fmtRecycleRetention", "Items are removed for good after {0} days.")
+        put("fmtDeletedAgo", "deleted {0}")
+        put("fmtFtpCreds", "User {0}, password {1}")
+        put("fmtZipSummary", "{0} items, {1} compressed")
+        put("fmtExtractTo", "Extract to {0}")
+        put("fmtToolLargeFiles", "Over {0}")
+        put("fmtBackTo", "← Back to {0}")
+        put("fmtPinFoldersTitle", "Pin folders ({0})")
+        put("fmtInFolder", "In {0}")
+        put("fmtSelectedItemsZip", "{0} selected item(s)")
+        put("fmtMoveToRecycleBinBody", "Move {0} to the Recycle Bin? You can restore them later.")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "New · {0}")
+        put("fmtDownloadingTag", "Downloading {0}...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} is available")
+        put("fmtLatestReleaseTag", "You're on the latest release ({0})")
+        put("fmtInstalledVersion", "Installed: v{0} (Build #{1})")
+        put("fmtApkSizeInstalled", "{0}Installed: v{1}")
+        put("fmtBuildOnly", "Build #{0}")
+        put("fmtBuildDownloads", "Build {0} · {1} downloads")
+        put("fmtCacheStatus", "{0} cached · 30 MB limit")
+        put("fmtInstallTag", "Install {0}")
+        put("fmtTracksCountTitle", "{0} tracks · {1}")
+        put("fmtTimeLeft", "{0} left")
+        put("fmtActiveRemaining", "Active: {0} remaining")
+        put("fmtOffsetSeconds", "{0} seconds")
+        put("fmtLoadedSubtitle", "Loaded: {0}")
+        put("fmtMinutes", "{0} minutes")
+        put("fmtLyricsWordSync", "Embedded / Word-Sync ({0} lines)")
+        put("fmtLyricsSynced", "{0} · Synced ({1} lines)")
+        put("fmtLyricsPlain", "{0} · Plain ({1} lines)")
+        put("fmtLyricsEmbedded", "Embedded ({0} lines)")
+        put("fmtAspectRatio", "Aspect: {0}")
+        put("fmtBrightness", "Brightness: {0}%")
+        put("fmtVolume", "Volume: {0}%")
+        put("fmtHiddenFilesCount", "{0} hidden files")
+        put("fmtFromLoc", "From {0}")
+        put("fmtAddToWalletMove", "Move {0} file(s) to Wallet")
+        put("fmtAddToWalletCopy", "Copy {0} file(s) to Wallet")
+        put("fmtUnsavedChangesBody", "Save your edits to {0} before closing?")
+        put("fmtCurrentSize", "Current size: {0}")
+        put("fmtMinAgo", "{0} min ago")
+        put("fmtHourAgo", "{0} h ago")
+        put("fmtDayAgo", "{0} d ago")
+        put("fmtCopiedOne", "Copied. Open a folder and tap Paste.")
+        put("fmtCopiedMany", "{0} copied. Open a folder and tap Paste.")
+        put("fmtMoveOne", "Ready to move. Open a folder and tap Paste.")
+        put("fmtMoveMany", "{0} ready to move. Open a folder and tap Paste.")
+        put("fmtToastUpdateTag", "Update {0} available")
+        put("fmtToastRestoredOut", "Moved {0} out of Wallet")
+        put("fmtToastCouldNotRestore", "Could not restore {0}")
+        put("fmtToastDeletedName", "Deleted {0}")
+        put("fmtToastDownloadFailed", "Download failed: {0}")
+        put("fmtToastCouldNotInstallApk", "Could not launch installer for {0}")
+        put("fmtToastFontSet", "Font set to {0}")
+        put("fmtToastUnpinned", "Unpinned {0}")
+        put("fmtToastPinned", "Pinned {0} to Home")
+        put("fmtToastUnablePlay", "Unable to play {0}")
+        put("fmtToastLyricsLoaded", "Lyrics loaded ({0} lines)")
+        put("fmtToastMovedCount", "Moved {0} item(s)")
+        put("fmtToastPastedCount", "Pasted {0} item(s)")
+        put("fmtToastCouldNotCreate", "Could not create {0}")
+        put("fmtToastAlreadyExists", "An item named '{0}' already exists")
+        put("fmtToastRenamedTo", "Renamed to {0}")
+        put("fmtToastCreatedZip", "Created {0}")
+        put("fmtToastExtracting", "Extracting {0}...")
+        put("fmtToastExtractedTo", "Extracted to {0}")
+        put("fmtToastRestoredItem", "Restored {0}")
+        put("fmtToastFtpError", "FTP: {0}")
+        put("fmtToastSaveFailed", "Save failed: {0}")
+        put("fmtToastSavedName", "Saved {0}")
+        put("fmtToastCopiedAllLines", "Copied all text ({0} lines)")
+        put("fmtToastHighlightEl", "Highlighted {0}")
+        put("fmtToastCompressionFailed", "Compression failed: {0}")
+        put("fmtToastExportFailed", "Export failed: {0}")
+        put("fmtToastViewMode", "View: {0}")
+        put("openFullLyricsDesc", "Open full lyrics")
+        put("prevTrackDesc", "Previous track")
+        put("nextTrackDesc", "Next track")
+        put("playDesc", "Play")
+        put("pauseDesc", "Pause")
+        put("pausedDesc", "Paused")
+        put("queueTab", "Queue")
+        put("delayLyricsDesc", "Delay lyrics 0.1s")
+        put("advanceLyricsDesc", "Advance lyrics 0.1s")
+        put("unableToOpenPdf", "Unable to open PDF")
+        put("unableToRenderPdf", "Unable to render this PDF.")
+        put("unableToOpenDoc", "Unable to open document")
+        put("unableToRenderDoc", "Unable to render this document.")
+        put("unableToOpenPres", "Unable to open presentation")
+        put("unableToRenderPres", "Unable to render this presentation.")
+        put("prevSlideDesc", "Previous slide")
+        put("nextSlideDesc", "Next slide")
+        put("saveAnnotatedPdfDesc", "Save annotated PDF")
+        put("saveMarkedPdfDesc", "Save marked PDF")
+        put("clearSelectionDesc", "Clear selection")
+        put("textBoxLabel", "Text box")
+        put("shapeLabel", "Shape")
+        put("toastCopiedTable", "Copied table to clipboard")
+        put("toastCopiedText", "Copied text to clipboard")
+        put("preparingImage", "Preparing image...")
+        put("savingImage", "Saving image...")
+        put("savingAnnotatedPdf", "Saving annotated PDF...")
+        put("compressingPdf", "Compressing PDF...")
+        put("preparingPdfPrint", "Preparing PDF for print...")
+        put("preparingPagesPrint", "Preparing pages for print...")
+        put("preparingSlidesPrint", "Preparing slides for print...")
+        put("preparingPdfShare", "Preparing PDF to share...")
+        put("preparingMarkedPdfShare", "Preparing marked PDF to share...")
+        put("exportingToPdf", "Exporting to PDF...")
+        put("errGeneric", "error")
+        put("errUnableReachGithub", "Unable to reach GitHub")
+        put("errFailedUpdateMetadata", "Failed to update metadata")
+        put("errNetworkError", "network error")
+        put("errFailedShort", "failed")
+        put("fmtPageNum", "Page {0}")
+        put("fmtSlideNum", "Slide {0}")
+        put("fmtSavedName", "Saved {0}")
+        put("fmtSavedSizeReduction", "Saved {0} ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "Saved {0} ({1})")
+        put("fmtExportedName", "Exported {0}")
+        put("fmtSavingPageProgress", "Saving page {0} / {1}...")
+        put("fmtCompressingPageProgress", "Compressing page {0} / {1}...")
+        put("fmtPreparingPageProgress", "Preparing page {0} / {1}...")
+        put("fmtPreparingSlideProgress", "Preparing slide {0} / {1}...")
+        put("fmtExportingToFormat", "Exporting to {0}...")
+        put("fmtExtractingPageProgress", "Extracting page {0} / {1}...")
+        put("fmtExportingDocxProgress", "Exporting DOCX {0} / {1}...")
+        put("fmtBuildingSlideProgress", "Building slide {0} / {1}...")
+        put("fmtExportingPageProgress", "Exporting page {0} / {1}...")
+        put("fmtExportingSlideProgress", "Exporting slide {0} / {1}...")
+        put("fmtToastWalletMovedCount", "Moved {0} file(s) to Private Wallet")
+        put("fmtToastWalletCopiedCount", "Copied {0} file(s) to Private Wallet")
+        put("fmtToastDeletedCount", "{0} item(s) deleted")
+        put("fmtToastMovedRecycleBinCount", "{0} item(s) moved to Recycle Bin")
     }
 }
 
-fun appStringsFor(language: AppLanguage): AppStrings {
-    val effective = if (language == AppLanguage.Auto) resolveSystemLanguage() else language
-    return when (effective) {
-        AppLanguage.Hindi -> HindiStrings
-        AppLanguage.Spanish -> SpanishStrings
-        AppLanguage.French -> FrenchStrings
-        AppLanguage.German -> GermanStrings
-        AppLanguage.Portuguese -> PortugueseStrings
-        AppLanguage.English, AppLanguage.Auto -> EnglishStrings
+val EnglishStrings: AppStrings by lazy { AppStrings(EnglishMap, EnglishMap) }
+
+private val HindiMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "होम")
+        put("tabBrowse", "ब्राउज़")
+        put("tabSettings", "सेटिंग्स")
+        put("tabSearch", "खोजें")
+        put("tabMore", "अधिक")
+        put("back", "पीछे")
+        put("close", "बंद करें")
+        put("cancel", "रद्द करें")
+        put("save", "सहेजें")
+        put("saving", "सहेजा जा रहा है...")
+        put("done", "हो गया")
+        put("create", "बनाएँ")
+        put("delete", "हटाएँ")
+        put("deleteForever", "हमेशा के लिए हटाएँ")
+        put("rename", "नाम बदलें")
+        put("copy", "कॉपी")
+        put("move", "मूव")
+        put("zip", "ज़िप")
+        put("share", "शेयर करें")
+        put("openWith", "इसके साथ खोलें")
+        put("openExternally", "बाहरी ऐप में खोलें")
+        put("selectAll", "सब चुनें")
+        put("clear", "साफ़ करें")
+        put("loading", "लोड हो रहा है...")
+        put("loadingFile", "फ़ाइल लोड हो रही है...")
+        put("reset", "रीसेट")
+        put("retry", "पुनः प्रयास")
+        put("change", "बदलें")
+        put("remove", "हटाएँ")
+        put("edit", "संपादित करें")
+        put("unlock", "अनलॉक")
+        put("show", "दिखाएँ")
+        put("hide", "छिपाएँ")
+        put("onLabel", "चालू")
+        put("offLabel", "बंद")
+        put("enabledLabel", "सक्रिय")
+        put("disabledLabel", "निष्क्रिय")
+        put("grantedLabel", "स्वीकृत")
+        put("requiredLabel", "आवश्यक")
+        put("selectedLabel", "चयनित")
+        put("undo", "पूर्ववत")
+        put("redo", "पुनः करें")
+        put("discard", "छोड़ें")
+        put("folderLabel", "फ़ोल्डर")
+        put("foldersLabel", "फ़ोल्डर")
+        put("fileLabel", "फ़ाइल")
+        put("allItemsLabel", "सभी आइटम")
+        put("internalStorage", "इंटरनल स्टोरेज")
+        put("internalShort", "इंटरनल")
+        put("rootFsLabel", "रूट (/)")
+        put("rootShort", "रूट")
+        put("newFolderOrFileDesc", "नया फ़ोल्डर या फ़ाइल")
+        put("clearSearchDesc", "खोज साफ़ करें")
+        put("storageAccessTitle", "फ़ाइलों तक पहुँच की अनुमति दें")
+        put("storageAccessBody", "इस डिवाइस में मौजूद फ़ोल्डर और मीडिया को ब्राउज़ व प्रबंधित करने के लिए Glimpse को अनुमति चाहिए।")
+        put("openSettingsBtn", "सेटिंग्स खोलें")
+        put("storageAccessToastHint", "Settings > Apps > Special app access > All files access में जाकर Glimpse को अनुमति दें")
+        put("clearClipboardDesc", "क्लिपबोर्ड साफ़ करें")
+        put("catImages", "फ़ोटो")
+        put("catVideos", "वीडियो")
+        put("catApks", "APK")
+        put("catArchives", "आर्काइव")
+        put("catDownloads", "डाउनलोड")
+        put("catDocuments", "दस्तावेज़")
+        put("catAudio", "ऑडियो")
+        put("catLargeFiles", "बड़ी फ़ाइलें")
+        put("catLast7Days", "पिछले 7 दिन")
+        put("catRecent", "हाल ही के")
+        put("catThisWeek", "इस सप्ताह")
+        put("sortNewest", "नवीनतम")
+        put("sortOldest", "सबसे पुराना")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "ऑटो")
+        put("themeLight", "लाइट")
+        put("themeDark", "डार्क")
+        put("wallAurora", "अरोरा")
+        put("wallOcean", "महासागर")
+        put("wallSunset", "सूर्यास्त")
+        put("wallNebula", "नेबुला")
+        put("wallForest", "जंगल")
+        put("wallMinimal", "मिनिमल")
+        put("cornerCrisp", "तीक्ष्ण")
+        put("cornerSoft", "सॉफ्ट")
+        put("cornerPill", "पिल")
+        put("romanizeOff", "बंद")
+        put("romanizeUnderEachLine", "हर पंक्ति के नीचे")
+        put("romanizeInstead", "मूल के बदले")
+        put("repeatOff", "बंद")
+        put("repeatAll", "सभी दोहराएँ")
+        put("repeatOne", "एक दोहराएँ")
+        put("aspectFit", "फ़िट")
+        put("aspectCrop", "क्रॉप")
+        put("aspectStretch", "स्ट्रेच")
+        put("languageEnglishName", "अंग्रेज़ी")
+        put("languageHindiName", "हिन्दी")
+        put("languageSpanishName", "स्पेनिश")
+        put("languageFrenchName", "फ़्रेंच")
+        put("languageGermanName", "जर्मन")
+        put("languagePortugueseName", "पुर्तगाली")
+        put("quickCategories", "क्विक कैटेगरीज़")
+        put("customizeShortcutsTitle", "शॉर्टकट कस्टमाइज़ करें")
+        put("customizeShortcutsDesc", "होम स्क्रीन पर दिखने के लिए अधिकतम 8 शॉर्टकट चुनें।")
+        put("customizeShortcutsReorderDesc", "होम पर दिखाने के लिए अधिकतम 8 शॉर्टकट चुनें। क्रम बदलने के लिए तीर दबाएँ।")
+        put("quickCategoryShortcutSub", "त्वरित श्रेणी शॉर्टकट")
+        put("allExtraToolsSub", "सभी अतिरिक्त टूल्स और उपयोगिताएँ")
+        put("wirelessWifiTransferSub", "वायरलेस Wi‑Fi ट्रांसफ़र")
+        put("modifiedIn7DaysSub", "पिछले 7 दिनों में बदली गई")
+        put("resetDefaults", "डिफ़ॉल्ट रीसेट करें")
+        put("pinnedFolders", "पिन किए गए फ़ोल्डर")
+        put("pinBtn", "पिन")
+        put("pinnedBtn", "पिन किया गया")
+        put("unpinBtn", "अनपिन करें")
+        put("pinToHome", "होम पर पिन करें")
+        put("pinTitle", "+ पिन")
+        put("pasteHere", "यहाँ पेस्ट करें")
+        put("switchViewDesc", "व्यू बदलें")
+        put("cancelSelectionDesc", "चयन रद्द करें")
+        put("pinFolderDesc", "फ़ोल्डर पिन करें")
+        put("viewAllRecentDesc", "सभी हालिया देखें")
+        put("recentTitle", "हाल ही के")
+        put("moreFoldersTitle", "अधिक")
+        put("noSubfoldersHere", "यहाँ कोई सबफ़ोल्डर नहीं है।")
+        put("emptyFolder", "खाली फ़ोल्डर")
+        put("nothingHereYet", "यहाँ अभी कुछ नहीं है।")
+        put("browseRootBtn", "रूट (/) ब्राउज़ करें")
+        put("storageAnalytics", "स्टोरेज विश्लेषण")
+        put("gbUsedLabel", "GB उपयोग")
+        put("sliceApps", "ऐप्स")
+        put("sliceImages", "फ़ोटो")
+        put("sliceVideos", "वीडियो")
+        put("sliceAudio", "ऑडियो")
+        put("sliceArchives", "आर्काइव")
+        put("sliceDocuments", "दस्तावेज़")
+        put("sliceOther", "अन्य")
+        put("sliceSystem", "सिस्टम")
+        put("searchPlaceholder", "फ़ाइलें, फ़ोल्डर या श्रेणी खोजें")
+        put("searchEmptyPrompt", "किसी भी फ़ाइल, फ़ोल्डर या श्रेणी को खोजने के लिए टाइप करें।")
+        put("searchNoMatches", "कोई परिणाम नहीं। छोटा नाम आज़माएँ।")
+        put("runningLabel", "चालू")
+        put("stoppedLabel", "बंद")
+        put("toolArchivesSub", "जाँचें और एक्सट्रैक्ट करें")
+        put("toolCompressTitle", "कंप्रेस")
+        put("toolCompressSub", ".zip आर्काइव बनाएँ")
+        put("toolThisWeekSub", "7 दिनों में बदली गई")
+        put("recycleBin", "रीसायकल बिन")
+        put("emptyingRecycleBin", "रीसायकल बिन खाली हो रहा है...")
+        put("recycleBinEmpty", "रीसायकल बिन खाली है। हटाई गई फ़ाइलें पुनर्स्थापित करने या मिटाने तक यहाँ रहती हैं।")
+        put("restoreAction", "पुनर्स्थापित करें")
+        put("emptyRecycleBin", "रीसायकल बिन खाली करें")
+        put("ftpServer", "FTP सर्वर")
+        put("wirelessTransfer", "वायरलेस ट्रांसफ़र")
+        put("ftpRunningDesc", "सर्वर चालू है")
+        put("ftpStoppedDesc", "सर्वर बंद है")
+        put("ftpWifiHint", "एक ही Wi‑Fi नेटवर्क पर अपने पीसी फ़ाइल मैनेजर में यह पता दर्ज करें।")
+        put("ftpDisabledHint", "Wi‑Fi पर इंटरनल स्टोरेज साझा करने के लिए सर्वर चालू करें।")
+        put("zipEmptyOrUnsupported", "खाली या असमर्थित आर्काइव फ़ॉर्मेट (.zip समर्थित है)।")
+        put("extractHere", "यहीं एक्सट्रैक्ट करें")
+        put("loadingImage", "चित्र लोड हो रहा है...")
+        put("unableToLoadImage", "चित्र लोड नहीं हो सका।")
+        put("secAppearanceTitle", "दिखावट")
+        put("secAppearanceSub", "थीम, भाषा, फ़ॉन्ट, वॉलपेपर और लिक्विड ग्लास")
+        put("secLayoutTitle", "लेआउट और नेविगेशन")
+        put("secLayoutSub", "स्टार्ट स्क्रीन, ग्रिड कॉलम और होम सेक्शन")
+        put("secBehaviorTitle", "स्टोरेज और व्यवहार")
+        put("secBehaviorSub", "छिपी फ़ाइलें, एक्सटेंशन, फ़ोल्डर आकार और बिन")
+        put("secPowerToolsTitle", "पावर टूल्स और FTP")
+        put("secPowerToolsSub", "प्राइवेट वॉलेट, FTP सर्वर और एक्सट्रैक्शन")
+        put("secAppDevTitle", "ऐप और डेवलपर")
+        put("secAppDevSub", "अपडेट, ध्रुविल गोवानी, रूट (Shizuku) और रखरखाव")
+        put("themeLabelTitle", "थीम")
+        put("appLanguage", "भाषा")
+        put("appLanguageSheetDesc", "ऐप की भाषा तुरंत बदलें।")
+        put("chooseLanguageDesc", "भाषा चुनें")
+        put("appFont", "ऐप फ़ॉन्ट")
+        put("chooseAppFontDesc", "ऐप फ़ॉन्ट चुनें")
+        put("appFontSheetDesc", "पूरे Glimpse में लागू होता है (म्यूज़िक प्लेयर में Poppins रहता है)।")
+        put("appFontSample", "क ख ग घ · नमस्ते भारत · 128 GB")
+        put("customFontFallback", "कस्टम फ़ॉन्ट")
+        put("importedTtfSample", "आयातित .ttf · 128 GB")
+        put("replaceTtfFont", ".ttf फ़ॉन्ट बदलें")
+        put("importTtfFont", ".ttf फ़ॉन्ट आयात करें")
+        put("removeCustomFontDesc", "कस्टम फ़ॉन्ट हटाएँ")
+        put("wallpaperLabel", "वॉलपेपर")
+        put("choosePhoto", "फ़ोटो चुनें")
+        put("wallpaperDim", "वॉलपेपर डिम")
+        put("glassStyle", "ग्लास स्टाइल")
+        put("glassPresetClear", "क्लियर लिक्विड")
+        put("glassPresetSoft", "सॉफ्ट लिक्विड")
+        put("glassPresetFrosted", "फ्रॉस्टेड")
+        put("liquidRefraction", "लिक्विड रिफ्रैक्शन")
+        put("glassBlur", "ग्लास ब्लर")
+        put("glassOpacity", "ग्लास अपारदर्शिता")
+        put("cornerStyle", "कॉर्नर स्टाइल")
+        put("accentPresets", "एक्सेंट रंग")
+        put("customAccentHue", "कस्टम एक्सेंट रंग")
+        put("lyricsFontSize", "लिरिक्स फ़ॉन्ट आकार")
+        put("romanizeLyrics", "लिरिक्स रोमनाइज़ करें")
+        put("chooseRomanizeDesc", "रोमनाइज़ मोड चुनें")
+        put("startScreen", "स्टार्ट स्क्रीन")
+        put("gridColumns", "ग्रिड कॉलम")
+        put("compactListDensity", "कॉम्पैक्ट सूची दृश्य")
+        put("compactListSub", "सूची में स्क्रीन पर अधिक फ़ाइलें दिखाएँ")
+        put("homeRecentCarousel", "होम हालिया कैरोसेल")
+        put("homePinnedBar", "होम पिन किए गए फ़ोल्डर")
+        put("showHiddenFiles", "छिपी फ़ाइलें दिखाएँ")
+        put("showHiddenSub", "डॉटफ़ाइलें और छिपी निर्देशिकाएँ दिखाएँ")
+        put("showFileExtensions", "फ़ाइल एक्सटेंशन दिखाएँ")
+        put("showExtensionsSub", ".pdf, .apk, .mp4 जैसे प्रत्यय दिखाएँ")
+        put("calcFolderSizes", "फ़ोल्डर आकार की गणना करें")
+        put("calcFolderSizesSub", "ब्राउज़ में फ़ोल्डर का कुल आकार निकालें")
+        put("largeFilesThreshold", "बड़ी फ़ाइलों की सीमा")
+        put("confirmBeforeDelete", "हटाने से पहले पूछें")
+        put("confirmDeleteSub", "रीसायकल बिन में भेजने से पहले पुष्टि माँगें")
+        put("emptyBinAfter", "बिन खाली करने की अवधि")
+        put("privateWallet", "प्राइवेट वॉलेट")
+        put("enablePrivateWallet", "प्राइवेट वॉलेट चालू करें")
+        put("enableWalletSub", "पासकी से सुरक्षित अलग वॉल्ट में फ़ाइलें छिपाएँ")
+        put("changePasskey", "पासकी बदलें")
+        put("setupPasskey", "पासकी सेट करें")
+        put("passkeyConfigured", "पासकी सेट है")
+        put("passkeyRequiredSub", "वॉलेट खोलने से पहले आवश्यक")
+        put("openWalletDesc", "प्राइवेट वॉलेट खोलें")
+        put("ftpPortLabel", "FTP पोर्ट (1024–65535)")
+        put("ftpPortError", "1024 और 65535 के बीच पोर्ट दर्ज करें")
+        put("ftpUserLabel", "FTP उपयोगकर्ता")
+        put("ftpPasswordLabel", "FTP पासवर्ड")
+        put("defaultExtractFolder", "डिफ़ॉल्ट एक्सट्रैक्ट फ़ोल्डर")
+        put("appTagline", "लिक्विड-ग्लास फ़ाइल मैनेजर और हाई-रेज़ म्यूज़िक प्लेयर")
+        put("appUpdates", "ऐप अपडेट")
+        put("checkingReleases", "GitHub रिलीज़ जाँचे जा रहे हैं...")
+        put("checkGithubPrompt", "नवीनतम APK रिलीज़ के लिए GitHub जाँचें")
+        put("installApk", "APK इंस्टॉल करें")
+        put("downloadAndInstall", "डाउनलोड और इंस्टॉल करें")
+        put("downloading", "डाउनलोड हो रहा है...")
+        put("recheck", "फिर जाँचें")
+        put("checkForUpdates", "अपडेट जाँचें")
+        put("neverPromptHome", "होम पर कभी न पूछें")
+        put("neverPromptHomeSub", "होम टैब पर स्वचालित अपडेट शीट छिपाएं")
+        put("neverOnHome", "होम पर कभी नहीं")
+        put("checking", "जाँच हो रही है...")
+        put("aboutGlimpse", "Glimpse के बारे में")
+        put("pkgLabel", "पैकेज")
+        put("frameworkLabel", "फ़्रेमवर्क")
+        put("frameworkValue", "नेटिव Kotlin · Jetpack Compose")
+        put("mediaEngineLabel", "मीडिया इंजन")
+        put("mediaEngineValue", "हाई-रेज़ FLAC/PCM · वर्ड-सिंक लिरिक्स")
+        put("githubRepoLabel", "GitHub रिपॉज़िटरी")
+        put("soleDeveloper", "एकमात्र डेवलपर")
+        put("devRoleSubtitle", "निर्माता, डिज़ाइनर और Android डेवलपर")
+        put("advancedAndRoot", "उन्नत और रूट")
+        put("rootModeShizuku", "रूट मोड (Shizuku)")
+        put("rootModeSub", "Shizuku द्वारा / रूट, Android/data और OBB ब्राउज़ करें")
+        put("shizukuStatus", "Shizuku स्थिति")
+        put("shizukuConnectedRoot", "कनेक्टेड · रूट (UID 0)")
+        put("shizukuConnectedShell", "कनेक्टेड · ADB (UID 2000)")
+        put("shizukuConnecting", "Shizuku से जुड़ रहा है...")
+        put("shizukuAdbHint", "Shizuku ADB द्वारा चल रहा है (Android/data और OBB अनलॉक)। पूर्ण / रूट पहुँच के लिए Root/Sui से शुरू करें।")
+        put("shizukuPermRequired", "अनुमति आवश्यक")
+        put("shizukuNotRunning", "Shizuku चालू नहीं है")
+        put("shizukuNotInstalled", "Shizuku इंस्टॉल नहीं है")
+        put("authorizeShizuku", "Shizuku को अनुमति दें")
+        put("openShizuku", "Shizuku खोलें")
+        put("downloadShizuku", "Shizuku डाउनलोड करें")
+        put("maintenance", "रखरखाव")
+        put("allFilesAccess", "सभी फ़ाइलों तक पहुँच")
+        put("thumbMediaCache", "थंबनेल और मीडिया कैश")
+        put("cacheEmptyLimit", "खाली · 30 MB सीमा")
+        put("clearCache", "कैश साफ़ करें")
+        put("resetAllSettings", "सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट करें")
+        put("inspectAction", "जाँचें")
+        put("extractAction", "एक्सट्रैक्ट")
+        put("createNew", "नया बनाएँ")
+        put("newFolderDefault", "नया फ़ोल्डर")
+        put("newFileDefault", "नयी फ़ाइल.txt")
+        put("createZipArchive", ".zip आर्काइव बनाएँ")
+        put("compressCurrentFolder", "वर्तमान फ़ोल्डर को कंप्रेस करें")
+        put("compressBtn", "कंप्रेस करें")
+        put("moveToRecycleBinTitle", "रीसायकल बिन में भेजें?")
+        put("updateAvailable", "अपडेट उपलब्ध है")
+        put("updateChangelogFallback", "GitHub पर Glimpse का नया संस्करण तैयार है। सीधे डाउनलोड और इंस्टॉल करें।")
+        put("downloadingApk", "APK डाउनलोड हो रहा है...")
+        put("updateNow", "अभी अपडेट करें")
+        put("later", "बाद में")
+        put("nowPlaying", "अभी चल रहा है")
+        put("playingQueue", "प्लेइंग कतार")
+        put("noLyrics", "कोई लिरिक्स नहीं")
+        put("activeStopsEndTrack", "सक्रिय: मौजूदा ट्रैक के अंत में रुकेगा")
+        put("unknownArtist", "अज्ञात कलाकार")
+        put("unknownLabel", "अज्ञात")
+        put("unknownAlbum", "अज्ञात एल्बम")
+        put("backgroundPlay", "बैकग्राउंड प्ले")
+        put("bgPlayOnSub", "प्लेयर से बाहर आने पर भी बजाते रहें")
+        put("bgPlayOffSub", "वापस जाने पर रोकें (डिफ़ॉल्ट)")
+        put("bgPill", "BG")
+        put("sleepTimer", "स्लीप टाइमर")
+        put("endOfCurrentTrack", "मौजूदा ट्रैक के अंत में")
+        put("speedAndPitch", "गति और पिच")
+        put("playbackSpeed", "प्लेबैक गति")
+        put("pitchLabel", "पिच")
+        put("resetSpeed", "रीसेट 1.0x")
+        put("romanizeInfoDesc", "हिन्दी और अन्य लिपियों को लैटिन अक्षरों में बदलता है")
+        put("metadataTitle", "मेटाडेटा")
+        put("trackInfoFallback", "ट्रैक जानकारी")
+        put("loadLrc", ".lrc लोड करें")
+        put("pickLrcSub", "बाहरी लिरिक्स फ़ाइल चुनें")
+        put("lyricsSyncOffset", "लिरिक्स सिंक ऑफ़सेट")
+        put("loopMode", "लूप मोड")
+        put("shareAudio", "ऑडियो शेयर करें")
+        put("shuffleOn", "शफ़ल चालू")
+        put("shuffleOff", "शफ़ल बंद")
+        put("addLrcLyrics", ".lrc लिरिक्स जोड़ें")
+        put("noEmbeddedOrLrcLyrics", "इस गीत के लिए एम्बेडेड या .lrc लिरिक्स नहीं मिले।")
+        put("audioMetadataTitle", "ऑडियो मेटाडेटा")
+        put("editTags", "टैग संपादित करें")
+        put("editMetadata", "मेटाडेटा संपादित करें")
+        put("loadingTags", "टैग लोड हो रहे हैं...")
+        put("coverArtwork", "कवर आर्टवर्क")
+        put("coverPreviewDesc", "कवर पूर्वावलोकन")
+        put("noEmbeddedCover", "कोई एम्बेडेड कवर नहीं")
+        put("fieldTitle", "शीर्षक")
+        put("fieldArtist", "कलाकार")
+        put("fieldAlbum", "एल्बम")
+        put("fieldAlbumArtist", "एल्बम कलाकार")
+        put("fieldYear", "वर्ष")
+        put("fieldGenre", "शैली")
+        put("fieldTrackNum", "ट्रैक #")
+        put("fieldDiscNum", "डिस्क #")
+        put("fieldComposer", "संगीतकार")
+        put("fieldComment", "टिप्पणी")
+        put("fieldLyrics", "लिरिक्स")
+        put("fieldFormat", "फ़ॉर्मेट")
+        put("fieldDuration", "अवधि")
+        put("fieldFileSize", "फ़ाइल आकार")
+        put("fieldLocation", "स्थान")
+        put("phTrackTitle", "ट्रैक शीर्षक")
+        put("phArtistName", "कलाकार का नाम")
+        put("phAlbumName", "एल्बम का नाम")
+        put("phAlbumArtist", "एल्बम कलाकार (वैकल्पिक)")
+        put("phGenre", "पॉप, रॉक, इंडी...")
+        put("phTrackNum", "1 या 1/12")
+        put("phDiscNum", "1 या 1/2")
+        put("phComposer", "संगीतकार (वैकल्पिक)")
+        put("phComment", "नोट या टिप्पणी (वैकल्पिक)")
+        put("phLyrics", "[00:12.34] ऑडियो में एम्बेड करने के लिए सिंक्ड LRC या सामान्य लिरिक्स दर्ज करें...")
+        put("importLrc", ".lrc आयात करें")
+        put("embeddedLyricsLabel", "एम्बेडेड लिरिक्स (LRC / सादा)")
+        put("turnOff", "बंद करें")
+        put("noneLabel", "कोई नहीं")
+        put("playAsAudio", "ऑडियो के रूप में चलाएँ")
+        put("audioMenuLabel", "ऑडियो")
+        put("audioTrackMenu", "ऑडियो ट्रैक")
+        put("subtitlesMenu", "उपशीर्षक")
+        put("repeatMenu", "दोहराव")
+        put("repeatOneShort", "एक")
+        put("repeatAllShort", "सभी")
+        put("speedMenu", "गति")
+        put("noAudioTracksFound", "कोई चयन योग्य ऑडियो ट्रैक नहीं मिला")
+        put("noSubtitlesFound", "कोई एम्बेडेड उपशीर्षक नहीं मिला")
+        put("addExternalSrtVtt", "बाहरी .srt / .vtt जोड़ें")
+        put("loadSrtVtt", ".srt / .vtt लोड करें")
+        put("defaultLabel", "डिफ़ॉल्ट")
+        put("defaultAudioTrack", "डिफ़ॉल्ट ऑडियो ट्रैक")
+        put("lockUiDesc", "UI लॉक करें")
+        put("rotateScreenDesc", "स्क्रीन घुमाएँ")
+        put("aspectRatioDesc", "स्क्रीन अनुपात")
+        put("closeVideoPlayerDesc", "वीडियो प्लेयर बंद करें")
+        put("unlockScreenDesc", "स्क्रीन अनलॉक करें")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "प्राइवेट वॉलेट में खोजें...")
+        put("searchWalletDesc", "वॉलेट खोजें")
+        put("addFilesWalletDesc", "वॉलेट में फ़ाइलें जोड़ें")
+        put("walletEmptyCompact", "खाली · Glimpse से छिपा हुआ")
+        put("unlockingVault", "वॉल्ट खुल रहा है...")
+        put("walletEmptyTitle", "आपका प्राइवेट वॉलेट खाली है")
+        put("walletEmptyDesc", "यहाँ जोड़ी गई फ़ाइलें अलग स्टोरेज में रखी जाती हैं और ब्राउज़, श्रेणियों, हाल ही या खोज में नहीं दिखेंगी।")
+        put("addFiles", "फ़ाइलें जोड़ें")
+        put("noMatchingWalletFiles", "प्राइवेट वॉलेट में कोई मेल खाती फ़ाइल नहीं")
+        put("addFilesToWalletTitle", "वॉलेट में फ़ाइलें जोड़ें")
+        put("walletItemOptionsDesc", "वॉलेट आइटम विकल्प")
+        put("moveOut", "बाहर निकालें")
+        put("deletePermanently", "हमेशा के लिए हटाएँ")
+        put("moveOutPublic", "सार्वजनिक स्टोरेज से हटाएँ")
+        put("moveOutPublicOnSub", "मूल फ़ाइल हटाता है ताकि यह बाहर कहीं न दिखे")
+        put("moveOutPublicOffSub", "मूल फ़ोल्डर में एक कॉपी रखता है")
+        put("selectFilesToAdd", "जोड़ने के लिए फ़ाइलें चुनें")
+        put("changeWalletPasskey", "वॉलेट पासकी बदलें")
+        put("setWalletPasskey", "वॉलेट पासकी सेट करें")
+        put("walletPasskeySub", "आपके प्राइवेट वॉलेट को अनलॉक करने के लिए उपयोग होती है।")
+        put("currentPasskey", "वर्तमान पासकी")
+        put("newPasskey", "नई पासकी (4+ अक्षर)")
+        put("confirmPasskey", "पासकी की पुष्टि करें")
+        put("errCurrentPasskey", "वर्तमान पासकी गलत है")
+        put("errPasskeyLength", "पासकी कम से कम 4 अक्षरों की होनी चाहिए")
+        put("errPasskeyMismatch", "पासकी मेल नहीं खातीं")
+        put("errIncorrectPasskey", "गलत पासकी")
+        put("unlockPrivateWallet", "प्राइवेट वॉलेट अनलॉक करें")
+        put("enterPasskey", "पासकी दर्ज करें")
+        put("openingFile", "फ़ाइल खुल रही है...")
+        put("unableToReadFile", "फ़ाइल पढ़ी नहीं जा सकी।")
+        put("findInFilePlaceholder", "फ़ाइल में खोजें...")
+        put("searchInFileDesc", "फ़ाइल में खोजें")
+        put("moreOptionsDesc", "अधिक विकल्प")
+        put("noMatches", "कोई मिलान नहीं")
+        put("prevMatchDesc", "पिछला मिलान")
+        put("nextMatchDesc", "अगला मिलान")
+        put("lineSingular", "पंक्ति")
+        put("linePlural", "पंक्तियाँ")
+        put("editedSuffix", " · संपादित")
+        put("editingSuffix", " · संपादन")
+        put("showLineNumbers", "पंक्ति संख्या दिखाएँ")
+        put("editLock", "संपादन लॉक")
+        put("lockedLabel", "लॉक")
+        put("unlockedLabel", "अनलॉक")
+        put("copyAllText", "सारा टेक्स्ट कॉपी करें")
+        put("unsavedChanges", "बिना सहेजे बदलाव")
+        put("openingPdf", "PDF खुल रहा है...")
+        put("openingDoc", "दस्तावेज़ खुल रहा है...")
+        put("openingPres", "प्रेज़ेंटेशन खुल रहा है...")
+        put("viewAs", "व्यू मोड")
+        put("viewContinuous", "निरंतर")
+        put("viewSingle", "एकल")
+        put("markup", "मार्कअप")
+        put("compressPdf", "PDF कंप्रेस करें")
+        put("exportIn", "इसमें एक्सपोर्ट करें")
+        put("exportAsPdf", "PDF के रूप में एक्सपोर्ट करें")
+        put("print", "प्रिंट")
+        put("systemPrint", "सिस्टम")
+        put("findInPdf", "PDF में खोजें...")
+        put("findInDoc", "दस्तावेज़ में खोजें...")
+        put("findInPres", "प्रेज़ेंटेशन में खोजें...")
+        put("pdfSettingsDesc", "दस्तावेज़ सेटिंग्स")
+        put("searching", "खोज रहा है...")
+        put("highlight", "हाइलाइट")
+        put("tableLabel", "तालिका")
+        put("blockLabel", "ब्लॉक")
+        put("elementLabel", "तत्व")
+        put("allLabel", "सभी")
+        put("copyTable", "तालिका कॉपी करें")
+        put("copyText", "टेक्स्ट कॉपी करें")
+        put("textBlockLabel", "टेक्स्ट ब्लॉक")
+        put("imageLabel", "चित्र")
+        put("compressLight", "हल्का")
+        put("compressLightDetail", "उच्च स्पष्टता · 130 DPI")
+        put("compressBalanced", "संतुलित")
+        put("compressBalancedDetail", "अनुशंसित · 105 DPI")
+        put("compressMax", "अधिकतम")
+        put("compressMaxDetail", "सबसे छोटी फ़ाइल · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Word दस्तावेज़ (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "PowerPoint स्लाइड्स (.pptx)")
+        put("exportTxt", "सादा टेक्स्ट")
+        put("exportTxtDetail", "रॉ टेक्स्ट फ़ाइल (.txt)")
+        put("toolPen", "पेन")
+        put("toolHighlight", "हाइलाइट")
+        put("toolPointer", "पॉइंटर")
+        put("toolEraser", "इरेज़र")
+        put("sizeS", "आकार S")
+        put("sizeM", "आकार M")
+        put("sizeL", "आकार L")
+        put("prevPageDesc", "पिछला पृष्ठ")
+        put("nextPageDesc", "अगला पृष्ठ")
+        put("toastShizukuAuthorized", "Shizuku अधिकृत हुआ")
+        put("toastShizukuDenied", "Shizuku अनुमति अस्वीकृत")
+        put("toastRootModeEnabled", "रूट मोड (Shizuku) सक्रिय")
+        put("toastRootModeDisabled", "रूट मोड बंद")
+        put("toastShizukuNotInstalled", "Shizuku ऐप इंस्टॉल नहीं है")
+        put("toastNoInternet", "इंटरनेट कनेक्शन नहीं है")
+        put("toastUpToDate", "Glimpse नवीनतम संस्करण पर है")
+        put("toastUpdateCheckFailed", "अपडेट जाँच विफल रही")
+        put("toastHomeUpdatePromptsOff", "होम अपडेट संकेत बंद कर दिए गए")
+        put("toastWalletEnabled", "प्राइवेट वॉलेट सक्रिय हुआ")
+        put("toastWalletDisabled", "प्राइवेट वॉलेट बंद हुआ")
+        put("toastWalletPasskeySaved", "वॉलेट पासकी सहेजी गई")
+        put("toastCouldNotAddFiles", "चयनित फ़ाइलें जोड़ी नहीं जा सकीं")
+        put("toastFileMissingWallet", "फ़ाइल वॉलेट में नहीं मिली")
+        put("toastInstallUnknownApps", "Glimpse के लिए 'Install unknown apps' अनुमति दें, फिर लौटें")
+        put("toastCacheCleared", "कैश साफ़ हो गया")
+        put("toastSettingsReset", "सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट हुईं")
+        put("toastWallpaperUpdated", "वॉलपेपर अपडेट हुआ")
+        put("toastCouldNotLoadImage", "चयनित चित्र लोड नहीं हो सका")
+        put("toastInvalidTtf", "अमान्य या असमर्थित .ttf फ़ॉन्ट फ़ाइल")
+        put("toastCustomFontRemoved", "कस्टम फ़ॉन्ट हटाया गया")
+        put("toastKeepOneShortcut", "होम पर कम से कम 1 शॉर्टकट रखें")
+        put("toastMaxEightShortcuts", "होम पर अधिकतम 8 शॉर्टकट अनुमति हैं")
+        put("toastShortcutsReset", "शॉर्टकट डिफ़ॉल्ट पर रीसेट हुए")
+        put("toastNoAppCanOpen", "कोई ऐप इस फ़ाइल को नहीं खोल सका")
+        put("toastAudioNotFound", "ऑडियो फ़ाइल नहीं मिली")
+        put("toastVideoNotFound", "वीडियो फ़ाइल नहीं मिली")
+        put("toastSleepTimerPaused", "स्लीप टाइमर ने प्लेबैक रोका")
+        put("toastWillPauseAfterTrack", "मौजूदा ट्रैक के बाद रुकेगा")
+        put("toastMetadataSaved", "मेटाडेटा सहेजा गया")
+        put("toastCouldNotReadLrc", ".lrc फ़ाइल पढ़ी नहीं जा सकी")
+        put("toastCouldNotReadSrt", ".srt / .vtt उपशीर्षक पढ़ा नहीं जा सका")
+        put("toastLoadedLyricsEditor", "लिरिक्स संपादक में लोड हुए")
+        put("toastCouldNotReadLyricsFile", "लिरिक्स फ़ाइल पढ़ी नहीं जा सकी")
+        put("toastSelectOneFolderCopy", "कॉपी करने के लिए एक ही फ़ोल्डर से आइटम चुनें")
+        put("toastSelectOneFolderMove", "मूव करने के लिए एक ही फ़ोल्डर से आइटम चुनें")
+        put("toastSelectOneFolderZip", "ज़िप करने के लिए एक ही फ़ोल्डर से आइटम चुनें")
+        put("toastFolderCannotInsideSelf", "फ़ोल्डर को अपने भीतर नहीं रखा जा सकता")
+        put("toastTransferFailed", "स्थानांतरण विफल रहा")
+        put("toastCouldNotShare", "शेयर मेनू नहीं खुल सका")
+        put("toastSelectFilesShare", "शेयर करने के लिए फ़ाइलें चुनें")
+        put("toastFolderCreated", "फ़ोल्डर बनाया गया")
+        put("toastFileCreated", "फ़ाइल बनाई गई")
+        put("toastRenameFailed", "नाम बदलना विफल रहा")
+        put("toastCompressing", "कंप्रेस हो रहा है...")
+        put("toastCompressionFailed", "कंप्रेशन विफल रहा")
+        put("toastExtractionFailed", "एक्सट्रैक्शन विफल (केवल .zip समर्थित)")
+        put("toastDeletedForever", "हमेशा के लिए हटाया गया")
+        put("toastRecycleBinEmptied", "रीसायकल बिन खाली हो गया")
+        put("toastFtpStarted", "FTP सर्वर चालू हुआ")
+        put("toastFtpStopped", "FTP सर्वर बंद हुआ")
+        put("toastCouldNotOpenLink", "लिंक नहीं खुल सका")
+        put("toastCopiedClipboard", "क्लिपबोर्ड पर कॉपी किया गया")
+        put("toastCouldNotCopyText", "टेक्स्ट कॉपी नहीं हो सका")
+        put("toastHighlightedSelection", "चयन हाइलाइट किया गया")
+        put("toastCouldNotExportImage", "चित्र एक्सपोर्ट नहीं हो सका")
+        put("toastCouldNotExtractImage", "चित्र एक्सट्रैक्ट नहीं हो सका")
+        put("toastDrawMarkupFirstPage", "सहेजने से पहले पृष्ठ पर मार्कअप बनाएँ")
+        put("toastDrawMarkupFirstSlide", "सहेजने से पहले स्लाइड पर मार्कअप बनाएँ")
+        put("toastPrintUnavailable", "सिस्टम प्रिंट सेवा उपलब्ध नहीं है")
+        put("toastCouldNotOpenPrint", "प्रिंट संवाद नहीं खुल सका")
+        put("toastCouldNotPrepPdfPrint", "प्रिंटिंग के लिए PDF तैयार नहीं हो सका")
+        put("toastCouldNotPrepDocPrint", "प्रिंटिंग के लिए दस्तावेज़ तैयार नहीं हो सका")
+        put("toastCouldNotPrepPresPrint", "प्रिंटिंग के लिए प्रेज़ेंटेशन तैयार नहीं हो सका")
+        put("toastCouldNotPrepPdfShare", "शेयर करने के लिए PDF तैयार नहीं हो सका")
+        put("toastCouldNotPrepDocShare", "शेयर करने के लिए दस्तावेज़ तैयार नहीं हो सका")
+        put("toastCouldNotPrepPresShare", "शेयर करने के लिए प्रेज़ेंटेशन तैयार नहीं हो सका")
+        put("toastNoSelectableTextPage", "इस पृष्ठ पर चुनने योग्य टेक्स्ट नहीं है")
+        put("toastLargeFileReadOnly", "डेटा क्षति से बचने के लिए बड़ी फ़ाइल रीड-ओनली खोली गई")
+        put("toastFilesOver4MbLocked", "4 MB से बड़ी फ़ाइलें रीड-ओनली लॉक हैं")
+        put("toastEditUnlocked", "संपादन अनलॉक")
+        put("toastEditLocked", "संपादन लॉक")
+        put("toastExportFailed", "एक्सपोर्ट विफल")
+        put("fmtPaste", "{0} पेस्ट ({1})")
+        put("fmtUsedOutOf", "{1} GB में से {0} GB उपयोग")
+        put("fmtFreeGb", "{0} GB खाली")
+        put("fmtFreeOfGb", "{1} GB में से {0} GB खाली")
+        put("noRecentFilesFound", "कोई हालिया फ़ाइल नहीं मिली।")
+        put("fmtGbSlice", "GB, {0}")
+        put("fmtColsCount", "{0} कॉलम")
+        put("fmtDaysShort", "{0} दिन")
+        put("fmtItemsCount", "{0} आइटम")
+        put("fmtItemsInBin", "बिन में {0} आइटम")
+        put("fmtFilesOver", "{0} से बड़ी फ़ाइलें")
+        put("fmtSelectedCount", "{0} चयनित")
+        put("fmtShortcutLimit", "{0} / 8 चयनित। नीचे किसी श्रेणी या टूल पर टैप करें।")
+        put("fmtDoneCount", "हो गया ({0})")
+        put("fmtRecycleRetention", "{0} दिनों के बाद आइटम स्थायी रूप से हटा दिए जाते हैं।")
+        put("fmtDeletedAgo", "हटाया गया {0}")
+        put("fmtFtpCreds", "उपयोगकर्ता {0}, पासवर्ड {1}")
+        put("fmtZipSummary", "{0} आइटम, {1} कंप्रेस्ड")
+        put("fmtExtractTo", "{0} में एक्सट्रैक्ट करें")
+        put("fmtToolLargeFiles", "{0} से बड़े")
+        put("fmtBackTo", "← {0} पर लौटें")
+        put("fmtPinFoldersTitle", "फ़ोल्डर पिन करें ({0})")
+        put("fmtInFolder", "{0} में")
+        put("fmtSelectedItemsZip", "{0} चयनित आइटम")
+        put("fmtMoveToRecycleBinBody", "क्या {0} को रीसायकल बिन में भेजें? आप बाद में वापस ला सकते हैं।")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "नया · {0}")
+        put("fmtDownloadingTag", "{0} डाउनलोड हो रहा है...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} उपलब्ध है")
+        put("fmtLatestReleaseTag", "आप नवीनतम संस्करण ({0}) पर हैं")
+        put("fmtInstalledVersion", "इंस्टॉल्ड: v{0} (बिल्ड #{1})")
+        put("fmtApkSizeInstalled", "{0}इंस्टॉल्ड: v{1}")
+        put("fmtBuildOnly", "बिल्ड #{0}")
+        put("fmtBuildDownloads", "बिल्ड {0} · {1} डाउनलोड")
+        put("fmtCacheStatus", "{0} कैश में · 30 MB सीमा")
+        put("fmtInstallTag", "{0} इंस्टॉल करें")
+        put("fmtTracksCountTitle", "{0} ट्रैक · {1}")
+        put("fmtTimeLeft", "{0} शेष")
+        put("fmtActiveRemaining", "सक्रिय: {0} शेष")
+        put("fmtOffsetSeconds", "{0} सेकंड")
+        put("fmtLoadedSubtitle", "लोड हुआ: {0}")
+        put("fmtMinutes", "{0} मिनट")
+        put("fmtLyricsWordSync", "एम्बेडेड / वर्ड-सिंक ({0} पंक्तियाँ)")
+        put("fmtLyricsSynced", "{0} · सिंक्ड ({1} पंक्तियाँ)")
+        put("fmtLyricsPlain", "{0} · सादा ({1} पंक्तियाँ)")
+        put("fmtLyricsEmbedded", "एम्बेडेड ({0} पंक्तियाँ)")
+        put("fmtAspectRatio", "अनुपात: {0}")
+        put("fmtBrightness", "चमक: {0}%")
+        put("fmtVolume", "वॉल्यूम: {0}%")
+        put("fmtHiddenFilesCount", "{0} छिपी फ़ाइलें")
+        put("fmtFromLoc", "{0} से")
+        put("fmtAddToWalletMove", "{0} फ़ाइल(लें) वॉलेट में मूव करें")
+        put("fmtAddToWalletCopy", "{0} फ़ाइल(लें) वॉलेट में कॉपी करें")
+        put("fmtUnsavedChangesBody", "बंद करने से पहले {0} में अपने बदलाव सहेजें?")
+        put("fmtCurrentSize", "वर्तमान आकार: {0}")
+        put("fmtMinAgo", "{0} मि पहले")
+        put("fmtHourAgo", "{0} घं पहले")
+        put("fmtDayAgo", "{0} दि पहले")
+        put("fmtCopiedOne", "कॉपी हुआ। फ़ोल्डर खोलकर पेस्ट दबाएँ।")
+        put("fmtCopiedMany", "{0} कॉपी हुए। फ़ोल्डर खोलकर पेस्ट दबाएँ।")
+        put("fmtMoveOne", "मूव के लिए तैयार। फ़ोल्डर खोलकर पेस्ट दबाएँ।")
+        put("fmtMoveMany", "{0} मूव के लिए तैयार। फ़ोल्डर खोलकर पेस्ट दबाएँ।")
+        put("fmtToastUpdateTag", "अपडेट {0} उपलब्ध")
+        put("fmtToastRestoredOut", "{0} को वॉलेट से बाहर निकाला गया")
+        put("fmtToastCouldNotRestore", "{0} पुनर्स्थापित नहीं हो सका")
+        put("fmtToastDeletedName", "{0} हटाया गया")
+        put("fmtToastDownloadFailed", "डाउनलोड विफल: {0}")
+        put("fmtToastCouldNotInstallApk", "{0} के लिए इंस्टॉलर नहीं खुल सका")
+        put("fmtToastFontSet", "फ़ॉन्ट {0} सेट किया गया")
+        put("fmtToastUnpinned", "{0} अनपिन किया गया")
+        put("fmtToastPinned", "{0} होम पर पिन किया गया")
+        put("fmtToastUnablePlay", "{0} चलाया नहीं जा सका")
+        put("fmtToastLyricsLoaded", "लिरिक्स लोड हुए ({0} पंक्तियाँ)")
+        put("fmtToastMovedCount", "{0} आइटम मूव किए गए")
+        put("fmtToastPastedCount", "{0} आइटम पेस्ट किए गए")
+        put("fmtToastCouldNotCreate", "{0} नहीं बनाया जा सका")
+        put("fmtToastAlreadyExists", "'{0}' नाम का आइटम पहले से मौजूद है")
+        put("fmtToastRenamedTo", "नाम बदलकर {0} किया गया")
+        put("fmtToastCreatedZip", "{0} बनाया गया")
+        put("fmtToastExtracting", "{0} एक्सट्रैक्ट हो रहा है...")
+        put("fmtToastExtractedTo", "{0} में एक्सट्रैक्ट किया गया")
+        put("fmtToastRestoredItem", "{0} पुनर्स्थापित हुआ")
+        put("fmtToastFtpError", "FTP: {0}")
+        put("fmtToastSaveFailed", "सहेजना विफल: {0}")
+        put("fmtToastSavedName", "{0} सहेजा गया")
+        put("fmtToastCopiedAllLines", "सारा टेक्स्ट कॉपी हुआ ({0} पंक्तियाँ)")
+        put("fmtToastHighlightEl", "{0} हाइलाइट किया गया")
+        put("fmtToastCompressionFailed", "कंप्रेशन विफल: {0}")
+        put("fmtToastExportFailed", "एक्सपोर्ट विफल: {0}")
+        put("fmtToastViewMode", "व्यू: {0}")
+        put("openFullLyricsDesc", "पूरे बोल खोलें")
+        put("prevTrackDesc", "पिछला ट्रैक")
+        put("nextTrackDesc", "अगला ट्रैक")
+        put("playDesc", "चलाएं")
+        put("pauseDesc", "रोकें")
+        put("pausedDesc", "रुका हुआ")
+        put("queueTab", "कतार")
+        put("delayLyricsDesc", "बोल 0.1s पीछे करें")
+        put("advanceLyricsDesc", "बोल 0.1s आगे करें")
+        put("unableToOpenPdf", "PDF खोलने में असमर्थ")
+        put("unableToRenderPdf", "यह PDF रेंडर करने में असमर्थ।")
+        put("unableToOpenDoc", "दस्तावेज़ खोलने में असमर्थ")
+        put("unableToRenderDoc", "यह दस्तावेज़ रेंडर करने में असमर्थ।")
+        put("unableToOpenPres", "प्रेजेंटेशन खोलने में असमर्थ")
+        put("unableToRenderPres", "यह प्रेजेंटेशन रेंडर करने में असमर्थ।")
+        put("prevSlideDesc", "पिछली स्लाइड")
+        put("nextSlideDesc", "अगली स्लाइड")
+        put("saveAnnotatedPdfDesc", "एनोटेट की गई PDF सहेजें")
+        put("saveMarkedPdfDesc", "मार्क की गई PDF सहेजें")
+        put("clearSelectionDesc", "चयन साफ़ करें")
+        put("textBoxLabel", "टेक्स्ट बॉक्स")
+        put("shapeLabel", "आकृति")
+        put("toastCopiedTable", "तालिका क्लिपबोर्ड पर कॉपी हुई")
+        put("toastCopiedText", "टेक्स्ट क्लिपबोर्ड पर कॉपी हुआ")
+        put("preparingImage", "इमेज तैयार हो रही है...")
+        put("savingImage", "इमेज सहेजी जा रही है...")
+        put("savingAnnotatedPdf", "एनोटेटेड PDF सहेजी जा रही है...")
+        put("compressingPdf", "PDF कंप्रेस हो रही है...")
+        put("preparingPdfPrint", "प्रिंट के लिए PDF तैयार हो रही है...")
+        put("preparingPagesPrint", "प्रिंट के लिए पेज तैयार हो रहे हैं...")
+        put("preparingSlidesPrint", "प्रिंट के लिए स्लाइड्स तैयार हो रही हैं...")
+        put("preparingPdfShare", "शेयर के लिए PDF तैयार हो रही है...")
+        put("preparingMarkedPdfShare", "शेयर के लिए मार्क की गई PDF तैयार हो रही है...")
+        put("exportingToPdf", "PDF में एक्सपोर्ट हो रहा है...")
+        put("errGeneric", "त्रुटि")
+        put("errUnableReachGithub", "GitHub से संपर्क नहीं हो सका")
+        put("errFailedUpdateMetadata", "मेटाडेटा अपडेट नहीं हो सका")
+        put("errNetworkError", "नेटवर्क त्रुटि")
+        put("errFailedShort", "विफल")
+        put("fmtPageNum", "पेज {0}")
+        put("fmtSlideNum", "स्लाइड {0}")
+        put("fmtSavedName", "{0} सहेजा गया")
+        put("fmtSavedSizeReduction", "{0} सहेजा गया ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "{0} सहेजा गया ({1})")
+        put("fmtExportedName", "{0} एक्सपोर्ट हुआ")
+        put("fmtSavingPageProgress", "पेज {0} / {1} सहेजा जा रहा है...")
+        put("fmtCompressingPageProgress", "पेज {0} / {1} कंप्रेस हो रहा है...")
+        put("fmtPreparingPageProgress", "पेज {0} / {1} तैयार हो रहा है...")
+        put("fmtPreparingSlideProgress", "स्लाइड {0} / {1} तैयार हो रही है...")
+        put("fmtExportingToFormat", "{0} में एक्सपोर्ट हो रहा है...")
+        put("fmtExtractingPageProgress", "पेज {0} / {1} निकाला जा रहा है...")
+        put("fmtExportingDocxProgress", "DOCX {0} / {1} एक्सपोर्ट हो रहा है...")
+        put("fmtBuildingSlideProgress", "स्लाइड {0} / {1} बन रही है...")
+        put("fmtExportingPageProgress", "पेज {0} / {1} एक्सपोर्ट हो रहा है...")
+        put("fmtExportingSlideProgress", "स्लाइड {0} / {1} एक्सपोर्ट हो रही है...")
+        put("fmtToastWalletMovedCount", "{0} फ़ाइल(लें) प्राइवेट वॉलेट में भेजी गईं")
+        put("fmtToastWalletCopiedCount", "{0} फ़ाइल(लें) प्राइवेट वॉलेट में कॉपी की गईं")
+        put("fmtToastDeletedCount", "{0} आइटम हटाए गए")
+        put("fmtToastMovedRecycleBinCount", "{0} आइटम रीसायकल बिन में भेजे गए")
     }
 }
 
-val EnglishStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "Home",
-    tabBrowse = "Browse",
-    tabSettings = "Settings",
-    tabSearch = "Search",
-    tabMore = "More",
-    back = "Back",
-    close = "Close",
-    cancel = "Cancel",
-    save = "Save",
-    saving = "Saving...",
-    done = "Done",
-    create = "Create",
-    delete = "Delete",
-    deleteForever = "Delete forever",
-    rename = "Rename",
-    copy = "Copy",
-    move = "Move",
-    zip = "Zip",
-    share = "Share",
-    openWith = "Open with",
-    openExternally = "Open externally",
-    selectAll = "Select all",
-    clear = "Clear",
-    loading = "Loading...",
-    loadingFile = "Loading file...",
-    reset = "Reset",
-    retry = "Retry",
-    change = "Change",
-    remove = "Remove",
-    edit = "Edit",
-    unlock = "Unlock",
-    show = "Show",
-    hide = "Hide",
-    onLabel = "On",
-    offLabel = "Off",
-    enabledLabel = "Enabled",
-    disabledLabel = "Disabled",
-    grantedLabel = "Granted",
-    requiredLabel = "Required",
-    selectedLabel = "Selected",
-    undo = "Undo",
-    redo = "Redo",
-    discard = "Discard",
-    folderLabel = "Folder",
-    foldersLabel = "Folders",
-    fileLabel = "File",
-    allItemsLabel = "All Items",
-    internalStorage = "Internal storage",
-    internalShort = "Internal",
-    rootFsLabel = "Root (/)",
-    rootShort = "Root",
-    newFolderOrFileDesc = "New folder or file",
-    clearSearchDesc = "Clear search",
-    storageAccessTitle = "Allow access to your files",
-    storageAccessBody = "Glimpse needs permission to browse and manage the folders and media stored on this device.",
-    openSettingsBtn = "Open settings",
-    storageAccessToastHint = "Open Settings > Apps > Special app access > All files access and allow Glimpse",
-    clearClipboardDesc = "Clear clipboard",
-    catImages = "Images",
-    catVideos = "Videos",
-    catApks = "APKs",
-    catArchives = "Archives",
-    catDownloads = "Downloads",
-    catDocuments = "Documents",
-    catAudio = "Audio",
-    catLargeFiles = "Large files",
-    catLast7Days = "Last 7 days",
-    catRecent = "Recent",
-    catThisWeek = "This week",
-    sortNewest = "Newest",
-    sortOldest = "Oldest",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "Auto",
-    themeLight = "Light",
-    themeDark = "Dark",
-    wallAurora = "Aurora",
-    wallOcean = "Ocean",
-    wallSunset = "Sunset",
-    wallNebula = "Nebula",
-    wallForest = "Forest",
-    wallMinimal = "Minimal",
-    cornerCrisp = "Crisp",
-    cornerSoft = "Soft",
-    cornerPill = "Pill",
-    romanizeOff = "Off",
-    romanizeUnderEachLine = "Under each line",
-    romanizeInstead = "Instead",
-    repeatOff = "Off",
-    repeatAll = "Repeat all",
-    repeatOne = "Repeat one",
-    aspectFit = "Fit",
-    aspectCrop = "Crop",
-    aspectStretch = "Stretch",
-    languageSystem = "System",
-    languageEnglishName = "English",
-    languageHindiName = "Hindi",
-    languageSpanishName = "Spanish",
-    languageFrenchName = "French",
-    languageGermanName = "German",
-    languagePortugueseName = "Portuguese",
-    quickCategories = "Quick Categories",
-    customizeShortcutsTitle = "Customize shortcuts",
-    customizeShortcutsDesc = "Pick up to 8 shortcuts to appear on your Home screen.",
-    customizeShortcutsReorderDesc = "Select up to 8 shortcuts to display on Home. Use arrows to reorder.",
-    quickCategoryShortcutSub = "Quick category shortcut",
-    allExtraToolsSub = "All extra tools & utilities",
-    wirelessWifiTransferSub = "Wireless Wi-Fi transfer",
-    modifiedIn7DaysSub = "Modified in the last 7 days",
-    resetDefaults = "Reset defaults",
-    pinnedFolders = "Pinned Folders",
-    pinBtn = "Pin",
-    pinnedBtn = "Pinned",
-    unpinBtn = "Unpin",
-    pinToHome = "Pin to Home",
-    pinTitle = "+ Pin",
-    pasteHere = "Paste here",
-    switchViewDesc = "Switch view",
-    cancelSelectionDesc = "Cancel selection",
-    pinFolderDesc = "Pin folder",
-    viewAllRecentDesc = "View all recent",
-    recentTitle = "Recent",
-    moreFoldersTitle = "More",
-    noSubfoldersHere = "No subfolders here.",
-    emptyFolder = "Empty folder",
-    nothingHereYet = "Nothing here yet.",
-    browseRootBtn = "Browse Root (/)",
-    storageAnalytics = "Storage analytics",
-    gbUsedLabel = "GB used",
-    sliceApps = "Apps",
-    sliceImages = "Images",
-    sliceVideos = "Videos",
-    sliceAudio = "Audio",
-    sliceArchives = "Archives",
-    sliceDocuments = "Documents",
-    sliceOther = "Other",
-    sliceSystem = "System",
-    searchPlaceholder = "Search files, folders, categories",
-    searchEmptyPrompt = "Type to search every file, folder and category.",
-    searchNoMatches = "No matches. Try a shorter name.",
-    runningLabel = "Running",
-    stoppedLabel = "Stopped",
-    toolArchivesSub = "Inspect and extract",
-    toolCompressTitle = "Compress",
-    toolCompressSub = "Create .zip archive",
-    toolThisWeekSub = "Changed in 7 days",
-    recycleBin = "Recycle Bin",
-    emptyingRecycleBin = "Emptying Recycle Bin...",
-    recycleBinEmpty = "The Recycle Bin is empty. Deleted files wait here until you restore or wipe them.",
-    restoreAction = "Restore",
-    emptyRecycleBin = "Empty Recycle Bin",
-    ftpServer = "FTP server",
-    wirelessTransfer = "Wireless transfer",
-    ftpRunningDesc = "Server is running",
-    ftpStoppedDesc = "Server is stopped",
-    ftpWifiHint = "Type this address into a PC file manager on the same Wi‑Fi network.",
-    ftpDisabledHint = "Turn the server on to share Internal storage over your Wi‑Fi network.",
-    zipEmptyOrUnsupported = "Empty or unsupported archive format (supports .zip).",
-    extractHere = "Extract here",
-    loadingImage = "Loading image...",
-    unableToLoadImage = "Unable to load image.",
-    secAppearanceTitle = "Appearance",
-    secAppearanceSub = "Theme, language, font, wallpaper & liquid glass",
-    secLayoutTitle = "Layout & Navigation",
-    secLayoutSub = "Start screen, grid columns, density & home bars",
-    secBehaviorTitle = "Storage & Behavior",
-    secBehaviorSub = "Hidden files, extensions, folder sizes & Recycle Bin",
-    secPowerToolsTitle = "Power Tools & FTP",
-    secPowerToolsSub = "Private Wallet, FTP server & archive defaults",
-    secAppDevTitle = "App & Developer",
-    secAppDevSub = "Updates, Dhruvil Govani, root (Shizuku) & maintenance",
-    themeLabelTitle = "Theme",
-    appLanguage = "Language",
-    appLanguageSheetDesc = "Switch app language immediately.",
-    chooseLanguageDesc = "Choose language",
-    appFont = "App font",
-    chooseAppFontDesc = "Choose app font",
-    appFontSheetDesc = "Applies across Glimpse (Music Player keeps Poppins).",
-    appFontSample = "The quick brown fox · 128 GB",
-    customFontFallback = "Custom font",
-    importedTtfSample = "Imported .ttf · 128 GB",
-    replaceTtfFont = "Replace .ttf font",
-    importTtfFont = "Import .ttf font",
-    removeCustomFontDesc = "Remove custom font",
-    wallpaperLabel = "Wallpaper",
-    choosePhoto = "Choose photo",
-    wallpaperDim = "Wallpaper dim",
-    glassStyle = "Glass style",
-    glassPresetClear = "Clear Liquid",
-    glassPresetSoft = "Soft Liquid",
-    glassPresetFrosted = "Frosted",
-    liquidRefraction = "Liquid refraction",
-    glassBlur = "Glass blur",
-    glassOpacity = "Glass opacity",
-    cornerStyle = "Corner style",
-    accentPresets = "Accent presets",
-    customAccentHue = "Custom accent hue",
-    lyricsFontSize = "Lyrics font size",
-    romanizeLyrics = "Romanize lyrics",
-    chooseRomanizeDesc = "Choose romanize mode",
-    startScreen = "Start screen",
-    gridColumns = "Grid columns",
-    compactListDensity = "Compact list density",
-    compactListSub = "Fit more files on screen in list view",
-    homeRecentCarousel = "Home recent carousel",
-    homePinnedBar = "Home pinned folders bar",
-    showHiddenFiles = "Show hidden files",
-    showHiddenSub = "Display dotfiles and hidden directories",
-    showFileExtensions = "Show file extensions",
-    showExtensionsSub = "Show suffixes like .pdf, .apk, .mp4",
-    calcFolderSizes = "Calculate folder sizes",
-    calcFolderSizesSub = "Compute recursive size in Browse",
-    largeFilesThreshold = "Large files threshold",
-    confirmBeforeDelete = "Confirm before delete",
-    confirmDeleteSub = "Ask confirmation before moving to Recycle Bin",
-    emptyBinAfter = "Empty bin after",
-    privateWallet = "Private Wallet",
-    enablePrivateWallet = "Enable Private Wallet",
-    enableWalletSub = "Hide files in an isolated passkey-protected vault",
-    changePasskey = "Change passkey",
-    setupPasskey = "Setup passkey",
-    passkeyConfigured = "Passkey is configured",
-    passkeyRequiredSub = "Required before opening wallet",
-    openWalletDesc = "Open Private Wallet",
-    ftpPortLabel = "FTP port (1024–65535)",
-    ftpPortError = "Enter a port between 1024 and 65535",
-    ftpUserLabel = "FTP user",
-    ftpPasswordLabel = "FTP password",
-    defaultExtractFolder = "Default extract folder",
-    appTagline = "Liquid-glass file manager & Hi-Res music player",
-    appUpdates = "App Updates",
-    checkingReleases = "Checking GitHub releases...",
-    checkGithubPrompt = "Check GitHub for the latest APK release",
-    installApk = "Install APK",
-    downloadAndInstall = "Download & Install",
-    downloading = "Downloading...",
-    recheck = "Recheck",
-    checkForUpdates = "Check for updates",
-    checking = "Checking...",
-    neverPromptHome = "Never prompt on Home",
-    neverPromptHomeSub = "Hide update popups on the Home screen",
-    aboutGlimpse = "About Glimpse",
-    pkgLabel = "Package",
-    frameworkLabel = "Framework",
-    frameworkValue = "Native Kotlin · Jetpack Compose",
-    mediaEngineLabel = "Media Engine",
-    mediaEngineValue = "Hi-Res FLAC/PCM · Word-Sync Lyrics",
-    githubRepoLabel = "GitHub Repo",
-    soleDeveloper = "Sole Developer",
-    devRoleSubtitle = "Creator, Designer & Android Developer",
-    advancedAndRoot = "Advanced & Root",
-    rootModeShizuku = "Root mode (Shizuku)",
-    rootModeSub = "Browse / root filesystem, Android/data & OBB via Shizuku",
-    shizukuStatus = "Shizuku status",
-    shizukuConnectedRoot = "Connected · Root (UID 0)",
-    shizukuConnectedShell = "Connected · ADB (UID 2000)",
-    shizukuConnecting = "Connecting to Shizuku...",
-    shizukuAdbHint = "Shizuku is running via ADB (Android/data & OBB unlocked). Start Shizuku with Root/Sui for full / root access.",
-    shizukuPermRequired = "Permission required",
-    shizukuNotRunning = "Shizuku not running",
-    shizukuNotInstalled = "Shizuku not installed",
-    authorizeShizuku = "Authorize Shizuku",
-    openShizuku = "Open Shizuku",
-    downloadShizuku = "Download Shizuku",
-    maintenance = "Maintenance",
-    allFilesAccess = "All files access",
-    thumbMediaCache = "Thumbnail & media cache",
-    cacheEmptyLimit = "Empty · 30 MB limit",
-    clearCache = "Clear cache",
-    resetAllSettings = "Reset all settings to defaults",
-    inspectAction = "Inspect",
-    extractAction = "Extract",
-    createNew = "Create new",
-    newFolderDefault = "New folder",
-    newFileDefault = "New file.txt",
-    createZipArchive = "Create .zip archive",
-    compressCurrentFolder = "Compress current folder",
-    compressBtn = "Compress",
-    moveToRecycleBinTitle = "Move to Recycle Bin?",
-    updateAvailable = "Update available",
-    updateChangelogFallback = "A newer release of Glimpse is ready on GitHub. Download and install the latest APK directly.",
-    downloadingApk = "Downloading APK...",
-    updateNow = "Update now",
-    later = "Later",
-    neverOnHome = "Never on Home",
-    nowPlaying = "Now playing",
-    playingQueue = "Playing Queue",
-    noLyrics = "No lyrics",
-    activeStopsEndTrack = "Active: Stops at end of current track",
-    unknownArtist = "Unknown artist",
-    unknownLabel = "Unknown",
-    unknownAlbum = "Unknown album",
-    backgroundPlay = "Background play",
-    bgPlayOnSub = "Keep playing when leaving player",
-    bgPlayOffSub = "Stop playback on back (default)",
-    bgPill = "BG",
-    sleepTimer = "Sleep timer",
-    endOfCurrentTrack = "End of current track",
-    speedAndPitch = "Speed & pitch",
-    playbackSpeed = "Playback speed",
-    pitchLabel = "Pitch",
-    resetSpeed = "Reset 1.0x",
-    romanizeInfoDesc = "Transliterates Hindi and other scripts into Latin letters",
-    metadataTitle = "Metadata",
-    trackInfoFallback = "Track info",
-    loadLrc = "Load .lrc",
-    pickLrcSub = "Pick external lyrics file",
-    lyricsSyncOffset = "Lyrics sync offset",
-    loopMode = "Loop mode",
-    shareAudio = "Share audio",
-    shuffleOn = "Shuffle On",
-    shuffleOff = "Shuffle Off",
-    addLrcLyrics = "Add .lrc lyrics",
-    noEmbeddedOrLrcLyrics = "No embedded or .lrc lyrics found for this song.",
-    audioMetadataTitle = "Audio metadata",
-    editTags = "Edit tags",
-    editMetadata = "Edit metadata",
-    loadingTags = "Loading tags...",
-    coverArtwork = "Cover artwork",
-    coverPreviewDesc = "Cover preview",
-    noEmbeddedCover = "No embedded cover",
-    fieldTitle = "Title",
-    fieldArtist = "Artist",
-    fieldAlbum = "Album",
-    fieldAlbumArtist = "Album artist",
-    fieldYear = "Year",
-    fieldGenre = "Genre",
-    fieldTrackNum = "Track #",
-    fieldDiscNum = "Disc #",
-    fieldComposer = "Composer",
-    fieldComment = "Comment",
-    fieldLyrics = "Lyrics",
-    fieldFormat = "Format",
-    fieldDuration = "Duration",
-    fieldFileSize = "File size",
-    fieldLocation = "Location",
-    phTrackTitle = "Track title",
-    phArtistName = "Artist name",
-    phAlbumName = "Album name",
-    phAlbumArtist = "Album artist (optional)",
-    phGenre = "Pop, Rock, Indie...",
-    phTrackNum = "1 or 1/12",
-    phDiscNum = "1 or 1/2",
-    phComposer = "Composer (optional)",
-    phComment = "Notes or comment (optional)",
-    phLyrics = "[00:12.34] Enter synced LRC or plain lyrics to embed into audio file...",
-    importLrc = "Import .lrc",
-    embeddedLyricsLabel = "Embedded lyrics (LRC / Plain)",
-    turnOff = "Turn off",
-    noneLabel = "None",
-    playAsAudio = "Play as audio",
-    audioMenuLabel = "Audio",
-    audioTrackMenu = "Audio track",
-    subtitlesMenu = "Subtitles",
-    repeatMenu = "Repeat",
-    repeatOneShort = "One",
-    repeatAllShort = "All",
-    speedMenu = "Speed",
-    noAudioTracksFound = "No selectable audio tracks found",
-    noSubtitlesFound = "No embedded subtitles found",
-    addExternalSrtVtt = "Add external .srt / .vtt",
-    loadSrtVtt = "Load .srt / .vtt",
-    defaultLabel = "Default",
-    defaultAudioTrack = "Default audio track",
-    lockUiDesc = "Lock UI",
-    rotateScreenDesc = "Rotate screen",
-    aspectRatioDesc = "Aspect ratio",
-    closeVideoPlayerDesc = "Close video player",
-    unlockScreenDesc = "Unlock screen",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "Search in Private Wallet...",
-    searchWalletDesc = "Search wallet",
-    addFilesWalletDesc = "Add files to wallet",
-    walletEmptyCompact = "Empty · Hidden from Glimpse",
-    unlockingVault = "Unlocking vault...",
-    walletEmptyTitle = "Your Private Wallet is empty",
-    walletEmptyDesc = "Files added here are moved into isolated storage and will never appear in Browse, Categories, Recent, or Search.",
-    addFiles = "Add files",
-    noMatchingWalletFiles = "No matching files in Private Wallet",
-    addFilesToWalletTitle = "Add files to Wallet",
-    walletItemOptionsDesc = "Wallet item options",
-    moveOut = "Move out",
-    deletePermanently = "Delete permanently",
-    moveOutPublic = "Move out of public storage",
-    moveOutPublicOnSub = "Removes original so it won't show anywhere outside",
-    moveOutPublicOffSub = "Keeps a copy in original folder",
-    selectFilesToAdd = "Select files to add",
-    changeWalletPasskey = "Change wallet passkey",
-    setWalletPasskey = "Set wallet passkey",
-    walletPasskeySub = "Used to unlock your Private Wallet.",
-    currentPasskey = "Current passkey",
-    newPasskey = "New passkey (4+ chars)",
-    confirmPasskey = "Confirm passkey",
-    errCurrentPasskey = "Current passkey is incorrect",
-    errPasskeyLength = "Passkey must be at least 4 characters",
-    errPasskeyMismatch = "Passkeys do not match",
-    errIncorrectPasskey = "Incorrect passkey",
-    unlockPrivateWallet = "Unlock Private Wallet",
-    enterPasskey = "Enter passkey",
-    openingFile = "Opening file...",
-    unableToReadFile = "Unable to read file.",
-    findInFilePlaceholder = "Find in file...",
-    searchInFileDesc = "Search in file",
-    moreOptionsDesc = "More options",
-    noMatches = "No matches",
-    prevMatchDesc = "Previous match",
-    nextMatchDesc = "Next match",
-    lineSingular = "line",
-    linePlural = "lines",
-    editedSuffix = " · Edited",
-    editingSuffix = " · Editing",
-    showLineNumbers = "Show line numbers",
-    editLock = "Edit lock",
-    lockedLabel = "Locked",
-    unlockedLabel = "Unlocked",
-    copyAllText = "Copy all text",
-    unsavedChanges = "Unsaved changes",
-    openingPdf = "Opening PDF...",
-    openingDoc = "Opening document...",
-    openingPres = "Opening presentation...",
-    viewAs = "View as",
-    viewContinuous = "Continuous",
-    viewSingle = "Single",
-    markup = "Markup",
-    compressPdf = "Compress PDF",
-    exportIn = "Export in",
-    exportAsPdf = "Export as PDF",
-    print = "Print",
-    systemPrint = "System",
-    findInPdf = "Find in PDF...",
-    findInDoc = "Find in document...",
-    findInPres = "Find in presentation...",
-    pdfSettingsDesc = "Document settings",
-    searching = "Searching...",
-    highlight = "Highlight",
-    tableLabel = "Table",
-    blockLabel = "Block",
-    elementLabel = "Element",
-    allLabel = "All",
-    copyTable = "Copy table",
-    copyText = "Copy text",
-    textBlockLabel = "Text block",
-    imageLabel = "Image",
-    compressLight = "Light",
-    compressLightDetail = "High clarity · 130 DPI",
-    compressBalanced = "Balanced",
-    compressBalancedDetail = "Recommended · 105 DPI",
-    compressMax = "Maximum",
-    compressMaxDetail = "Smallest file · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Word document (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "PowerPoint slides (.pptx)",
-    exportTxt = "Plain text",
-    exportTxtDetail = "Raw text file (.txt)",
-    toolPen = "Pen",
-    toolHighlight = "Highlight",
-    toolPointer = "Pointer",
-    toolEraser = "Eraser",
-    sizeS = "Size S",
-    sizeM = "Size M",
-    sizeL = "Size L",
-    prevPageDesc = "Previous page",
-    nextPageDesc = "Next page",
-    toastShizukuAuthorized = "Shizuku authorized",
-    toastShizukuDenied = "Shizuku permission denied",
-    toastRootModeEnabled = "Root mode (Shizuku) enabled",
-    toastRootModeDisabled = "Root mode disabled",
-    toastShizukuNotInstalled = "Shizuku app is not installed",
-    toastNoInternet = "No internet connection",
-    toastUpToDate = "Glimpse is up to date",
-    toastUpdateCheckFailed = "Update check failed",
-    toastWalletEnabled = "Private Wallet enabled",
-    toastWalletDisabled = "Private Wallet disabled",
-    toastWalletPasskeySaved = "Wallet passkey saved",
-    toastCouldNotAddFiles = "Could not add selected files",
-    toastFileMissingWallet = "File missing from wallet",
-    toastInstallUnknownApps = "Allow 'Install unknown apps' for Glimpse, then return",
-    toastHomeUpdatePromptsOff = "Home update prompts turned off",
-    toastCacheCleared = "Cache cleared",
-    toastSettingsReset = "All settings reset to defaults",
-    toastWallpaperUpdated = "Wallpaper updated",
-    toastCouldNotLoadImage = "Could not load selected image",
-    toastInvalidTtf = "Invalid or unsupported .ttf font file",
-    toastCustomFontRemoved = "Custom font removed",
-    toastKeepOneShortcut = "Keep at least 1 shortcut on Home",
-    toastMaxEightShortcuts = "Maximum 8 shortcuts allowed on Home",
-    toastShortcutsReset = "Shortcuts reset to defaults",
-    toastNoAppCanOpen = "No app can open this file",
-    toastAudioNotFound = "Audio file not found",
-    toastVideoNotFound = "Video file not found",
-    toastSleepTimerPaused = "Sleep timer paused playback",
-    toastWillPauseAfterTrack = "Will pause after current track",
-    toastMetadataSaved = "Metadata saved",
-    toastCouldNotReadLrc = "Could not read .lrc file",
-    toastCouldNotReadSrt = "Could not read .srt / .vtt subtitle",
-    toastLoadedLyricsEditor = "Loaded lyrics into editor",
-    toastCouldNotReadLyricsFile = "Could not read lyrics file",
-    toastSelectOneFolderCopy = "Select items from one folder to copy",
-    toastSelectOneFolderMove = "Select items from one folder to move",
-    toastSelectOneFolderZip = "Select items from one folder to zip together",
-    toastFolderCannotInsideSelf = "A folder cannot go inside itself",
-    toastTransferFailed = "Transfer failed",
-    toastCouldNotShare = "Could not open share menu",
-    toastSelectFilesShare = "Select files to share",
-    toastFolderCreated = "Folder created",
-    toastFileCreated = "File created",
-    toastRenameFailed = "Rename failed",
-    toastCompressing = "Compressing...",
-    toastCompressionFailed = "Compression failed",
-    toastExtractionFailed = "Extraction failed (only .zip supported)",
-    toastDeletedForever = "Deleted forever",
-    toastRecycleBinEmptied = "Recycle Bin emptied",
-    toastFtpStarted = "FTP server started",
-    toastFtpStopped = "FTP server stopped",
-    toastCouldNotOpenLink = "Could not open link",
-    toastCopiedClipboard = "Copied to clipboard",
-    toastCouldNotCopyText = "Could not copy text",
-    toastHighlightedSelection = "Highlighted selection",
-    toastCouldNotExportImage = "Could not export image",
-    toastCouldNotExtractImage = "Could not extract image",
-    toastDrawMarkupFirstPage = "Draw markup on a page before saving",
-    toastDrawMarkupFirstSlide = "Draw markup on a slide before saving",
-    toastPrintUnavailable = "System print service unavailable",
-    toastCouldNotOpenPrint = "Could not open print dialog",
-    toastCouldNotPrepPdfPrint = "Could not prepare annotated PDF for printing",
-    toastCouldNotPrepDocPrint = "Could not prepare document for printing",
-    toastCouldNotPrepPresPrint = "Could not prepare presentation for printing",
-    toastCouldNotPrepPdfShare = "Could not prepare annotated PDF to share",
-    toastCouldNotPrepDocShare = "Could not prepare document to share",
-    toastCouldNotPrepPresShare = "Could not prepare presentation to share",
-    toastNoSelectableTextPage = "No selectable text on this page",
-    toastLargeFileReadOnly = "Large file opened read-only to prevent truncation",
-    toastFilesOver4MbLocked = "Files over 4 MB are locked read-only",
-    toastEditUnlocked = "Edit unlocked",
-    toastEditLocked = "Edit locked",
-    toastExportFailed = "Export failed",
-    fmtPaste = "Paste {0} ({1})",
-    fmtUsedOutOf = "{0} GB used of {1} GB",
-    fmtFreeGb = "{0} GB free",
-    fmtFreeOfGb = "{0} GB free of {1} GB",
-    noRecentFilesFound = "No recent files found.",
-    fmtGbSlice = "GB, {0}",
-    fmtColsCount = "{0} cols",
-    fmtDaysShort = "{0} d",
-    fmtItemsCount = "{0} items",
-    fmtItemsInBin = "{0} item(s) in bin",
-    fmtFilesOver = "Files over {0}",
-    fmtSelectedCount = "{0} selected",
-    fmtShortcutLimit = "{0} / 8 selected. Tap any category or tool below.",
-    fmtDoneCount = "Done ({0})",
-    fmtRecycleRetention = "Items are removed for good after {0} days.",
-    fmtDeletedAgo = "deleted {0}",
-    fmtFtpCreds = "User {0}, password {1}",
-    fmtZipSummary = "{0} items, {1} compressed",
-    fmtExtractTo = "Extract to {0}",
-    fmtToolLargeFiles = "Over {0}",
-    fmtBackTo = "← Back to {0}",
-    fmtPinFoldersTitle = "Pin folders ({0})",
-    fmtInFolder = "In {0}",
-    fmtSelectedItemsZip = "{0} selected item(s)",
-    fmtMoveToRecycleBinBody = "Move {0} to the Recycle Bin? You can restore them later.",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "New · {0}",
-    fmtDownloadingTag = "Downloading {0}...",
-    fmtUpdateAvailableTag = "Glimpse {0} is available",
-    fmtLatestReleaseTag = "You're on the latest release ({0})",
-    fmtInstalledVersion = "Installed: v{0} (Build #{1})",
-    fmtApkSizeInstalled = "{0}Installed: v{1}",
-    fmtBuildDownloads = "Build #{0} · {1} downloads",
-    fmtBuildOnly = "Build #{0}",
-    fmtCacheStatus = "{0} cached · 30 MB limit",
-    fmtInstallTag = "Install {0}",
-    fmtTracksCountTitle = "{0} tracks · {1}",
-    fmtTimeLeft = "{0} left",
-    fmtActiveRemaining = "Active: {0} remaining",
-    fmtOffsetSeconds = "{0} seconds",
-    fmtLoadedSubtitle = "Loaded: {0}",
-    fmtMinutes = "{0} minutes",
-    fmtLyricsWordSync = "Embedded / Word-Sync ({0} lines)",
-    fmtLyricsSynced = "{0} · Synced ({1} lines)",
-    fmtLyricsPlain = "{0} · Plain ({1} lines)",
-    fmtLyricsEmbedded = "Embedded ({0} lines)",
-    fmtAspectRatio = "Aspect: {0}",
-    fmtBrightness = "Brightness: {0}%",
-    fmtVolume = "Volume: {0}%",
-    fmtHiddenFilesCount = "{0} hidden files",
-    fmtFromLoc = "From {0}",
-    fmtAddToWalletMove = "Move {0} file(s) to Wallet",
-    fmtAddToWalletCopy = "Copy {0} file(s) to Wallet",
-    fmtUnsavedChangesBody = "Save your edits to {0} before closing?",
-    fmtCurrentSize = "Current size: {0}",
-    fmtMinAgo = "{0} min ago",
-    fmtHourAgo = "{0} h ago",
-    fmtDayAgo = "{0} d ago",
-    fmtCopiedOne = "Copied. Open a folder and tap Paste.",
-    fmtCopiedMany = "{0} copied. Open a folder and tap Paste.",
-    fmtMoveOne = "Ready to move. Open a folder and tap Paste.",
-    fmtMoveMany = "{0} ready to move. Open a folder and tap Paste.",
-    fmtToastUpdateTag = "Update {0} available",
-    fmtToastRestoredOut = "Moved {0} out of Wallet",
-    fmtToastCouldNotRestore = "Could not restore {0}",
-    fmtToastDeletedName = "Deleted {0}",
-    fmtToastDownloadFailed = "Download failed: {0}",
-    fmtToastCouldNotInstallApk = "Could not launch installer for {0}",
-    fmtToastFontSet = "Font set to {0}",
-    fmtToastUnpinned = "Unpinned {0}",
-    fmtToastPinned = "Pinned {0} to Home",
-    fmtToastUnablePlay = "Unable to play {0}",
-    fmtToastLyricsLoaded = "Lyrics loaded ({0} lines)",
-    fmtToastMovedCount = "Moved {0} item(s)",
-    fmtToastPastedCount = "Pasted {0} item(s)",
-    fmtToastCouldNotCreate = "Could not create {0}",
-    fmtToastAlreadyExists = "An item named '{0}' already exists",
-    fmtToastRenamedTo = "Renamed to {0}",
-    fmtToastCreatedZip = "Created {0}",
-    fmtToastExtracting = "Extracting {0}...",
-    fmtToastExtractedTo = "Extracted to {0}",
-    fmtToastRestoredItem = "Restored {0}",
-    fmtToastFtpError = "FTP: {0}",
-    fmtToastSaveFailed = "Save failed: {0}",
-    fmtToastSavedName = "Saved {0}",
-    fmtToastCopiedAllLines = "Copied all text ({0} lines)",
-    fmtToastHighlightEl = "Highlighted {0}",
-    fmtToastCompressionFailed = "Compression failed: {0}",
-    fmtToastExportFailed = "Export failed: {0}",
-    fmtToastViewMode = "View: {0}",
-    fmtSystemDefaultLang = "System ({0})",
-    openFullLyricsDesc = "Open full lyrics",
-    prevTrackDesc = "Previous track",
-    nextTrackDesc = "Next track",
-    playDesc = "Play",
-    pauseDesc = "Pause",
-    pausedDesc = "Paused",
-    queueTab = "Queue",
-    delayLyricsDesc = "Delay lyrics 0.1s",
-    advanceLyricsDesc = "Advance lyrics 0.1s",
-    unableToOpenPdf = "Unable to open PDF",
-    unableToRenderPdf = "Unable to render this PDF.",
-    unableToOpenDoc = "Unable to open document",
-    unableToRenderDoc = "Unable to render this document.",
-    unableToOpenPres = "Unable to open presentation",
-    unableToRenderPres = "Unable to render this presentation.",
-    prevSlideDesc = "Previous slide",
-    nextSlideDesc = "Next slide",
-    saveAnnotatedPdfDesc = "Save annotated PDF",
-    saveMarkedPdfDesc = "Save marked PDF",
-    clearSelectionDesc = "Clear selection",
-    textBoxLabel = "Text box",
-    shapeLabel = "Shape",
-    toastCopiedTable = "Copied table to clipboard",
-    toastCopiedText = "Copied text to clipboard",
-    preparingImage = "Preparing image...",
-    savingImage = "Saving image...",
-    savingAnnotatedPdf = "Saving annotated PDF...",
-    compressingPdf = "Compressing PDF...",
-    preparingPdfPrint = "Preparing PDF for print...",
-    preparingPagesPrint = "Preparing pages for print...",
-    preparingSlidesPrint = "Preparing slides for print...",
-    preparingPdfShare = "Preparing PDF to share...",
-    preparingMarkedPdfShare = "Preparing marked PDF to share...",
-    exportingToPdf = "Exporting to PDF...",
-    errGeneric = "error",
-    errUnableReachGithub = "Unable to reach GitHub",
-    errFailedUpdateMetadata = "Failed to update metadata",
-    errNetworkError = "network error",
-    errFailedShort = "failed",
-    fmtPageNum = "Page {0}",
-    fmtSlideNum = "Slide {0}",
-    fmtSavedName = "Saved {0}",
-    fmtSavedSizeReduction = "Saved {0} ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "Saved {0} ({1})",
-    fmtExportedName = "Exported {0}",
-    fmtSavingPageProgress = "Saving page {0} / {1}...",
-    fmtCompressingPageProgress = "Compressing page {0} / {1}...",
-    fmtPreparingPageProgress = "Preparing page {0} / {1}...",
-    fmtPreparingSlideProgress = "Preparing slide {0} / {1}...",
-    fmtExportingToFormat = "Exporting to {0}...",
-    fmtExtractingPageProgress = "Extracting page {0} / {1}...",
-    fmtExportingDocxProgress = "Exporting DOCX {0} / {1}...",
-    fmtBuildingSlideProgress = "Building slide {0} / {1}...",
-    fmtExportingPageProgress = "Exporting page {0} / {1}...",
-    fmtExportingSlideProgress = "Exporting slide {0} / {1}...",
-    fmtToastWalletMovedCount = "Moved {0} file(s) to Private Wallet",
-    fmtToastWalletCopiedCount = "Copied {0} file(s) to Private Wallet",
-    fmtToastDeletedCount = "{0} item(s) deleted",
-    fmtToastMovedRecycleBinCount = "{0} item(s) moved to Recycle Bin"
-)
+val HindiStrings: AppStrings by lazy { AppStrings(HindiMap, EnglishMap) }
 
-val HindiStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "होम",
-    tabBrowse = "ब्राउज़",
-    tabSettings = "सेटिंग्स",
-    tabSearch = "खोजें",
-    tabMore = "अधिक",
-    back = "पीछे",
-    close = "बंद करें",
-    cancel = "रद्द करें",
-    save = "सहेजें",
-    saving = "सहेजा जा रहा है...",
-    done = "हो गया",
-    create = "बनाएँ",
-    delete = "हटाएँ",
-    deleteForever = "हमेशा के लिए हटाएँ",
-    rename = "नाम बदलें",
-    copy = "कॉपी",
-    move = "मूव",
-    zip = "ज़िप",
-    share = "शेयर करें",
-    openWith = "इसके साथ खोलें",
-    openExternally = "बाहरी ऐप में खोलें",
-    selectAll = "सब चुनें",
-    clear = "साफ़ करें",
-    loading = "लोड हो रहा है...",
-    loadingFile = "फ़ाइल लोड हो रही है...",
-    reset = "रीसेट",
-    retry = "पुनः प्रयास",
-    change = "बदलें",
-    remove = "हटाएँ",
-    edit = "संपादित करें",
-    unlock = "अनलॉक",
-    show = "दिखाएँ",
-    hide = "छिपाएँ",
-    onLabel = "चालू",
-    offLabel = "बंद",
-    enabledLabel = "सक्रिय",
-    disabledLabel = "निष्क्रिय",
-    grantedLabel = "स्वीकृत",
-    requiredLabel = "आवश्यक",
-    selectedLabel = "चयनित",
-    undo = "पूर्ववत",
-    redo = "पुनः करें",
-    discard = "छोड़ें",
-    folderLabel = "फ़ोल्डर",
-    foldersLabel = "फ़ोल्डर",
-    fileLabel = "फ़ाइल",
-    allItemsLabel = "सभी आइटम",
-    internalStorage = "इंटरनल स्टोरेज",
-    internalShort = "इंटरनल",
-    rootFsLabel = "रूट (/)",
-    rootShort = "रूट",
-    newFolderOrFileDesc = "नया फ़ोल्डर या फ़ाइल",
-    clearSearchDesc = "खोज साफ़ करें",
-    storageAccessTitle = "फ़ाइलों तक पहुँच की अनुमति दें",
-    storageAccessBody = "इस डिवाइस में मौजूद फ़ोल्डर और मीडिया को ब्राउज़ व प्रबंधित करने के लिए Glimpse को अनुमति चाहिए।",
-    openSettingsBtn = "सेटिंग्स खोलें",
-    storageAccessToastHint = "Settings > Apps > Special app access > All files access में जाकर Glimpse को अनुमति दें",
-    clearClipboardDesc = "क्लिपबोर्ड साफ़ करें",
-    catImages = "फ़ोटो",
-    catVideos = "वीडियो",
-    catApks = "APK",
-    catArchives = "आर्काइव",
-    catDownloads = "डाउनलोड",
-    catDocuments = "दस्तावेज़",
-    catAudio = "ऑडियो",
-    catLargeFiles = "बड़ी फ़ाइलें",
-    catLast7Days = "पिछले 7 दिन",
-    catRecent = "हाल ही के",
-    catThisWeek = "इस सप्ताह",
-    sortNewest = "नवीनतम",
-    sortOldest = "सबसे पुराना",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "ऑटो",
-    themeLight = "लाइट",
-    themeDark = "डार्क",
-    wallAurora = "अरोरा",
-    wallOcean = "महासागर",
-    wallSunset = "सूर्यास्त",
-    wallNebula = "नेबुला",
-    wallForest = "जंगल",
-    wallMinimal = "मिनिमल",
-    cornerCrisp = "तीक्ष्ण",
-    cornerSoft = "सॉफ्ट",
-    cornerPill = "पिल",
-    romanizeOff = "बंद",
-    romanizeUnderEachLine = "हर पंक्ति के नीचे",
-    romanizeInstead = "मूल के बदले",
-    repeatOff = "बंद",
-    repeatAll = "सभी दोहराएँ",
-    repeatOne = "एक दोहराएँ",
-    aspectFit = "फ़िट",
-    aspectCrop = "क्रॉप",
-    aspectStretch = "स्ट्रेच",
-    languageSystem = "सिस्टम",
-    languageEnglishName = "अंग्रेज़ी",
-    languageHindiName = "हिन्दी",
-    languageSpanishName = "स्पेनिश",
-    languageFrenchName = "फ़्रेंच",
-    languageGermanName = "जर्मन",
-    languagePortugueseName = "पुर्तगाली",
-    quickCategories = "क्विक कैटेगरीज़",
-    customizeShortcutsTitle = "शॉर्टकट कस्टमाइज़ करें",
-    customizeShortcutsDesc = "होम स्क्रीन पर दिखने के लिए अधिकतम 8 शॉर्टकट चुनें।",
-    customizeShortcutsReorderDesc = "होम पर दिखाने के लिए अधिकतम 8 शॉर्टकट चुनें। क्रम बदलने के लिए तीर दबाएँ।",
-    quickCategoryShortcutSub = "त्वरित श्रेणी शॉर्टकट",
-    allExtraToolsSub = "सभी अतिरिक्त टूल्स और उपयोगिताएँ",
-    wirelessWifiTransferSub = "वायरलेस Wi‑Fi ट्रांसफ़र",
-    modifiedIn7DaysSub = "पिछले 7 दिनों में बदली गई",
-    resetDefaults = "डिफ़ॉल्ट रीसेट करें",
-    pinnedFolders = "पिन किए गए फ़ोल्डर",
-    pinBtn = "पिन",
-    pinnedBtn = "पिन किया गया",
-    unpinBtn = "अनपिन करें",
-    pinToHome = "होम पर पिन करें",
-    pinTitle = "+ पिन",
-    pasteHere = "यहाँ पेस्ट करें",
-    switchViewDesc = "व्यू बदलें",
-    cancelSelectionDesc = "चयन रद्द करें",
-    pinFolderDesc = "फ़ोल्डर पिन करें",
-    viewAllRecentDesc = "सभी हालिया देखें",
-    recentTitle = "हाल ही के",
-    moreFoldersTitle = "अधिक",
-    noSubfoldersHere = "यहाँ कोई सबफ़ोल्डर नहीं है।",
-    emptyFolder = "खाली फ़ोल्डर",
-    nothingHereYet = "यहाँ अभी कुछ नहीं है।",
-    browseRootBtn = "रूट (/) ब्राउज़ करें",
-    storageAnalytics = "स्टोरेज विश्लेषण",
-    gbUsedLabel = "GB उपयोग",
-    sliceApps = "ऐप्स",
-    sliceImages = "फ़ोटो",
-    sliceVideos = "वीडियो",
-    sliceAudio = "ऑडियो",
-    sliceArchives = "आर्काइव",
-    sliceDocuments = "दस्तावेज़",
-    sliceOther = "अन्य",
-    sliceSystem = "सिस्टम",
-    searchPlaceholder = "फ़ाइलें, फ़ोल्डर या श्रेणी खोजें",
-    searchEmptyPrompt = "किसी भी फ़ाइल, फ़ोल्डर या श्रेणी को खोजने के लिए टाइप करें।",
-    searchNoMatches = "कोई परिणाम नहीं। छोटा नाम आज़माएँ।",
-    runningLabel = "चालू",
-    stoppedLabel = "बंद",
-    toolArchivesSub = "जाँचें और एक्सट्रैक्ट करें",
-    toolCompressTitle = "कंप्रेस",
-    toolCompressSub = ".zip आर्काइव बनाएँ",
-    toolThisWeekSub = "7 दिनों में बदली गई",
-    recycleBin = "रीसायकल बिन",
-    emptyingRecycleBin = "रीसायकल बिन खाली हो रहा है...",
-    recycleBinEmpty = "रीसायकल बिन खाली है। हटाई गई फ़ाइलें पुनर्स्थापित करने या मिटाने तक यहाँ रहती हैं।",
-    restoreAction = "पुनर्स्थापित करें",
-    emptyRecycleBin = "रीसायकल बिन खाली करें",
-    ftpServer = "FTP सर्वर",
-    wirelessTransfer = "वायरलेस ट्रांसफ़र",
-    ftpRunningDesc = "सर्वर चालू है",
-    ftpStoppedDesc = "सर्वर बंद है",
-    ftpWifiHint = "एक ही Wi‑Fi नेटवर्क पर अपने पीसी फ़ाइल मैनेजर में यह पता दर्ज करें।",
-    ftpDisabledHint = "Wi‑Fi पर इंटरनल स्टोरेज साझा करने के लिए सर्वर चालू करें।",
-    zipEmptyOrUnsupported = "खाली या असमर्थित आर्काइव फ़ॉर्मेट (.zip समर्थित है)।",
-    extractHere = "यहीं एक्सट्रैक्ट करें",
-    loadingImage = "चित्र लोड हो रहा है...",
-    unableToLoadImage = "चित्र लोड नहीं हो सका।",
-    secAppearanceTitle = "दिखावट",
-    secAppearanceSub = "थीम, भाषा, फ़ॉन्ट, वॉलपेपर और लिक्विड ग्लास",
-    secLayoutTitle = "लेआउट और नेविगेशन",
-    secLayoutSub = "स्टार्ट स्क्रीन, ग्रिड कॉलम और होम सेक्शन",
-    secBehaviorTitle = "स्टोरेज और व्यवहार",
-    secBehaviorSub = "छिपी फ़ाइलें, एक्सटेंशन, फ़ोल्डर आकार और बिन",
-    secPowerToolsTitle = "पावर टूल्स और FTP",
-    secPowerToolsSub = "प्राइवेट वॉलेट, FTP सर्वर और एक्सट्रैक्शन",
-    secAppDevTitle = "ऐप और डेवलपर",
-    secAppDevSub = "अपडेट, ध्रुविल गोवानी, रूट (Shizuku) और रखरखाव",
-    themeLabelTitle = "थीम",
-    appLanguage = "भाषा",
-    appLanguageSheetDesc = "ऐप की भाषा तुरंत बदलें।",
-    chooseLanguageDesc = "भाषा चुनें",
-    appFont = "ऐप फ़ॉन्ट",
-    chooseAppFontDesc = "ऐप फ़ॉन्ट चुनें",
-    appFontSheetDesc = "पूरे Glimpse में लागू होता है (म्यूज़िक प्लेयर में Poppins रहता है)।",
-    appFontSample = "क ख ग घ · नमस्ते भारत · 128 GB",
-    customFontFallback = "कस्टम फ़ॉन्ट",
-    importedTtfSample = "आयातित .ttf · 128 GB",
-    replaceTtfFont = ".ttf फ़ॉन्ट बदलें",
-    importTtfFont = ".ttf फ़ॉन्ट आयात करें",
-    removeCustomFontDesc = "कस्टम फ़ॉन्ट हटाएँ",
-    wallpaperLabel = "वॉलपेपर",
-    choosePhoto = "फ़ोटो चुनें",
-    wallpaperDim = "वॉलपेपर डिम",
-    glassStyle = "ग्लास स्टाइल",
-    glassPresetClear = "क्लियर लिक्विड",
-    glassPresetSoft = "सॉफ्ट लिक्विड",
-    glassPresetFrosted = "फ्रॉस्टेड",
-    liquidRefraction = "लिक्विड रिफ्रैक्शन",
-    glassBlur = "ग्लास ब्लर",
-    glassOpacity = "ग्लास अपारदर्शिता",
-    cornerStyle = "कॉर्नर स्टाइल",
-    accentPresets = "एक्सेंट रंग",
-    customAccentHue = "कस्टम एक्सेंट रंग",
-    lyricsFontSize = "लिरिक्स फ़ॉन्ट आकार",
-    romanizeLyrics = "लिरिक्स रोमनाइज़ करें",
-    chooseRomanizeDesc = "रोमनाइज़ मोड चुनें",
-    startScreen = "स्टार्ट स्क्रीन",
-    gridColumns = "ग्रिड कॉलम",
-    compactListDensity = "कॉम्पैक्ट सूची दृश्य",
-    compactListSub = "सूची में स्क्रीन पर अधिक फ़ाइलें दिखाएँ",
-    homeRecentCarousel = "होम हालिया कैरोसेल",
-    homePinnedBar = "होम पिन किए गए फ़ोल्डर",
-    showHiddenFiles = "छिपी फ़ाइलें दिखाएँ",
-    showHiddenSub = "डॉटफ़ाइलें और छिपी निर्देशिकाएँ दिखाएँ",
-    showFileExtensions = "फ़ाइल एक्सटेंशन दिखाएँ",
-    showExtensionsSub = ".pdf, .apk, .mp4 जैसे प्रत्यय दिखाएँ",
-    calcFolderSizes = "फ़ोल्डर आकार की गणना करें",
-    calcFolderSizesSub = "ब्राउज़ में फ़ोल्डर का कुल आकार निकालें",
-    largeFilesThreshold = "बड़ी फ़ाइलों की सीमा",
-    confirmBeforeDelete = "हटाने से पहले पूछें",
-    confirmDeleteSub = "रीसायकल बिन में भेजने से पहले पुष्टि माँगें",
-    emptyBinAfter = "बिन खाली करने की अवधि",
-    privateWallet = "प्राइवेट वॉलेट",
-    enablePrivateWallet = "प्राइवेट वॉलेट चालू करें",
-    enableWalletSub = "पासकी से सुरक्षित अलग वॉल्ट में फ़ाइलें छिपाएँ",
-    changePasskey = "पासकी बदलें",
-    setupPasskey = "पासकी सेट करें",
-    passkeyConfigured = "पासकी सेट है",
-    passkeyRequiredSub = "वॉलेट खोलने से पहले आवश्यक",
-    openWalletDesc = "प्राइवेट वॉलेट खोलें",
-    ftpPortLabel = "FTP पोर्ट (1024–65535)",
-    ftpPortError = "1024 और 65535 के बीच पोर्ट दर्ज करें",
-    ftpUserLabel = "FTP उपयोगकर्ता",
-    ftpPasswordLabel = "FTP पासवर्ड",
-    defaultExtractFolder = "डिफ़ॉल्ट एक्सट्रैक्ट फ़ोल्डर",
-    appTagline = "लिक्विड-ग्लास फ़ाइल मैनेजर और हाई-रेज़ म्यूज़िक प्लेयर",
-    appUpdates = "ऐप अपडेट",
-    checkingReleases = "GitHub रिलीज़ जाँचे जा रहे हैं...",
-    checkGithubPrompt = "नवीनतम APK रिलीज़ के लिए GitHub जाँचें",
-    installApk = "APK इंस्टॉल करें",
-    downloadAndInstall = "डाउनलोड और इंस्टॉल करें",
-    downloading = "डाउनलोड हो रहा है...",
-    recheck = "फिर जाँचें",
-    checkForUpdates = "अपडेट जाँचें",
-    checking = "जाँच हो रही है...",
-    neverPromptHome = "होम पर न पूछें",
-    neverPromptHomeSub = "होम स्क्रीन पर अपडेट पॉपअप छिपाएँ",
-    aboutGlimpse = "Glimpse के बारे में",
-    pkgLabel = "पैकेज",
-    frameworkLabel = "फ़्रेमवर्क",
-    frameworkValue = "नेटिव Kotlin · Jetpack Compose",
-    mediaEngineLabel = "मीडिया इंजन",
-    mediaEngineValue = "हाई-रेज़ FLAC/PCM · वर्ड-सिंक लिरिक्स",
-    githubRepoLabel = "GitHub रिपॉज़िटरी",
-    soleDeveloper = "एकमात्र डेवलपर",
-    devRoleSubtitle = "निर्माता, डिज़ाइनर और Android डेवलपर",
-    advancedAndRoot = "उन्नत और रूट",
-    rootModeShizuku = "रूट मोड (Shizuku)",
-    rootModeSub = "Shizuku द्वारा / रूट, Android/data और OBB ब्राउज़ करें",
-    shizukuStatus = "Shizuku स्थिति",
-    shizukuConnectedRoot = "कनेक्टेड · रूट (UID 0)",
-    shizukuConnectedShell = "कनेक्टेड · ADB (UID 2000)",
-    shizukuConnecting = "Shizuku से जुड़ रहा है...",
-    shizukuAdbHint = "Shizuku ADB द्वारा चल रहा है (Android/data और OBB अनलॉक)। पूर्ण / रूट पहुँच के लिए Root/Sui से शुरू करें।",
-    shizukuPermRequired = "अनुमति आवश्यक",
-    shizukuNotRunning = "Shizuku चालू नहीं है",
-    shizukuNotInstalled = "Shizuku इंस्टॉल नहीं है",
-    authorizeShizuku = "Shizuku को अनुमति दें",
-    openShizuku = "Shizuku खोलें",
-    downloadShizuku = "Shizuku डाउनलोड करें",
-    maintenance = "रखरखाव",
-    allFilesAccess = "सभी फ़ाइलों तक पहुँच",
-    thumbMediaCache = "थंबनेल और मीडिया कैश",
-    cacheEmptyLimit = "खाली · 30 MB सीमा",
-    clearCache = "कैश साफ़ करें",
-    resetAllSettings = "सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट करें",
-    inspectAction = "जाँचें",
-    extractAction = "एक्सट्रैक्ट",
-    createNew = "नया बनाएँ",
-    newFolderDefault = "नया फ़ोल्डर",
-    newFileDefault = "नयी फ़ाइल.txt",
-    createZipArchive = ".zip आर्काइव बनाएँ",
-    compressCurrentFolder = "वर्तमान फ़ोल्डर को कंप्रेस करें",
-    compressBtn = "कंप्रेस करें",
-    moveToRecycleBinTitle = "रीसायकल बिन में भेजें?",
-    updateAvailable = "अपडेट उपलब्ध है",
-    updateChangelogFallback = "GitHub पर Glimpse का नया संस्करण तैयार है। सीधे डाउनलोड और इंस्टॉल करें।",
-    downloadingApk = "APK डाउनलोड हो रहा है...",
-    updateNow = "अभी अपडेट करें",
-    later = "बाद में",
-    neverOnHome = "होम पर कभी नहीं",
-    nowPlaying = "अभी चल रहा है",
-    playingQueue = "प्लेइंग कतार",
-    noLyrics = "कोई लिरिक्स नहीं",
-    activeStopsEndTrack = "सक्रिय: मौजूदा ट्रैक के अंत में रुकेगा",
-    unknownArtist = "अज्ञात कलाकार",
-    unknownLabel = "अज्ञात",
-    unknownAlbum = "अज्ञात एल्बम",
-    backgroundPlay = "बैकग्राउंड प्ले",
-    bgPlayOnSub = "प्लेयर से बाहर आने पर भी बजाते रहें",
-    bgPlayOffSub = "वापस जाने पर रोकें (डिफ़ॉल्ट)",
-    bgPill = "BG",
-    sleepTimer = "स्लीप टाइमर",
-    endOfCurrentTrack = "मौजूदा ट्रैक के अंत में",
-    speedAndPitch = "गति और पिच",
-    playbackSpeed = "प्लेबैक गति",
-    pitchLabel = "पिच",
-    resetSpeed = "रीसेट 1.0x",
-    romanizeInfoDesc = "हिन्दी और अन्य लिपियों को लैटिन अक्षरों में बदलता है",
-    metadataTitle = "मेटाडेटा",
-    trackInfoFallback = "ट्रैक जानकारी",
-    loadLrc = ".lrc लोड करें",
-    pickLrcSub = "बाहरी लिरिक्स फ़ाइल चुनें",
-    lyricsSyncOffset = "लिरिक्स सिंक ऑफ़सेट",
-    loopMode = "लूप मोड",
-    shareAudio = "ऑडियो शेयर करें",
-    shuffleOn = "शफ़ल चालू",
-    shuffleOff = "शफ़ल बंद",
-    addLrcLyrics = ".lrc लिरिक्स जोड़ें",
-    noEmbeddedOrLrcLyrics = "इस गीत के लिए एम्बेडेड या .lrc लिरिक्स नहीं मिले।",
-    audioMetadataTitle = "ऑडियो मेटाडेटा",
-    editTags = "टैग संपादित करें",
-    editMetadata = "मेटाडेटा संपादित करें",
-    loadingTags = "टैग लोड हो रहे हैं...",
-    coverArtwork = "कवर आर्टवर्क",
-    coverPreviewDesc = "कवर पूर्वावलोकन",
-    noEmbeddedCover = "कोई एम्बेडेड कवर नहीं",
-    fieldTitle = "शीर्षक",
-    fieldArtist = "कलाकार",
-    fieldAlbum = "एल्बम",
-    fieldAlbumArtist = "एल्बम कलाकार",
-    fieldYear = "वर्ष",
-    fieldGenre = "शैली",
-    fieldTrackNum = "ट्रैक #",
-    fieldDiscNum = "डिस्क #",
-    fieldComposer = "संगीतकार",
-    fieldComment = "टिप्पणी",
-    fieldLyrics = "लिरिक्स",
-    fieldFormat = "फ़ॉर्मेट",
-    fieldDuration = "अवधि",
-    fieldFileSize = "फ़ाइल आकार",
-    fieldLocation = "स्थान",
-    phTrackTitle = "ट्रैक शीर्षक",
-    phArtistName = "कलाकार का नाम",
-    phAlbumName = "एल्बम का नाम",
-    phAlbumArtist = "एल्बम कलाकार (वैकल्पिक)",
-    phGenre = "पॉप, रॉक, इंडी...",
-    phTrackNum = "1 या 1/12",
-    phDiscNum = "1 या 1/2",
-    phComposer = "संगीतकार (वैकल्पिक)",
-    phComment = "नोट या टिप्पणी (वैकल्पिक)",
-    phLyrics = "[00:12.34] ऑडियो में एम्बेड करने के लिए सिंक्ड LRC या सामान्य लिरिक्स दर्ज करें...",
-    importLrc = ".lrc आयात करें",
-    embeddedLyricsLabel = "एम्बेडेड लिरिक्स (LRC / सादा)",
-    turnOff = "बंद करें",
-    noneLabel = "कोई नहीं",
-    playAsAudio = "ऑडियो के रूप में चलाएँ",
-    audioMenuLabel = "ऑडियो",
-    audioTrackMenu = "ऑडियो ट्रैक",
-    subtitlesMenu = "उपशीर्षक",
-    repeatMenu = "दोहराव",
-    repeatOneShort = "एक",
-    repeatAllShort = "सभी",
-    speedMenu = "गति",
-    noAudioTracksFound = "कोई चयन योग्य ऑडियो ट्रैक नहीं मिला",
-    noSubtitlesFound = "कोई एम्बेडेड उपशीर्षक नहीं मिला",
-    addExternalSrtVtt = "बाहरी .srt / .vtt जोड़ें",
-    loadSrtVtt = ".srt / .vtt लोड करें",
-    defaultLabel = "डिफ़ॉल्ट",
-    defaultAudioTrack = "डिफ़ॉल्ट ऑडियो ट्रैक",
-    lockUiDesc = "UI लॉक करें",
-    rotateScreenDesc = "स्क्रीन घुमाएँ",
-    aspectRatioDesc = "स्क्रीन अनुपात",
-    closeVideoPlayerDesc = "वीडियो प्लेयर बंद करें",
-    unlockScreenDesc = "स्क्रीन अनलॉक करें",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "प्राइवेट वॉलेट में खोजें...",
-    searchWalletDesc = "वॉलेट खोजें",
-    addFilesWalletDesc = "वॉलेट में फ़ाइलें जोड़ें",
-    walletEmptyCompact = "खाली · Glimpse से छिपा हुआ",
-    unlockingVault = "वॉल्ट खुल रहा है...",
-    walletEmptyTitle = "आपका प्राइवेट वॉलेट खाली है",
-    walletEmptyDesc = "यहाँ जोड़ी गई फ़ाइलें अलग स्टोरेज में रखी जाती हैं और ब्राउज़, श्रेणियों, हाल ही या खोज में नहीं दिखेंगी।",
-    addFiles = "फ़ाइलें जोड़ें",
-    noMatchingWalletFiles = "प्राइवेट वॉलेट में कोई मेल खाती फ़ाइल नहीं",
-    addFilesToWalletTitle = "वॉलेट में फ़ाइलें जोड़ें",
-    walletItemOptionsDesc = "वॉलेट आइटम विकल्प",
-    moveOut = "बाहर निकालें",
-    deletePermanently = "हमेशा के लिए हटाएँ",
-    moveOutPublic = "सार्वजनिक स्टोरेज से हटाएँ",
-    moveOutPublicOnSub = "मूल फ़ाइल हटाता है ताकि यह बाहर कहीं न दिखे",
-    moveOutPublicOffSub = "मूल फ़ोल्डर में एक कॉपी रखता है",
-    selectFilesToAdd = "जोड़ने के लिए फ़ाइलें चुनें",
-    changeWalletPasskey = "वॉलेट पासकी बदलें",
-    setWalletPasskey = "वॉलेट पासकी सेट करें",
-    walletPasskeySub = "आपके प्राइवेट वॉलेट को अनलॉक करने के लिए उपयोग होती है।",
-    currentPasskey = "वर्तमान पासकी",
-    newPasskey = "नई पासकी (4+ अक्षर)",
-    confirmPasskey = "पासकी की पुष्टि करें",
-    errCurrentPasskey = "वर्तमान पासकी गलत है",
-    errPasskeyLength = "पासकी कम से कम 4 अक्षरों की होनी चाहिए",
-    errPasskeyMismatch = "पासकी मेल नहीं खातीं",
-    errIncorrectPasskey = "गलत पासकी",
-    unlockPrivateWallet = "प्राइवेट वॉलेट अनलॉक करें",
-    enterPasskey = "पासकी दर्ज करें",
-    openingFile = "फ़ाइल खुल रही है...",
-    unableToReadFile = "फ़ाइल पढ़ी नहीं जा सकी।",
-    findInFilePlaceholder = "फ़ाइल में खोजें...",
-    searchInFileDesc = "फ़ाइल में खोजें",
-    moreOptionsDesc = "अधिक विकल्प",
-    noMatches = "कोई मिलान नहीं",
-    prevMatchDesc = "पिछला मिलान",
-    nextMatchDesc = "अगला मिलान",
-    lineSingular = "पंक्ति",
-    linePlural = "पंक्तियाँ",
-    editedSuffix = " · संपादित",
-    editingSuffix = " · संपादन",
-    showLineNumbers = "पंक्ति संख्या दिखाएँ",
-    editLock = "संपादन लॉक",
-    lockedLabel = "लॉक",
-    unlockedLabel = "अनलॉक",
-    copyAllText = "सारा टेक्स्ट कॉपी करें",
-    unsavedChanges = "बिना सहेजे बदलाव",
-    openingPdf = "PDF खुल रहा है...",
-    openingDoc = "दस्तावेज़ खुल रहा है...",
-    openingPres = "प्रेज़ेंटेशन खुल रहा है...",
-    viewAs = "व्यू मोड",
-    viewContinuous = "निरंतर",
-    viewSingle = "एकल",
-    markup = "मार्कअप",
-    compressPdf = "PDF कंप्रेस करें",
-    exportIn = "इसमें एक्सपोर्ट करें",
-    exportAsPdf = "PDF के रूप में एक्सपोर्ट करें",
-    print = "प्रिंट",
-    systemPrint = "सिस्टम",
-    findInPdf = "PDF में खोजें...",
-    findInDoc = "दस्तावेज़ में खोजें...",
-    findInPres = "प्रेज़ेंटेशन में खोजें...",
-    pdfSettingsDesc = "दस्तावेज़ सेटिंग्स",
-    searching = "खोज रहा है...",
-    highlight = "हाइलाइट",
-    tableLabel = "तालिका",
-    blockLabel = "ब्लॉक",
-    elementLabel = "तत्व",
-    allLabel = "सभी",
-    copyTable = "तालिका कॉपी करें",
-    copyText = "टेक्स्ट कॉपी करें",
-    textBlockLabel = "टेक्स्ट ब्लॉक",
-    imageLabel = "चित्र",
-    compressLight = "हल्का",
-    compressLightDetail = "उच्च स्पष्टता · 130 DPI",
-    compressBalanced = "संतुलित",
-    compressBalancedDetail = "अनुशंसित · 105 DPI",
-    compressMax = "अधिकतम",
-    compressMaxDetail = "सबसे छोटी फ़ाइल · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Word दस्तावेज़ (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "PowerPoint स्लाइड्स (.pptx)",
-    exportTxt = "सादा टेक्स्ट",
-    exportTxtDetail = "रॉ टेक्स्ट फ़ाइल (.txt)",
-    toolPen = "पेन",
-    toolHighlight = "हाइलाइट",
-    toolPointer = "पॉइंटर",
-    toolEraser = "इरेज़र",
-    sizeS = "आकार S",
-    sizeM = "आकार M",
-    sizeL = "आकार L",
-    prevPageDesc = "पिछला पृष्ठ",
-    nextPageDesc = "अगला पृष्ठ",
-    toastShizukuAuthorized = "Shizuku अधिकृत हुआ",
-    toastShizukuDenied = "Shizuku अनुमति अस्वीकृत",
-    toastRootModeEnabled = "रूट मोड (Shizuku) सक्रिय",
-    toastRootModeDisabled = "रूट मोड बंद",
-    toastShizukuNotInstalled = "Shizuku ऐप इंस्टॉल नहीं है",
-    toastNoInternet = "इंटरनेट कनेक्शन नहीं है",
-    toastUpToDate = "Glimpse नवीनतम संस्करण पर है",
-    toastUpdateCheckFailed = "अपडेट जाँच विफल रही",
-    toastWalletEnabled = "प्राइवेट वॉलेट सक्रिय हुआ",
-    toastWalletDisabled = "प्राइवेट वॉलेट बंद हुआ",
-    toastWalletPasskeySaved = "वॉलेट पासकी सहेजी गई",
-    toastCouldNotAddFiles = "चयनित फ़ाइलें जोड़ी नहीं जा सकीं",
-    toastFileMissingWallet = "फ़ाइल वॉलेट में नहीं मिली",
-    toastInstallUnknownApps = "Glimpse के लिए 'Install unknown apps' अनुमति दें, फिर लौटें",
-    toastHomeUpdatePromptsOff = "होम अपडेट पॉपअप बंद किए गए",
-    toastCacheCleared = "कैश साफ़ हो गया",
-    toastSettingsReset = "सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट हुईं",
-    toastWallpaperUpdated = "वॉलपेपर अपडेट हुआ",
-    toastCouldNotLoadImage = "चयनित चित्र लोड नहीं हो सका",
-    toastInvalidTtf = "अमान्य या असमर्थित .ttf फ़ॉन्ट फ़ाइल",
-    toastCustomFontRemoved = "कस्टम फ़ॉन्ट हटाया गया",
-    toastKeepOneShortcut = "होम पर कम से कम 1 शॉर्टकट रखें",
-    toastMaxEightShortcuts = "होम पर अधिकतम 8 शॉर्टकट अनुमति हैं",
-    toastShortcutsReset = "शॉर्टकट डिफ़ॉल्ट पर रीसेट हुए",
-    toastNoAppCanOpen = "कोई ऐप इस फ़ाइल को नहीं खोल सका",
-    toastAudioNotFound = "ऑडियो फ़ाइल नहीं मिली",
-    toastVideoNotFound = "वीडियो फ़ाइल नहीं मिली",
-    toastSleepTimerPaused = "स्लीप टाइमर ने प्लेबैक रोका",
-    toastWillPauseAfterTrack = "मौजूदा ट्रैक के बाद रुकेगा",
-    toastMetadataSaved = "मेटाडेटा सहेजा गया",
-    toastCouldNotReadLrc = ".lrc फ़ाइल पढ़ी नहीं जा सकी",
-    toastCouldNotReadSrt = ".srt / .vtt उपशीर्षक पढ़ा नहीं जा सका",
-    toastLoadedLyricsEditor = "लिरिक्स संपादक में लोड हुए",
-    toastCouldNotReadLyricsFile = "लिरिक्स फ़ाइल पढ़ी नहीं जा सकी",
-    toastSelectOneFolderCopy = "कॉपी करने के लिए एक ही फ़ोल्डर से आइटम चुनें",
-    toastSelectOneFolderMove = "मूव करने के लिए एक ही फ़ोल्डर से आइटम चुनें",
-    toastSelectOneFolderZip = "ज़िप करने के लिए एक ही फ़ोल्डर से आइटम चुनें",
-    toastFolderCannotInsideSelf = "फ़ोल्डर को अपने भीतर नहीं रखा जा सकता",
-    toastTransferFailed = "स्थानांतरण विफल रहा",
-    toastCouldNotShare = "शेयर मेनू नहीं खुल सका",
-    toastSelectFilesShare = "शेयर करने के लिए फ़ाइलें चुनें",
-    toastFolderCreated = "फ़ोल्डर बनाया गया",
-    toastFileCreated = "फ़ाइल बनाई गई",
-    toastRenameFailed = "नाम बदलना विफल रहा",
-    toastCompressing = "कंप्रेस हो रहा है...",
-    toastCompressionFailed = "कंप्रेशन विफल रहा",
-    toastExtractionFailed = "एक्सट्रैक्शन विफल (केवल .zip समर्थित)",
-    toastDeletedForever = "हमेशा के लिए हटाया गया",
-    toastRecycleBinEmptied = "रीसायकल बिन खाली हो गया",
-    toastFtpStarted = "FTP सर्वर चालू हुआ",
-    toastFtpStopped = "FTP सर्वर बंद हुआ",
-    toastCouldNotOpenLink = "लिंक नहीं खुल सका",
-    toastCopiedClipboard = "क्लिपबोर्ड पर कॉपी किया गया",
-    toastCouldNotCopyText = "टेक्स्ट कॉपी नहीं हो सका",
-    toastHighlightedSelection = "चयन हाइलाइट किया गया",
-    toastCouldNotExportImage = "चित्र एक्सपोर्ट नहीं हो सका",
-    toastCouldNotExtractImage = "चित्र एक्सट्रैक्ट नहीं हो सका",
-    toastDrawMarkupFirstPage = "सहेजने से पहले पृष्ठ पर मार्कअप बनाएँ",
-    toastDrawMarkupFirstSlide = "सहेजने से पहले स्लाइड पर मार्कअप बनाएँ",
-    toastPrintUnavailable = "सिस्टम प्रिंट सेवा उपलब्ध नहीं है",
-    toastCouldNotOpenPrint = "प्रिंट संवाद नहीं खुल सका",
-    toastCouldNotPrepPdfPrint = "प्रिंटिंग के लिए PDF तैयार नहीं हो सका",
-    toastCouldNotPrepDocPrint = "प्रिंटिंग के लिए दस्तावेज़ तैयार नहीं हो सका",
-    toastCouldNotPrepPresPrint = "प्रिंटिंग के लिए प्रेज़ेंटेशन तैयार नहीं हो सका",
-    toastCouldNotPrepPdfShare = "शेयर करने के लिए PDF तैयार नहीं हो सका",
-    toastCouldNotPrepDocShare = "शेयर करने के लिए दस्तावेज़ तैयार नहीं हो सका",
-    toastCouldNotPrepPresShare = "शेयर करने के लिए प्रेज़ेंटेशन तैयार नहीं हो सका",
-    toastNoSelectableTextPage = "इस पृष्ठ पर चुनने योग्य टेक्स्ट नहीं है",
-    toastLargeFileReadOnly = "डेटा क्षति से बचने के लिए बड़ी फ़ाइल रीड-ओनली खोली गई",
-    toastFilesOver4MbLocked = "4 MB से बड़ी फ़ाइलें रीड-ओनली लॉक हैं",
-    toastEditUnlocked = "संपादन अनलॉक",
-    toastEditLocked = "संपादन लॉक",
-    toastExportFailed = "एक्सपोर्ट विफल",
-    fmtPaste = "{0} पेस्ट ({1})",
-    fmtUsedOutOf = "{1} GB में से {0} GB उपयोग",
-    fmtFreeGb = "{0} GB खाली",
-    fmtFreeOfGb = "{1} GB में से {0} GB खाली",
-    noRecentFilesFound = "कोई हालिया फ़ाइल नहीं मिली।",
-    fmtGbSlice = "GB, {0}",
-    fmtColsCount = "{0} कॉलम",
-    fmtDaysShort = "{0} दिन",
-    fmtItemsCount = "{0} आइटम",
-    fmtItemsInBin = "बिन में {0} आइटम",
-    fmtFilesOver = "{0} से बड़ी फ़ाइलें",
-    fmtSelectedCount = "{0} चयनित",
-    fmtShortcutLimit = "{0} / 8 चयनित। नीचे किसी श्रेणी या टूल पर टैप करें।",
-    fmtDoneCount = "हो गया ({0})",
-    fmtRecycleRetention = "{0} दिनों के बाद आइटम स्थायी रूप से हटा दिए जाते हैं।",
-    fmtDeletedAgo = "हटाया गया {0}",
-    fmtFtpCreds = "उपयोगकर्ता {0}, पासवर्ड {1}",
-    fmtZipSummary = "{0} आइटम, {1} कंप्रेस्ड",
-    fmtExtractTo = "{0} में एक्सट्रैक्ट करें",
-    fmtToolLargeFiles = "{0} से बड़े",
-    fmtBackTo = "← {0} पर लौटें",
-    fmtPinFoldersTitle = "फ़ोल्डर पिन करें ({0})",
-    fmtInFolder = "{0} में",
-    fmtSelectedItemsZip = "{0} चयनित आइटम",
-    fmtMoveToRecycleBinBody = "क्या {0} को रीसायकल बिन में भेजें? आप बाद में वापस ला सकते हैं।",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "नया · {0}",
-    fmtDownloadingTag = "{0} डाउनलोड हो रहा है...",
-    fmtUpdateAvailableTag = "Glimpse {0} उपलब्ध है",
-    fmtLatestReleaseTag = "आप नवीनतम संस्करण ({0}) पर हैं",
-    fmtInstalledVersion = "इंस्टॉल्ड: v{0} (बिल्ड #{1})",
-    fmtApkSizeInstalled = "{0}इंस्टॉल्ड: v{1}",
-    fmtBuildDownloads = "बिल्ड #{0} · {1} डाउनलोड",
-    fmtBuildOnly = "बिल्ड #{0}",
-    fmtCacheStatus = "{0} कैश में · 30 MB सीमा",
-    fmtInstallTag = "{0} इंस्टॉल करें",
-    fmtTracksCountTitle = "{0} ट्रैक · {1}",
-    fmtTimeLeft = "{0} शेष",
-    fmtActiveRemaining = "सक्रिय: {0} शेष",
-    fmtOffsetSeconds = "{0} सेकंड",
-    fmtLoadedSubtitle = "लोड हुआ: {0}",
-    fmtMinutes = "{0} मिनट",
-    fmtLyricsWordSync = "एम्बेडेड / वर्ड-सिंक ({0} पंक्तियाँ)",
-    fmtLyricsSynced = "{0} · सिंक्ड ({1} पंक्तियाँ)",
-    fmtLyricsPlain = "{0} · सादा ({1} पंक्तियाँ)",
-    fmtLyricsEmbedded = "एम्बेडेड ({0} पंक्तियाँ)",
-    fmtAspectRatio = "अनुपात: {0}",
-    fmtBrightness = "चमक: {0}%",
-    fmtVolume = "वॉल्यूम: {0}%",
-    fmtHiddenFilesCount = "{0} छिपी फ़ाइलें",
-    fmtFromLoc = "{0} से",
-    fmtAddToWalletMove = "{0} फ़ाइल(लें) वॉलेट में मूव करें",
-    fmtAddToWalletCopy = "{0} फ़ाइल(लें) वॉलेट में कॉपी करें",
-    fmtUnsavedChangesBody = "बंद करने से पहले {0} में अपने बदलाव सहेजें?",
-    fmtCurrentSize = "वर्तमान आकार: {0}",
-    fmtMinAgo = "{0} मि पहले",
-    fmtHourAgo = "{0} घं पहले",
-    fmtDayAgo = "{0} दि पहले",
-    fmtCopiedOne = "कॉपी हुआ। फ़ोल्डर खोलकर पेस्ट दबाएँ।",
-    fmtCopiedMany = "{0} कॉपी हुए। फ़ोल्डर खोलकर पेस्ट दबाएँ।",
-    fmtMoveOne = "मूव के लिए तैयार। फ़ोल्डर खोलकर पेस्ट दबाएँ।",
-    fmtMoveMany = "{0} मूव के लिए तैयार। फ़ोल्डर खोलकर पेस्ट दबाएँ।",
-    fmtToastUpdateTag = "अपडेट {0} उपलब्ध",
-    fmtToastRestoredOut = "{0} को वॉलेट से बाहर निकाला गया",
-    fmtToastCouldNotRestore = "{0} पुनर्स्थापित नहीं हो सका",
-    fmtToastDeletedName = "{0} हटाया गया",
-    fmtToastDownloadFailed = "डाउनलोड विफल: {0}",
-    fmtToastCouldNotInstallApk = "{0} के लिए इंस्टॉलर नहीं खुल सका",
-    fmtToastFontSet = "फ़ॉन्ट {0} सेट किया गया",
-    fmtToastUnpinned = "{0} अनपिन किया गया",
-    fmtToastPinned = "{0} होम पर पिन किया गया",
-    fmtToastUnablePlay = "{0} चलाया नहीं जा सका",
-    fmtToastLyricsLoaded = "लिरिक्स लोड हुए ({0} पंक्तियाँ)",
-    fmtToastMovedCount = "{0} आइटम मूव किए गए",
-    fmtToastPastedCount = "{0} आइटम पेस्ट किए गए",
-    fmtToastCouldNotCreate = "{0} नहीं बनाया जा सका",
-    fmtToastAlreadyExists = "'{0}' नाम का आइटम पहले से मौजूद है",
-    fmtToastRenamedTo = "नाम बदलकर {0} किया गया",
-    fmtToastCreatedZip = "{0} बनाया गया",
-    fmtToastExtracting = "{0} एक्सट्रैक्ट हो रहा है...",
-    fmtToastExtractedTo = "{0} में एक्सट्रैक्ट किया गया",
-    fmtToastRestoredItem = "{0} पुनर्स्थापित हुआ",
-    fmtToastFtpError = "FTP: {0}",
-    fmtToastSaveFailed = "सहेजना विफल: {0}",
-    fmtToastSavedName = "{0} सहेजा गया",
-    fmtToastCopiedAllLines = "सारा टेक्स्ट कॉपी हुआ ({0} पंक्तियाँ)",
-    fmtToastHighlightEl = "{0} हाइलाइट किया गया",
-    fmtToastCompressionFailed = "कंप्रेशन विफल: {0}",
-    fmtToastExportFailed = "एक्सपोर्ट विफल: {0}",
-    fmtToastViewMode = "व्यू: {0}",
-    fmtSystemDefaultLang = "सिस्टम ({0})",
-    openFullLyricsDesc = "पूरे बोल खोलें",
-    prevTrackDesc = "पिछला ट्रैक",
-    nextTrackDesc = "अगला ट्रैक",
-    playDesc = "चलाएं",
-    pauseDesc = "रोकें",
-    pausedDesc = "रुका हुआ",
-    queueTab = "कतार",
-    delayLyricsDesc = "बोल 0.1s पीछे करें",
-    advanceLyricsDesc = "बोल 0.1s आगे करें",
-    unableToOpenPdf = "PDF खोलने में असमर्थ",
-    unableToRenderPdf = "यह PDF रेंडर करने में असमर्थ।",
-    unableToOpenDoc = "दस्तावेज़ खोलने में असमर्थ",
-    unableToRenderDoc = "यह दस्तावेज़ रेंडर करने में असमर्थ।",
-    unableToOpenPres = "प्रेजेंटेशन खोलने में असमर्थ",
-    unableToRenderPres = "यह प्रेजेंटेशन रेंडर करने में असमर्थ।",
-    prevSlideDesc = "पिछली स्लाइड",
-    nextSlideDesc = "अगली स्लाइड",
-    saveAnnotatedPdfDesc = "एनोटेट की गई PDF सहेजें",
-    saveMarkedPdfDesc = "मार्क की गई PDF सहेजें",
-    clearSelectionDesc = "चयन साफ़ करें",
-    textBoxLabel = "टेक्स्ट बॉक्स",
-    shapeLabel = "आकृति",
-    toastCopiedTable = "तालिका क्लिपबोर्ड पर कॉपी हुई",
-    toastCopiedText = "टेक्स्ट क्लिपबोर्ड पर कॉपी हुआ",
-    preparingImage = "इमेज तैयार हो रही है...",
-    savingImage = "इमेज सहेजी जा रही है...",
-    savingAnnotatedPdf = "एनोटेटेड PDF सहेजी जा रही है...",
-    compressingPdf = "PDF कंप्रेस हो रही है...",
-    preparingPdfPrint = "प्रिंट के लिए PDF तैयार हो रही है...",
-    preparingPagesPrint = "प्रिंट के लिए पेज तैयार हो रहे हैं...",
-    preparingSlidesPrint = "प्रिंट के लिए स्लाइड्स तैयार हो रही हैं...",
-    preparingPdfShare = "शेयर के लिए PDF तैयार हो रही है...",
-    preparingMarkedPdfShare = "शेयर के लिए मार्क की गई PDF तैयार हो रही है...",
-    exportingToPdf = "PDF में एक्सपोर्ट हो रहा है...",
-    errGeneric = "त्रुटि",
-    errUnableReachGithub = "GitHub से संपर्क नहीं हो सका",
-    errFailedUpdateMetadata = "मेटाडेटा अपडेट नहीं हो सका",
-    errNetworkError = "नेटवर्क त्रुटि",
-    errFailedShort = "विफल",
-    fmtPageNum = "पेज {0}",
-    fmtSlideNum = "स्लाइड {0}",
-    fmtSavedName = "{0} सहेजा गया",
-    fmtSavedSizeReduction = "{0} सहेजा गया ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "{0} सहेजा गया ({1})",
-    fmtExportedName = "{0} एक्सपोर्ट हुआ",
-    fmtSavingPageProgress = "पेज {0} / {1} सहेजा जा रहा है...",
-    fmtCompressingPageProgress = "पेज {0} / {1} कंप्रेस हो रहा है...",
-    fmtPreparingPageProgress = "पेज {0} / {1} तैयार हो रहा है...",
-    fmtPreparingSlideProgress = "स्लाइड {0} / {1} तैयार हो रही है...",
-    fmtExportingToFormat = "{0} में एक्सपोर्ट हो रहा है...",
-    fmtExtractingPageProgress = "पेज {0} / {1} निकाला जा रहा है...",
-    fmtExportingDocxProgress = "DOCX {0} / {1} एक्सपोर्ट हो रहा है...",
-    fmtBuildingSlideProgress = "स्लाइड {0} / {1} बन रही है...",
-    fmtExportingPageProgress = "पेज {0} / {1} एक्सपोर्ट हो रहा है...",
-    fmtExportingSlideProgress = "स्लाइड {0} / {1} एक्सपोर्ट हो रही है...",
-    fmtToastWalletMovedCount = "{0} फ़ाइल(लें) प्राइवेट वॉलेट में भेजी गईं",
-    fmtToastWalletCopiedCount = "{0} फ़ाइल(लें) प्राइवेट वॉलेट में कॉपी की गईं",
-    fmtToastDeletedCount = "{0} आइटम हटाए गए",
-    fmtToastMovedRecycleBinCount = "{0} आइटम रीसायकल बिन में भेजे गए"
-)
+private val SpanishMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "Inicio")
+        put("tabBrowse", "Explorar")
+        put("tabSettings", "Ajustes")
+        put("tabSearch", "Buscar")
+        put("tabMore", "Más")
+        put("back", "Atrás")
+        put("close", "Cerrar")
+        put("cancel", "Cancelar")
+        put("save", "Guardar")
+        put("saving", "Guardando...")
+        put("done", "Listo")
+        put("create", "Crear")
+        put("delete", "Eliminar")
+        put("deleteForever", "Eliminar definitivamente")
+        put("rename", "Renombrar")
+        put("copy", "Copiar")
+        put("move", "Mover")
+        put("zip", "Zip")
+        put("share", "Compartir")
+        put("openWith", "Abrir con")
+        put("openExternally", "Abrir externamente")
+        put("selectAll", "Todo")
+        put("clear", "Limpiar")
+        put("loading", "Cargando...")
+        put("loadingFile", "Abriendo archivo...")
+        put("reset", "Restablecer")
+        put("retry", "Reintentar")
+        put("change", "Cambiar")
+        put("remove", "Quitar")
+        put("edit", "Editar")
+        put("unlock", "Desbloquear")
+        put("show", "Mostrar")
+        put("hide", "Ocultar")
+        put("onLabel", "Activado")
+        put("offLabel", "Desactivado")
+        put("enabledLabel", "Activado")
+        put("disabledLabel", "Desactivado")
+        put("grantedLabel", "Concedido")
+        put("requiredLabel", "Requerido")
+        put("selectedLabel", "Seleccionado")
+        put("undo", "Deshacer")
+        put("redo", "Rehacer")
+        put("discard", "Descartar")
+        put("folderLabel", "Carpeta")
+        put("foldersLabel", "Carpetas")
+        put("fileLabel", "Archivo")
+        put("allItemsLabel", "Todo")
+        put("internalStorage", "Almacenamiento interno")
+        put("internalShort", "Interno")
+        put("rootFsLabel", "Raíz (/)")
+        put("rootShort", "Raíz")
+        put("newFolderOrFileDesc", "Nueva carpeta o archivo")
+        put("clearSearchDesc", "Borrar búsqueda")
+        put("storageAccessTitle", "Permitir acceso a tus archivos")
+        put("storageAccessBody", "Glimpse necesita permiso para explorar y gestionar las carpetas y archivos multimedia de este dispositivo.")
+        put("openSettingsBtn", "Abrir ajustes")
+        put("storageAccessToastHint", "Ve a Ajustes > Aplicaciones > Acceso especial > Acceso a todos los archivos y activa Glimpse")
+        put("clearClipboardDesc", "Vaciar portapapeles")
+        put("catImages", "Imágenes")
+        put("catVideos", "Videos")
+        put("catApks", "APKs")
+        put("catArchives", "Archivos")
+        put("catDownloads", "Descargas")
+        put("catDocuments", "Documentos")
+        put("catAudio", "Audio")
+        put("catLargeFiles", "Grandes")
+        put("catLast7Days", "Últimos 7 días")
+        put("catRecent", "Recientes")
+        put("catThisWeek", "Esta semana")
+        put("sortNewest", "Reciente")
+        put("sortOldest", "Antiguo")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "Auto")
+        put("themeLight", "Claro")
+        put("themeDark", "Oscuro")
+        put("wallAurora", "Aurora")
+        put("wallOcean", "Océano")
+        put("wallSunset", "Atardecer")
+        put("wallNebula", "Nebulosa")
+        put("wallForest", "Bosque")
+        put("wallMinimal", "Mínimo")
+        put("cornerCrisp", "Recto")
+        put("cornerSoft", "Suave")
+        put("cornerPill", "Píldora")
+        put("romanizeOff", "No")
+        put("romanizeUnderEachLine", "Debajo de cada línea")
+        put("romanizeInstead", "En su lugar")
+        put("repeatOff", "No")
+        put("repeatAll", "Repetir todo")
+        put("repeatOne", "Repetir una")
+        put("aspectFit", "Ajustar")
+        put("aspectCrop", "Recortar")
+        put("aspectStretch", "Estirar")
+        put("languageEnglishName", "Inglés")
+        put("languageHindiName", "Hindi")
+        put("languageSpanishName", "Español")
+        put("languageFrenchName", "Francés")
+        put("languageGermanName", "Alemán")
+        put("languagePortugueseName", "Portugués")
+        put("quickCategories", "Categorías rápidas")
+        put("customizeShortcutsTitle", "Personalizar accesos")
+        put("customizeShortcutsDesc", "Elige hasta 8 accesos directos para la pantalla de Inicio.")
+        put("customizeShortcutsReorderDesc", "Elige hasta 8 accesos para Inicio. Usa las flechas para ordenar.")
+        put("quickCategoryShortcutSub", "Acceso rápido a categoría")
+        put("allExtraToolsSub", "Todas las herramientas extra")
+        put("wirelessWifiTransferSub", "Transferencia inalámbrica Wi‑Fi")
+        put("modifiedIn7DaysSub", "Modificado en los últimos 7 días")
+        put("resetDefaults", "Restaurar predeterminados")
+        put("pinnedFolders", "Carpetas fijadas")
+        put("pinBtn", "Fijar")
+        put("pinnedBtn", "Fijado")
+        put("unpinBtn", "Desfijar")
+        put("pinToHome", "Fijar en Inicio")
+        put("pinTitle", "+ Fijar")
+        put("pasteHere", "Pegar aquí")
+        put("switchViewDesc", "Cambiar vista")
+        put("cancelSelectionDesc", "Cancelar selección")
+        put("pinFolderDesc", "Fijar carpeta")
+        put("viewAllRecentDesc", "Ver recientes")
+        put("recentTitle", "Recientes")
+        put("moreFoldersTitle", "Más")
+        put("noSubfoldersHere", "No hay subcarpetas aquí.")
+        put("emptyFolder", "Carpeta vacía")
+        put("nothingHereYet", "Nada por aquí todavía.")
+        put("browseRootBtn", "Explorar Raíz (/)")
+        put("storageAnalytics", "Análisis de almacenamiento")
+        put("gbUsedLabel", "GB usados")
+        put("sliceApps", "Apps")
+        put("sliceImages", "Imágenes")
+        put("sliceVideos", "Videos")
+        put("sliceAudio", "Audio")
+        put("sliceArchives", "Comprimidos")
+        put("sliceDocuments", "Documentos")
+        put("sliceOther", "Otros")
+        put("sliceSystem", "Sistema")
+        put("searchPlaceholder", "Buscar archivos, carpetas, categorías")
+        put("searchEmptyPrompt", "Escribe para buscar archivos, carpetas o categorías.")
+        put("searchNoMatches", "Sin resultados. Prueba un nombre más corto.")
+        put("runningLabel", "Activo")
+        put("stoppedLabel", "Detenido")
+        put("toolArchivesSub", "Inspeccionar y extraer")
+        put("toolCompressTitle", "Comprimir")
+        put("toolCompressSub", "Crear archivo .zip")
+        put("toolThisWeekSub", "Modificados en 7 días")
+        put("recycleBin", "Papelera")
+        put("emptyingRecycleBin", "Vaciando Papelera...")
+        put("recycleBinEmpty", "La Papelera está vacía. Los archivos eliminados esperan aquí hasta restaurarlos o borrarlos.")
+        put("restoreAction", "Restaurar")
+        put("emptyRecycleBin", "Vaciar Papelera")
+        put("ftpServer", "Servidor FTP")
+        put("wirelessTransfer", "Transferencia inalámbrica")
+        put("ftpRunningDesc", "El servidor está activo")
+        put("ftpStoppedDesc", "El servidor está detenido")
+        put("ftpWifiHint", "Escribe esta dirección en el gestor de archivos de tu PC en la misma red Wi‑Fi.")
+        put("ftpDisabledHint", "Activa el servidor para compartir el almacenamiento interno por Wi‑Fi.")
+        put("zipEmptyOrUnsupported", "Archivo vacío o formato no compatible (admite .zip).")
+        put("extractHere", "Extraer aquí")
+        put("loadingImage", "Cargando imagen...")
+        put("unableToLoadImage", "No se pudo cargar la imagen.")
+        put("secAppearanceTitle", "Apariencia")
+        put("secAppearanceSub", "Tema, idioma, fuente, fondo y cristal líquido")
+        put("secLayoutTitle", "Diseño y navegación")
+        put("secLayoutSub", "Pantalla inicial, columnas, densidad y barras")
+        put("secBehaviorTitle", "Almacenamiento y comportamiento")
+        put("secBehaviorSub", "Ocultos, extensiones, tamaños y Papelera")
+        put("secPowerToolsTitle", "Herramientas y FTP")
+        put("secPowerToolsSub", "Bóveda privada, servidor FTP y extracción")
+        put("secAppDevTitle", "App y desarrollador")
+        put("secAppDevSub", "Actualizaciones, Dhruvil Govani, root (Shizuku) y caché")
+        put("themeLabelTitle", "Tema")
+        put("appLanguage", "Idioma")
+        put("appLanguageSheetDesc", "Cambia el idioma de la aplicación al instante.")
+        put("chooseLanguageDesc", "Elegir idioma")
+        put("appFont", "Fuente de la app")
+        put("chooseAppFontDesc", "Elegir fuente")
+        put("appFontSheetDesc", "Se aplica en toda la app (el reproductor mantiene Poppins).")
+        put("appFontSample", "El veloz murciélago hindú · 128 GB")
+        put("customFontFallback", "Fuente personalizada")
+        put("importedTtfSample", ".ttf importada · 128 GB")
+        put("replaceTtfFont", "Reemplazar fuente .ttf")
+        put("importTtfFont", "Importar fuente .ttf")
+        put("removeCustomFontDesc", "Quitar fuente personalizada")
+        put("wallpaperLabel", "Fondo de pantalla")
+        put("choosePhoto", "Elegir foto")
+        put("wallpaperDim", "Atenuar fondo")
+        put("glassStyle", "Estilo de cristal")
+        put("glassPresetClear", "Líquido claro")
+        put("glassPresetSoft", "Líquido suave")
+        put("glassPresetFrosted", "Esmerilado")
+        put("liquidRefraction", "Refracción líquida")
+        put("glassBlur", "Desenfoque")
+        put("glassOpacity", "Opacidad del cristal")
+        put("cornerStyle", "Estilo de esquinas")
+        put("accentPresets", "Colores de acento")
+        put("customAccentHue", "Tono de acento")
+        put("lyricsFontSize", "Tamaño de letra")
+        put("romanizeLyrics", "Romanizar letras")
+        put("chooseRomanizeDesc", "Elegir modo de romanización")
+        put("startScreen", "Pantalla de inicio")
+        put("gridColumns", "Columnas de cuadrícula")
+        put("compactListDensity", "Lista compacta")
+        put("compactListSub", "Mostrar más archivos por pantalla en lista")
+        put("homeRecentCarousel", "Carrusel de recientes")
+        put("homePinnedBar", "Barra de carpetas fijadas")
+        put("showHiddenFiles", "Mostrar archivos ocultos")
+        put("showHiddenSub", "Mostrar archivos que empiezan con punto y ocultos")
+        put("showFileExtensions", "Mostrar extensiones")
+        put("showExtensionsSub", "Mostrar sufijos como .pdf, .apk, .mp4")
+        put("calcFolderSizes", "Calcular tamaño de carpetas")
+        put("calcFolderSizesSub", "Calcular tamaño recursivo al explorar")
+        put("largeFilesThreshold", "Umbral de archivos grandes")
+        put("confirmBeforeDelete", "Confirmar antes de eliminar")
+        put("confirmDeleteSub", "Pedir confirmación antes de mover a la Papelera")
+        put("emptyBinAfter", "Vaciar papelera tras")
+        put("privateWallet", "Bóveda privada")
+        put("enablePrivateWallet", "Activar Bóveda privada")
+        put("enableWalletSub", "Oculta archivos en un espacio aislado con clave")
+        put("changePasskey", "Cambiar clave")
+        put("setupPasskey", "Configurar clave")
+        put("passkeyConfigured", "Clave configurada")
+        put("passkeyRequiredSub", "Necesaria antes de abrir la bóveda")
+        put("openWalletDesc", "Abrir Bóveda privada")
+        put("ftpPortLabel", "Puerto FTP (1024–65535)")
+        put("ftpPortError", "Introduce un puerto entre 1024 y 65535")
+        put("ftpUserLabel", "Usuario FTP")
+        put("ftpPasswordLabel", "Contraseña FTP")
+        put("defaultExtractFolder", "Carpeta de extracción")
+        put("appTagline", "Gestor de archivos cristal líquido y reproductor Hi-Res")
+        put("appUpdates", "Actualizaciones")
+        put("checkingReleases", "Buscando versiones en GitHub...")
+        put("checkGithubPrompt", "Buscar el último APK en GitHub")
+        put("installApk", "Instalar APK")
+        put("downloadAndInstall", "Descargar e instalar")
+        put("downloading", "Descargando...")
+        put("recheck", "Recomprobar")
+        put("checkForUpdates", "Buscar actualizaciones")
+        put("neverPromptHome", "No preguntar en Inicio")
+        put("neverPromptHomeSub", "Ocultar el aviso automático de actualización en Inicio")
+        put("neverOnHome", "Nunca en Inicio")
+        put("checking", "Comprobando...")
+        put("aboutGlimpse", "Acerca de Glimpse")
+        put("pkgLabel", "Paquete")
+        put("frameworkLabel", "Framework")
+        put("frameworkValue", "Kotlin nativo · Jetpack Compose")
+        put("mediaEngineLabel", "Motor multimedia")
+        put("mediaEngineValue", "Hi-Res FLAC/PCM · Letras por palabra")
+        put("githubRepoLabel", "Repo GitHub")
+        put("soleDeveloper", "Desarrollador único")
+        put("devRoleSubtitle", "Creador, diseñador y desarrollador Android")
+        put("advancedAndRoot", "Avanzado y Root")
+        put("rootModeShizuku", "Modo Root (Shizuku)")
+        put("rootModeSub", "Explora /, Android/data y OBB mediante Shizuku")
+        put("shizukuStatus", "Estado de Shizuku")
+        put("shizukuConnectedRoot", "Conectado · Root (UID 0)")
+        put("shizukuConnectedShell", "Conectado · ADB (UID 2000)")
+        put("shizukuConnecting", "Conectando con Shizuku...")
+        put("shizukuAdbHint", "Shizuku funciona por ADB (Android/data y OBB desbloqueados). Inicia Shizuku con Root/Sui para acceso / completo.")
+        put("shizukuPermRequired", "Permiso requerido")
+        put("shizukuNotRunning", "Shizuku no está activo")
+        put("shizukuNotInstalled", "Shizuku no instalado")
+        put("authorizeShizuku", "Autorizar Shizuku")
+        put("openShizuku", "Abrir Shizuku")
+        put("downloadShizuku", "Descargar Shizuku")
+        put("maintenance", "Mantenimiento")
+        put("allFilesAccess", "Acceso total a archivos")
+        put("thumbMediaCache", "Caché de miniaturas y medios")
+        put("cacheEmptyLimit", "Vacía · límite de 30 MB")
+        put("clearCache", "Limpiar caché")
+        put("resetAllSettings", "Restablecer todos los ajustes")
+        put("inspectAction", "Inspeccionar")
+        put("extractAction", "Extraer")
+        put("createNew", "Crear nuevo")
+        put("newFolderDefault", "Nueva carpeta")
+        put("newFileDefault", "Nuevo archivo.txt")
+        put("createZipArchive", "Crear archivo .zip")
+        put("compressCurrentFolder", "Comprimir carpeta actual")
+        put("compressBtn", "Comprimir")
+        put("moveToRecycleBinTitle", "¿Mover a la Papelera?")
+        put("updateAvailable", "Actualización disponible")
+        put("updateChangelogFallback", "Hay una versión más reciente de Glimpse en GitHub. Descárgalo e instálalo directamente.")
+        put("downloadingApk", "Descargando APK...")
+        put("updateNow", "Actualizar ahora")
+        put("later", "Más tarde")
+        put("nowPlaying", "Reproduciendo")
+        put("playingQueue", "Cola de reproducción")
+        put("noLyrics", "Sin letra")
+        put("activeStopsEndTrack", "Activo: Se detiene al acabar esta pista")
+        put("unknownArtist", "Artista desconocido")
+        put("unknownLabel", "Desconocido")
+        put("unknownAlbum", "Álbum desconocido")
+        put("backgroundPlay", "Segundo plano")
+        put("bgPlayOnSub", "Seguir reproduciendo al salir")
+        put("bgPlayOffSub", "Pausar al volver atrás (predeterminado)")
+        put("bgPill", "2P")
+        put("sleepTimer", "Temporizador")
+        put("endOfCurrentTrack", "Fin de la pista actual")
+        put("speedAndPitch", "Velocidad y tono")
+        put("playbackSpeed", "Velocidad")
+        put("pitchLabel", "Tono")
+        put("resetSpeed", "Restablecer 1.0x")
+        put("romanizeInfoDesc", "Translitera hindi y otras escrituras al alfabeto latino")
+        put("metadataTitle", "Metadatos")
+        put("trackInfoFallback", "Info de pista")
+        put("loadLrc", "Cargar .lrc")
+        put("pickLrcSub", "Elegir archivo externo de letra")
+        put("lyricsSyncOffset", "Desfase de letra")
+        put("loopMode", "Modo bucle")
+        put("shareAudio", "Compartir audio")
+        put("shuffleOn", "Aleatorio Sí")
+        put("shuffleOff", "Aleatorio No")
+        put("addLrcLyrics", "Añadir letra .lrc")
+        put("noEmbeddedOrLrcLyrics", "No se encontró letra incrustada ni .lrc para esta canción.")
+        put("audioMetadataTitle", "Metadatos de audio")
+        put("editTags", "Editar etiquetas")
+        put("editMetadata", "Editar metadatos")
+        put("loadingTags", "Cargando etiquetas...")
+        put("coverArtwork", "Portada")
+        put("coverPreviewDesc", "Vista previa")
+        put("noEmbeddedCover", "Sin portada incrustada")
+        put("fieldTitle", "Título")
+        put("fieldArtist", "Artista")
+        put("fieldAlbum", "Álbum")
+        put("fieldAlbumArtist", "Artista del álbum")
+        put("fieldYear", "Año")
+        put("fieldGenre", "Género")
+        put("fieldTrackNum", "Pista #")
+        put("fieldDiscNum", "Disco #")
+        put("fieldComposer", "Compositor")
+        put("fieldComment", "Comentario")
+        put("fieldLyrics", "Letra")
+        put("fieldFormat", "Formato")
+        put("fieldDuration", "Duración")
+        put("fieldFileSize", "Tamaño")
+        put("fieldLocation", "Ubicación")
+        put("phTrackTitle", "Título de pista")
+        put("phArtistName", "Nombre del artista")
+        put("phAlbumName", "Nombre del álbum")
+        put("phAlbumArtist", "Artista del álbum (opcional)")
+        put("phGenre", "Pop, Rock, Indie...")
+        put("phTrackNum", "1 o 1/12")
+        put("phDiscNum", "1 o 1/2")
+        put("phComposer", "Compositor (opcional)")
+        put("phComment", "Notas o comentario (opcional)")
+        put("phLyrics", "[00:12.34] Escribe letra LRC o texto plano para incrustar...")
+        put("importLrc", "Importar .lrc")
+        put("embeddedLyricsLabel", "Letra incrustada (LRC / Texto)")
+        put("turnOff", "Apagar")
+        put("noneLabel", "Ninguna")
+        put("playAsAudio", "Reproducir como audio")
+        put("audioMenuLabel", "Audio")
+        put("audioTrackMenu", "Pista de audio")
+        put("subtitlesMenu", "Subtítulos")
+        put("repeatMenu", "Repetir")
+        put("repeatOneShort", "Una")
+        put("repeatAllShort", "Todas")
+        put("speedMenu", "Velocidad")
+        put("noAudioTracksFound", "No se hallaron pistas de audio")
+        put("noSubtitlesFound", "No se hallaron subtítulos")
+        put("addExternalSrtVtt", "Añadir .srt / .vtt externo")
+        put("loadSrtVtt", "Cargar .srt / .vtt")
+        put("defaultLabel", "Predet.")
+        put("defaultAudioTrack", "Pista de audio predeterminada")
+        put("lockUiDesc", "Bloquear pantalla")
+        put("rotateScreenDesc", "Girar pantalla")
+        put("aspectRatioDesc", "Relación de aspecto")
+        put("closeVideoPlayerDesc", "Cerrar reproductor")
+        put("unlockScreenDesc", "Desbloquear pantalla")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "Buscar en Bóveda privada...")
+        put("searchWalletDesc", "Buscar en bóveda")
+        put("addFilesWalletDesc", "Añadir archivos a bóveda")
+        put("walletEmptyCompact", "Vacía · Oculta de Glimpse")
+        put("unlockingVault", "Abriendo bóveda...")
+        put("walletEmptyTitle", "Tu Bóveda privada está vacía")
+        put("walletEmptyDesc", "Los archivos aquí se guardan aparte y nunca aparecerán en Explorar, Categorías, Recientes ni Búsqueda.")
+        put("addFiles", "Añadir archivos")
+        put("noMatchingWalletFiles", "Sin coincidencias en Bóveda privada")
+        put("addFilesToWalletTitle", "Añadir a la Bóveda")
+        put("walletItemOptionsDesc", "Opciones de bóveda")
+        put("moveOut", "Sacar")
+        put("deletePermanently", "Eliminar para siempre")
+        put("moveOutPublic", "Sacar del almacenamiento público")
+        put("moveOutPublicOnSub", "Elimina el original para ocultarlo en todas partes")
+        put("moveOutPublicOffSub", "Mantiene una copia en la carpeta original")
+        put("selectFilesToAdd", "Elige archivos")
+        put("changeWalletPasskey", "Cambiar clave de bóveda")
+        put("setWalletPasskey", "Crear clave de bóveda")
+        put("walletPasskeySub", "Se usa para desbloquear tu Bóveda privada.")
+        put("currentPasskey", "Clave actual")
+        put("newPasskey", "Nueva clave (4+ car.)")
+        put("confirmPasskey", "Confirmar clave")
+        put("errCurrentPasskey", "La clave actual es incorrecta")
+        put("errPasskeyLength", "Mínimo 4 caracteres")
+        put("errPasskeyMismatch", "Las claves no coinciden")
+        put("errIncorrectPasskey", "Clave incorrecta")
+        put("unlockPrivateWallet", "Desbloquear Bóveda privada")
+        put("enterPasskey", "Introduce la clave")
+        put("openingFile", "Abriendo archivo...")
+        put("unableToReadFile", "No se pudo leer el archivo.")
+        put("findInFilePlaceholder", "Buscar en archivo...")
+        put("searchInFileDesc", "Buscar en archivo")
+        put("moreOptionsDesc", "Más opciones")
+        put("noMatches", "Sin coincidencias")
+        put("prevMatchDesc", "Anterior")
+        put("nextMatchDesc", "Siguiente")
+        put("lineSingular", "línea")
+        put("linePlural", "líneas")
+        put("editedSuffix", " · Editado")
+        put("editingSuffix", " · Editando")
+        put("showLineNumbers", "Números de línea")
+        put("editLock", "Bloqueo de edición")
+        put("lockedLabel", "Bloqueado")
+        put("unlockedLabel", "Desbloqueado")
+        put("copyAllText", "Copiar todo")
+        put("unsavedChanges", "Cambios sin guardar")
+        put("openingPdf", "Abriendo PDF...")
+        put("openingDoc", "Abriendo documento...")
+        put("openingPres", "Abriendo presentación...")
+        put("viewAs", "Ver como")
+        put("viewContinuous", "Continuo")
+        put("viewSingle", "Individual")
+        put("markup", "Anotación")
+        put("compressPdf", "Comprimir PDF")
+        put("exportIn", "Exportar en")
+        put("exportAsPdf", "Exportar a PDF")
+        put("print", "Imprimir")
+        put("systemPrint", "Sistema")
+        put("findInPdf", "Buscar en PDF...")
+        put("findInDoc", "Buscar en documento...")
+        put("findInPres", "Buscar en presentación...")
+        put("pdfSettingsDesc", "Ajustes del documento")
+        put("searching", "Buscando...")
+        put("highlight", "Resaltar")
+        put("tableLabel", "Tabla")
+        put("blockLabel", "Bloque")
+        put("elementLabel", "Elemento")
+        put("allLabel", "Todo")
+        put("copyTable", "Copiar tabla")
+        put("copyText", "Copiar texto")
+        put("textBlockLabel", "Bloque de texto")
+        put("imageLabel", "Imagen")
+        put("compressLight", "Ligera")
+        put("compressLightDetail", "Alta claridad · 130 DPI")
+        put("compressBalanced", "Equilibrada")
+        put("compressBalancedDetail", "Recomendada · 105 DPI")
+        put("compressMax", "Máxima")
+        put("compressMaxDetail", "Menor tamaño · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Documento Word (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "Presentación PowerPoint (.pptx)")
+        put("exportTxt", "Texto plano")
+        put("exportTxtDetail", "Archivo de texto (.txt)")
+        put("toolPen", "Lápiz")
+        put("toolHighlight", "Resaltador")
+        put("toolPointer", "Puntero")
+        put("toolEraser", "Borrador")
+        put("sizeS", "Talla S")
+        put("sizeM", "Talla M")
+        put("sizeL", "Talla L")
+        put("prevPageDesc", "Página anterior")
+        put("nextPageDesc", "Página siguiente")
+        put("toastShizukuAuthorized", "Shizuku autorizado")
+        put("toastShizukuDenied", "Permiso Shizuku denegado")
+        put("toastRootModeEnabled", "Modo Root (Shizuku) activado")
+        put("toastRootModeDisabled", "Modo Root desactivado")
+        put("toastShizukuNotInstalled", "La app Shizuku no está instalada")
+        put("toastNoInternet", "Sin conexión a internet")
+        put("toastUpToDate", "Glimpse está actualizado")
+        put("toastUpdateCheckFailed", "Falló la búsqueda de actualización")
+        put("toastHomeUpdatePromptsOff", "Avisos de actualización en Inicio desactivados")
+        put("toastWalletEnabled", "Bóveda privada activada")
+        put("toastWalletDisabled", "Bóveda privada desactivada")
+        put("toastWalletPasskeySaved", "Clave de bóveda guardada")
+        put("toastCouldNotAddFiles", "No se pudieron añadir los archivos")
+        put("toastFileMissingWallet", "Archivo ausente en la bóveda")
+        put("toastInstallUnknownApps", "Permite 'Instalar apps desconocidas' para Glimpse y regresa")
+        put("toastCacheCleared", "Caché limpiada")
+        put("toastSettingsReset", "Ajustes restablecidos")
+        put("toastWallpaperUpdated", "Fondo actualizado")
+        put("toastCouldNotLoadImage", "No se pudo cargar la imagen")
+        put("toastInvalidTtf", "Archivo .ttf inválido o no compatible")
+        put("toastCustomFontRemoved", "Fuente personalizada quitada")
+        put("toastKeepOneShortcut", "Mantén al menos 1 acceso en Inicio")
+        put("toastMaxEightShortcuts", "Máximo 8 accesos en Inicio")
+        put("toastShortcutsReset", "Accesos restaurados")
+        put("toastNoAppCanOpen", "Ninguna app puede abrir este archivo")
+        put("toastAudioNotFound", "Archivo de audio no encontrado")
+        put("toastVideoNotFound", "Archivo de video no encontrado")
+        put("toastSleepTimerPaused", "Temporizador detuvo la reproducción")
+        put("toastWillPauseAfterTrack", "Se pausará al terminar esta pista")
+        put("toastMetadataSaved", "Metadatos guardados")
+        put("toastCouldNotReadLrc", "No se pudo leer el archivo .lrc")
+        put("toastCouldNotReadSrt", "No se pudo leer el subtítulo .srt / .vtt")
+        put("toastLoadedLyricsEditor", "Letra cargada al editor")
+        put("toastCouldNotReadLyricsFile", "No se pudo leer el archivo de letra")
+        put("toastSelectOneFolderCopy", "Elige elementos de una sola carpeta para copiar")
+        put("toastSelectOneFolderMove", "Elige elementos de una sola carpeta para mover")
+        put("toastSelectOneFolderZip", "Elige elementos de una sola carpeta para comprimir")
+        put("toastFolderCannotInsideSelf", "Una carpeta no puede ir dentro de sí misma")
+        put("toastTransferFailed", "Error en la transferencia")
+        put("toastCouldNotShare", "No se pudo abrir compartir")
+        put("toastSelectFilesShare", "Selecciona archivos para compartir")
+        put("toastFolderCreated", "Carpeta creada")
+        put("toastFileCreated", "Archivo creado")
+        put("toastRenameFailed", "Error al renombrar")
+        put("toastCompressing", "Comprimiendo...")
+        put("toastCompressionFailed", "Error al comprimir")
+        put("toastExtractionFailed", "Error al extraer (solo .zip)")
+        put("toastDeletedForever", "Eliminado definitivamente")
+        put("toastRecycleBinEmptied", "Papelera vaciada")
+        put("toastFtpStarted", "Servidor FTP iniciado")
+        put("toastFtpStopped", "Servidor FTP detenido")
+        put("toastCouldNotOpenLink", "No se pudo abrir el enlace")
+        put("toastCopiedClipboard", "Copiado al portapapeles")
+        put("toastCouldNotCopyText", "No se pudo copiar el texto")
+        put("toastHighlightedSelection", "Selección resaltada")
+        put("toastCouldNotExportImage", "No se pudo exportar la imagen")
+        put("toastCouldNotExtractImage", "No se pudo extraer la imagen")
+        put("toastDrawMarkupFirstPage", "Dibuja en una página antes de guardar")
+        put("toastDrawMarkupFirstSlide", "Dibuja en una diapositiva antes de guardar")
+        put("toastPrintUnavailable", "Servicio de impresión no disponible")
+        put("toastCouldNotOpenPrint", "No se pudo abrir impresión")
+        put("toastCouldNotPrepPdfPrint", "No se pudo preparar PDF para imprimir")
+        put("toastCouldNotPrepDocPrint", "No se pudo preparar documento para imprimir")
+        put("toastCouldNotPrepPresPrint", "No se pudo preparar presentación para imprimir")
+        put("toastCouldNotPrepPdfShare", "No se pudo preparar PDF para compartir")
+        put("toastCouldNotPrepDocShare", "No se pudo preparar documento para compartir")
+        put("toastCouldNotPrepPresShare", "No se pudo preparar presentación para compartir")
+        put("toastNoSelectableTextPage", "No hay texto seleccionable en esta página")
+        put("toastLargeFileReadOnly", "Archivo grande abierto en solo lectura")
+        put("toastFilesOver4MbLocked", "Archivos de más de 4 MB están en solo lectura")
+        put("toastEditUnlocked", "Edición desbloqueada")
+        put("toastEditLocked", "Edición bloqueada")
+        put("toastExportFailed", "Error al exportar")
+        put("fmtPaste", "Pegar ({1})")
+        put("fmtUsedOutOf", "{0} GB usados de {1} GB")
+        put("fmtFreeGb", "{0} GB libres")
+        put("fmtFreeOfGb", "{0} GB libres de {1} GB")
+        put("noRecentFilesFound", "No se encontraron archivos recientes.")
+        put("fmtGbSlice", "GB, {0}")
+        put("fmtColsCount", "{0} col.")
+        put("fmtDaysShort", "{0} d")
+        put("fmtItemsCount", "{0} elem.")
+        put("fmtItemsInBin", "{0} en la papelera")
+        put("fmtFilesOver", "Archivos de más de {0}")
+        put("fmtSelectedCount", "{0} sel.")
+        put("fmtShortcutLimit", "{0} / 8 seleccionados. Toca cualquier opción abajo.")
+        put("fmtDoneCount", "Listo ({0})")
+        put("fmtRecycleRetention", "Los archivos se borran definitivamente tras {0} días.")
+        put("fmtDeletedAgo", "eliminado {0}")
+        put("fmtFtpCreds", "Usuario {0}, contraseña {1}")
+        put("fmtZipSummary", "{0} elem., {1} comprimidos")
+        put("fmtExtractTo", "Extraer en {0}")
+        put("fmtToolLargeFiles", "Más de {0}")
+        put("fmtBackTo", "← Volver a {0}")
+        put("fmtPinFoldersTitle", "Fijar carpetas ({0})")
+        put("fmtInFolder", "En {0}")
+        put("fmtSelectedItemsZip", "{0} elementos seleccionados")
+        put("fmtMoveToRecycleBinBody", "¿Mover {0} a la Papelera? Podrás restaurarlos luego.")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "Nuevo · {0}")
+        put("fmtDownloadingTag", "Descargando {0}...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} disponible")
+        put("fmtLatestReleaseTag", "Tienes la última versión ({0})")
+        put("fmtInstalledVersion", "Instalado: v{0} (Compilación #{1})")
+        put("fmtApkSizeInstalled", "{0}Instalado: v{1}")
+        put("fmtBuildOnly", "Build #{0}")
+        put("fmtBuildDownloads", "Compilación {0} · {1} descargas")
+        put("fmtCacheStatus", "{0} en caché · límite 30 MB")
+        put("fmtInstallTag", "Instalar {0}")
+        put("fmtTracksCountTitle", "{0} pistas · {1}")
+        put("fmtTimeLeft", "{0} rest.")
+        put("fmtActiveRemaining", "Activo: queda {0}")
+        put("fmtOffsetSeconds", "{0} s")
+        put("fmtLoadedSubtitle", "Cargado: {0}")
+        put("fmtMinutes", "{0} minutos")
+        put("fmtLyricsWordSync", "Incrustada / Palabras ({0} líneas)")
+        put("fmtLyricsSynced", "{0} · Sincr. ({1} líneas)")
+        put("fmtLyricsPlain", "{0} · Texto ({1} líneas)")
+        put("fmtLyricsEmbedded", "Incrustada ({0} líneas)")
+        put("fmtAspectRatio", "Relación: {0}")
+        put("fmtBrightness", "Brillo: {0}%")
+        put("fmtVolume", "Volumen: {0}%")
+        put("fmtHiddenFilesCount", "{0} ocultos")
+        put("fmtFromLoc", "De {0}")
+        put("fmtAddToWalletMove", "Mover {0} a Bóveda")
+        put("fmtAddToWalletCopy", "Copiar {0} a Bóveda")
+        put("fmtUnsavedChangesBody", "¿Guardar los cambios en {0} antes de cerrar?")
+        put("fmtCurrentSize", "Tamaño actual: {0}")
+        put("fmtMinAgo", "hace {0} min")
+        put("fmtHourAgo", "hace {0} h")
+        put("fmtDayAgo", "hace {0} d")
+        put("fmtCopiedOne", "Copiado. Abre una carpeta y pulsa Pegar.")
+        put("fmtCopiedMany", "{0} copiados. Abre una carpeta y pulsa Pegar.")
+        put("fmtMoveOne", "Listo para mover. Abre una carpeta y pulsa Pegar.")
+        put("fmtMoveMany", "{0} listos para mover. Abre una carpeta y pulsa Pegar.")
+        put("fmtToastUpdateTag", "Actualización {0} disponible")
+        put("fmtToastRestoredOut", "{0} sacado de la Bóveda")
+        put("fmtToastCouldNotRestore", "No se pudo restaurar {0}")
+        put("fmtToastDeletedName", "{0} eliminado")
+        put("fmtToastDownloadFailed", "Descarga fallida: {0}")
+        put("fmtToastCouldNotInstallApk", "No se pudo abrir el instalador de {0}")
+        put("fmtToastFontSet", "Fuente: {0}")
+        put("fmtToastUnpinned", "{0} desfijado")
+        put("fmtToastPinned", "{0} fijado en Inicio")
+        put("fmtToastUnablePlay", "No se puede reproducir {0}")
+        put("fmtToastLyricsLoaded", "Letra cargada ({0} líneas)")
+        put("fmtToastMovedCount", "{0} movido(s)")
+        put("fmtToastPastedCount", "{0} pegado(s)")
+        put("fmtToastCouldNotCreate", "No se pudo crear {0}")
+        put("fmtToastAlreadyExists", "Ya existe '{0}'")
+        put("fmtToastRenamedTo", "Renombrado a {0}")
+        put("fmtToastCreatedZip", "Creado {0}")
+        put("fmtToastExtracting", "Extrayendo {0}...")
+        put("fmtToastExtractedTo", "Extraído en {0}")
+        put("fmtToastRestoredItem", "Restaurado {0}")
+        put("fmtToastFtpError", "FTP: {0}")
+        put("fmtToastSaveFailed", "Error al guardar: {0}")
+        put("fmtToastSavedName", "{0} guardado")
+        put("fmtToastCopiedAllLines", "Todo copiado ({0} líneas)")
+        put("fmtToastHighlightEl", "{0} resaltado")
+        put("fmtToastCompressionFailed", "Error al comprimir: {0}")
+        put("fmtToastExportFailed", "Error al exportar: {0}")
+        put("fmtToastViewMode", "Vista: {0}")
+        put("openFullLyricsDesc", "Abrir letra completa")
+        put("prevTrackDesc", "Pista anterior")
+        put("nextTrackDesc", "Siguiente pista")
+        put("playDesc", "Reproducir")
+        put("pauseDesc", "Pausar")
+        put("pausedDesc", "En pausa")
+        put("queueTab", "Cola")
+        put("delayLyricsDesc", "Retrasar letra 0,1 s")
+        put("advanceLyricsDesc", "Adelantar letra 0,1 s")
+        put("unableToOpenPdf", "No se puede abrir el PDF")
+        put("unableToRenderPdf", "No se puede mostrar este PDF.")
+        put("unableToOpenDoc", "No se puede abrir el documento")
+        put("unableToRenderDoc", "No se puede mostrar este documento.")
+        put("unableToOpenPres", "No se puede abrir la presentación")
+        put("unableToRenderPres", "No se puede mostrar esta presentación.")
+        put("prevSlideDesc", "Diapositiva anterior")
+        put("nextSlideDesc", "Siguiente diapositiva")
+        put("saveAnnotatedPdfDesc", "Guardar PDF anotado")
+        put("saveMarkedPdfDesc", "Guardar PDF marcado")
+        put("clearSelectionDesc", "Borrar selección")
+        put("textBoxLabel", "Cuadro de texto")
+        put("shapeLabel", "Forma")
+        put("toastCopiedTable", "Tabla copiada al portapapeles")
+        put("toastCopiedText", "Texto copiado al portapapeles")
+        put("preparingImage", "Preparando imagen...")
+        put("savingImage", "Guardando imagen...")
+        put("savingAnnotatedPdf", "Guardando PDF anotado...")
+        put("compressingPdf", "Comprimiendo PDF...")
+        put("preparingPdfPrint", "Preparando PDF para imprimir...")
+        put("preparingPagesPrint", "Preparando páginas para imprimir...")
+        put("preparingSlidesPrint", "Preparando diapositivas para imprimir...")
+        put("preparingPdfShare", "Preparando PDF para compartir...")
+        put("preparingMarkedPdfShare", "Preparando PDF marcado para compartir...")
+        put("exportingToPdf", "Exportando a PDF...")
+        put("errGeneric", "error")
+        put("errUnableReachGithub", "No se pudo conectar con GitHub")
+        put("errFailedUpdateMetadata", "Error al actualizar metadatos")
+        put("errNetworkError", "error de red")
+        put("errFailedShort", "falló")
+        put("fmtPageNum", "Página {0}")
+        put("fmtSlideNum", "Diapositiva {0}")
+        put("fmtSavedName", "Guardado: {0}")
+        put("fmtSavedSizeReduction", "Guardado: {0} ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "Guardado: {0} ({1})")
+        put("fmtExportedName", "Exportado: {0}")
+        put("fmtSavingPageProgress", "Guardando página {0} / {1}...")
+        put("fmtCompressingPageProgress", "Comprimiendo página {0} / {1}...")
+        put("fmtPreparingPageProgress", "Preparando página {0} / {1}...")
+        put("fmtPreparingSlideProgress", "Preparando diapositiva {0} / {1}...")
+        put("fmtExportingToFormat", "Exportando a {0}...")
+        put("fmtExtractingPageProgress", "Extrayendo página {0} / {1}...")
+        put("fmtExportingDocxProgress", "Exportando DOCX {0} / {1}...")
+        put("fmtBuildingSlideProgress", "Creando diapositiva {0} / {1}...")
+        put("fmtExportingPageProgress", "Exportando página {0} / {1}...")
+        put("fmtExportingSlideProgress", "Exportando diapositiva {0} / {1}...")
+        put("fmtToastWalletMovedCount", "{0} archivo(s) movido(s) al Baúl")
+        put("fmtToastWalletCopiedCount", "{0} archivo(s) copiado(s) al Baúl")
+        put("fmtToastDeletedCount", "{0} elemento(s) eliminado(s)")
+        put("fmtToastMovedRecycleBinCount", "{0} elemento(s) movido(s) a la papelera")
+    }
+}
 
-val SpanishStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "Inicio",
-    tabBrowse = "Explorar",
-    tabSettings = "Ajustes",
-    tabSearch = "Buscar",
-    tabMore = "Más",
-    back = "Atrás",
-    close = "Cerrar",
-    cancel = "Cancelar",
-    save = "Guardar",
-    saving = "Guardando...",
-    done = "Listo",
-    create = "Crear",
-    delete = "Eliminar",
-    deleteForever = "Eliminar definitivamente",
-    rename = "Renombrar",
-    copy = "Copiar",
-    move = "Mover",
-    zip = "Zip",
-    share = "Compartir",
-    openWith = "Abrir con",
-    openExternally = "Abrir externamente",
-    selectAll = "Todo",
-    clear = "Limpiar",
-    loading = "Cargando...",
-    loadingFile = "Abriendo archivo...",
-    reset = "Restablecer",
-    retry = "Reintentar",
-    change = "Cambiar",
-    remove = "Quitar",
-    edit = "Editar",
-    unlock = "Desbloquear",
-    show = "Mostrar",
-    hide = "Ocultar",
-    onLabel = "Activado",
-    offLabel = "Desactivado",
-    enabledLabel = "Activado",
-    disabledLabel = "Desactivado",
-    grantedLabel = "Concedido",
-    requiredLabel = "Requerido",
-    selectedLabel = "Seleccionado",
-    undo = "Deshacer",
-    redo = "Rehacer",
-    discard = "Descartar",
-    folderLabel = "Carpeta",
-    foldersLabel = "Carpetas",
-    fileLabel = "Archivo",
-    allItemsLabel = "Todo",
-    internalStorage = "Almacenamiento interno",
-    internalShort = "Interno",
-    rootFsLabel = "Raíz (/)",
-    rootShort = "Raíz",
-    newFolderOrFileDesc = "Nueva carpeta o archivo",
-    clearSearchDesc = "Borrar búsqueda",
-    storageAccessTitle = "Permitir acceso a tus archivos",
-    storageAccessBody = "Glimpse necesita permiso para explorar y gestionar las carpetas y archivos multimedia de este dispositivo.",
-    openSettingsBtn = "Abrir ajustes",
-    storageAccessToastHint = "Ve a Ajustes > Aplicaciones > Acceso especial > Acceso a todos los archivos y activa Glimpse",
-    clearClipboardDesc = "Vaciar portapapeles",
-    catImages = "Imágenes",
-    catVideos = "Videos",
-    catApks = "APKs",
-    catArchives = "Archivos",
-    catDownloads = "Descargas",
-    catDocuments = "Documentos",
-    catAudio = "Audio",
-    catLargeFiles = "Grandes",
-    catLast7Days = "Últimos 7 días",
-    catRecent = "Recientes",
-    catThisWeek = "Esta semana",
-    sortNewest = "Reciente",
-    sortOldest = "Antiguo",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "Auto",
-    themeLight = "Claro",
-    themeDark = "Oscuro",
-    wallAurora = "Aurora",
-    wallOcean = "Océano",
-    wallSunset = "Atardecer",
-    wallNebula = "Nebulosa",
-    wallForest = "Bosque",
-    wallMinimal = "Mínimo",
-    cornerCrisp = "Recto",
-    cornerSoft = "Suave",
-    cornerPill = "Píldora",
-    romanizeOff = "No",
-    romanizeUnderEachLine = "Debajo de cada línea",
-    romanizeInstead = "En su lugar",
-    repeatOff = "No",
-    repeatAll = "Repetir todo",
-    repeatOne = "Repetir una",
-    aspectFit = "Ajustar",
-    aspectCrop = "Recortar",
-    aspectStretch = "Estirar",
-    languageSystem = "Sistema",
-    languageEnglishName = "Inglés",
-    languageHindiName = "Hindi",
-    languageSpanishName = "Español",
-    languageFrenchName = "Francés",
-    languageGermanName = "Alemán",
-    languagePortugueseName = "Portugués",
-    quickCategories = "Categorías rápidas",
-    customizeShortcutsTitle = "Personalizar accesos",
-    customizeShortcutsDesc = "Elige hasta 8 accesos directos para la pantalla de Inicio.",
-    customizeShortcutsReorderDesc = "Elige hasta 8 accesos para Inicio. Usa las flechas para ordenar.",
-    quickCategoryShortcutSub = "Acceso rápido a categoría",
-    allExtraToolsSub = "Todas las herramientas extra",
-    wirelessWifiTransferSub = "Transferencia inalámbrica Wi‑Fi",
-    modifiedIn7DaysSub = "Modificado en los últimos 7 días",
-    resetDefaults = "Restaurar predeterminados",
-    pinnedFolders = "Carpetas fijadas",
-    pinBtn = "Fijar",
-    pinnedBtn = "Fijado",
-    unpinBtn = "Desfijar",
-    pinToHome = "Fijar en Inicio",
-    pinTitle = "+ Fijar",
-    pasteHere = "Pegar aquí",
-    switchViewDesc = "Cambiar vista",
-    cancelSelectionDesc = "Cancelar selección",
-    pinFolderDesc = "Fijar carpeta",
-    viewAllRecentDesc = "Ver recientes",
-    recentTitle = "Recientes",
-    moreFoldersTitle = "Más",
-    noSubfoldersHere = "No hay subcarpetas aquí.",
-    emptyFolder = "Carpeta vacía",
-    nothingHereYet = "Nada por aquí todavía.",
-    browseRootBtn = "Explorar Raíz (/)",
-    storageAnalytics = "Análisis de almacenamiento",
-    gbUsedLabel = "GB usados",
-    sliceApps = "Apps",
-    sliceImages = "Imágenes",
-    sliceVideos = "Videos",
-    sliceAudio = "Audio",
-    sliceArchives = "Comprimidos",
-    sliceDocuments = "Documentos",
-    sliceOther = "Otros",
-    sliceSystem = "Sistema",
-    searchPlaceholder = "Buscar archivos, carpetas, categorías",
-    searchEmptyPrompt = "Escribe para buscar archivos, carpetas o categorías.",
-    searchNoMatches = "Sin resultados. Prueba un nombre más corto.",
-    runningLabel = "Activo",
-    stoppedLabel = "Detenido",
-    toolArchivesSub = "Inspeccionar y extraer",
-    toolCompressTitle = "Comprimir",
-    toolCompressSub = "Crear archivo .zip",
-    toolThisWeekSub = "Modificados en 7 días",
-    recycleBin = "Papelera",
-    emptyingRecycleBin = "Vaciando Papelera...",
-    recycleBinEmpty = "La Papelera está vacía. Los archivos eliminados esperan aquí hasta restaurarlos o borrarlos.",
-    restoreAction = "Restaurar",
-    emptyRecycleBin = "Vaciar Papelera",
-    ftpServer = "Servidor FTP",
-    wirelessTransfer = "Transferencia inalámbrica",
-    ftpRunningDesc = "El servidor está activo",
-    ftpStoppedDesc = "El servidor está detenido",
-    ftpWifiHint = "Escribe esta dirección en el gestor de archivos de tu PC en la misma red Wi‑Fi.",
-    ftpDisabledHint = "Activa el servidor para compartir el almacenamiento interno por Wi‑Fi.",
-    zipEmptyOrUnsupported = "Archivo vacío o formato no compatible (admite .zip).",
-    extractHere = "Extraer aquí",
-    loadingImage = "Cargando imagen...",
-    unableToLoadImage = "No se pudo cargar la imagen.",
-    secAppearanceTitle = "Apariencia",
-    secAppearanceSub = "Tema, idioma, fuente, fondo y cristal líquido",
-    secLayoutTitle = "Diseño y navegación",
-    secLayoutSub = "Pantalla inicial, columnas, densidad y barras",
-    secBehaviorTitle = "Almacenamiento y comportamiento",
-    secBehaviorSub = "Ocultos, extensiones, tamaños y Papelera",
-    secPowerToolsTitle = "Herramientas y FTP",
-    secPowerToolsSub = "Bóveda privada, servidor FTP y extracción",
-    secAppDevTitle = "App y desarrollador",
-    secAppDevSub = "Actualizaciones, Dhruvil Govani, root (Shizuku) y caché",
-    themeLabelTitle = "Tema",
-    appLanguage = "Idioma",
-    appLanguageSheetDesc = "Cambia el idioma de la aplicación al instante.",
-    chooseLanguageDesc = "Elegir idioma",
-    appFont = "Fuente de la app",
-    chooseAppFontDesc = "Elegir fuente",
-    appFontSheetDesc = "Se aplica en toda la app (el reproductor mantiene Poppins).",
-    appFontSample = "El veloz murciélago hindú · 128 GB",
-    customFontFallback = "Fuente personalizada",
-    importedTtfSample = ".ttf importada · 128 GB",
-    replaceTtfFont = "Reemplazar fuente .ttf",
-    importTtfFont = "Importar fuente .ttf",
-    removeCustomFontDesc = "Quitar fuente personalizada",
-    wallpaperLabel = "Fondo de pantalla",
-    choosePhoto = "Elegir foto",
-    wallpaperDim = "Atenuar fondo",
-    glassStyle = "Estilo de cristal",
-    glassPresetClear = "Líquido claro",
-    glassPresetSoft = "Líquido suave",
-    glassPresetFrosted = "Esmerilado",
-    liquidRefraction = "Refracción líquida",
-    glassBlur = "Desenfoque",
-    glassOpacity = "Opacidad del cristal",
-    cornerStyle = "Estilo de esquinas",
-    accentPresets = "Colores de acento",
-    customAccentHue = "Tono de acento",
-    lyricsFontSize = "Tamaño de letra",
-    romanizeLyrics = "Romanizar letras",
-    chooseRomanizeDesc = "Elegir modo de romanización",
-    startScreen = "Pantalla de inicio",
-    gridColumns = "Columnas de cuadrícula",
-    compactListDensity = "Lista compacta",
-    compactListSub = "Mostrar más archivos por pantalla en lista",
-    homeRecentCarousel = "Carrusel de recientes",
-    homePinnedBar = "Barra de carpetas fijadas",
-    showHiddenFiles = "Mostrar archivos ocultos",
-    showHiddenSub = "Mostrar archivos que empiezan con punto y ocultos",
-    showFileExtensions = "Mostrar extensiones",
-    showExtensionsSub = "Mostrar sufijos como .pdf, .apk, .mp4",
-    calcFolderSizes = "Calcular tamaño de carpetas",
-    calcFolderSizesSub = "Calcular tamaño recursivo al explorar",
-    largeFilesThreshold = "Umbral de archivos grandes",
-    confirmBeforeDelete = "Confirmar antes de eliminar",
-    confirmDeleteSub = "Pedir confirmación antes de mover a la Papelera",
-    emptyBinAfter = "Vaciar papelera tras",
-    privateWallet = "Bóveda privada",
-    enablePrivateWallet = "Activar Bóveda privada",
-    enableWalletSub = "Oculta archivos en un espacio aislado con clave",
-    changePasskey = "Cambiar clave",
-    setupPasskey = "Configurar clave",
-    passkeyConfigured = "Clave configurada",
-    passkeyRequiredSub = "Necesaria antes de abrir la bóveda",
-    openWalletDesc = "Abrir Bóveda privada",
-    ftpPortLabel = "Puerto FTP (1024–65535)",
-    ftpPortError = "Introduce un puerto entre 1024 y 65535",
-    ftpUserLabel = "Usuario FTP",
-    ftpPasswordLabel = "Contraseña FTP",
-    defaultExtractFolder = "Carpeta de extracción",
-    appTagline = "Gestor de archivos cristal líquido y reproductor Hi-Res",
-    appUpdates = "Actualizaciones",
-    checkingReleases = "Buscando versiones en GitHub...",
-    checkGithubPrompt = "Buscar el último APK en GitHub",
-    installApk = "Instalar APK",
-    downloadAndInstall = "Descargar e instalar",
-    downloading = "Descargando...",
-    recheck = "Recomprobar",
-    checkForUpdates = "Buscar actualizaciones",
-    checking = "Comprobando...",
-    neverPromptHome = "No avisar en Inicio",
-    neverPromptHomeSub = "Ocultar avisos de actualización en Inicio",
-    aboutGlimpse = "Acerca de Glimpse",
-    pkgLabel = "Paquete",
-    frameworkLabel = "Framework",
-    frameworkValue = "Kotlin nativo · Jetpack Compose",
-    mediaEngineLabel = "Motor multimedia",
-    mediaEngineValue = "Hi-Res FLAC/PCM · Letras por palabra",
-    githubRepoLabel = "Repo GitHub",
-    soleDeveloper = "Desarrollador único",
-    devRoleSubtitle = "Creador, diseñador y desarrollador Android",
-    advancedAndRoot = "Avanzado y Root",
-    rootModeShizuku = "Modo Root (Shizuku)",
-    rootModeSub = "Explora /, Android/data y OBB mediante Shizuku",
-    shizukuStatus = "Estado de Shizuku",
-    shizukuConnectedRoot = "Conectado · Root (UID 0)",
-    shizukuConnectedShell = "Conectado · ADB (UID 2000)",
-    shizukuConnecting = "Conectando con Shizuku...",
-    shizukuAdbHint = "Shizuku funciona por ADB (Android/data y OBB desbloqueados). Inicia Shizuku con Root/Sui para acceso / completo.",
-    shizukuPermRequired = "Permiso requerido",
-    shizukuNotRunning = "Shizuku no está activo",
-    shizukuNotInstalled = "Shizuku no instalado",
-    authorizeShizuku = "Autorizar Shizuku",
-    openShizuku = "Abrir Shizuku",
-    downloadShizuku = "Descargar Shizuku",
-    maintenance = "Mantenimiento",
-    allFilesAccess = "Acceso total a archivos",
-    thumbMediaCache = "Caché de miniaturas y medios",
-    cacheEmptyLimit = "Vacía · límite de 30 MB",
-    clearCache = "Limpiar caché",
-    resetAllSettings = "Restablecer todos los ajustes",
-    inspectAction = "Inspeccionar",
-    extractAction = "Extraer",
-    createNew = "Crear nuevo",
-    newFolderDefault = "Nueva carpeta",
-    newFileDefault = "Nuevo archivo.txt",
-    createZipArchive = "Crear archivo .zip",
-    compressCurrentFolder = "Comprimir carpeta actual",
-    compressBtn = "Comprimir",
-    moveToRecycleBinTitle = "¿Mover a la Papelera?",
-    updateAvailable = "Actualización disponible",
-    updateChangelogFallback = "Hay una versión más reciente de Glimpse en GitHub. Descárgalo e instálalo directamente.",
-    downloadingApk = "Descargando APK...",
-    updateNow = "Actualizar ahora",
-    later = "Más tarde",
-    neverOnHome = "Nunca en Inicio",
-    nowPlaying = "Reproduciendo",
-    playingQueue = "Cola de reproducción",
-    noLyrics = "Sin letra",
-    activeStopsEndTrack = "Activo: Se detiene al acabar esta pista",
-    unknownArtist = "Artista desconocido",
-    unknownLabel = "Desconocido",
-    unknownAlbum = "Álbum desconocido",
-    backgroundPlay = "Segundo plano",
-    bgPlayOnSub = "Seguir reproduciendo al salir",
-    bgPlayOffSub = "Pausar al volver atrás (predeterminado)",
-    bgPill = "2P",
-    sleepTimer = "Temporizador",
-    endOfCurrentTrack = "Fin de la pista actual",
-    speedAndPitch = "Velocidad y tono",
-    playbackSpeed = "Velocidad",
-    pitchLabel = "Tono",
-    resetSpeed = "Restablecer 1.0x",
-    romanizeInfoDesc = "Translitera hindi y otras escrituras al alfabeto latino",
-    metadataTitle = "Metadatos",
-    trackInfoFallback = "Info de pista",
-    loadLrc = "Cargar .lrc",
-    pickLrcSub = "Elegir archivo externo de letra",
-    lyricsSyncOffset = "Desfase de letra",
-    loopMode = "Modo bucle",
-    shareAudio = "Compartir audio",
-    shuffleOn = "Aleatorio Sí",
-    shuffleOff = "Aleatorio No",
-    addLrcLyrics = "Añadir letra .lrc",
-    noEmbeddedOrLrcLyrics = "No se encontró letra incrustada ni .lrc para esta canción.",
-    audioMetadataTitle = "Metadatos de audio",
-    editTags = "Editar etiquetas",
-    editMetadata = "Editar metadatos",
-    loadingTags = "Cargando etiquetas...",
-    coverArtwork = "Portada",
-    coverPreviewDesc = "Vista previa",
-    noEmbeddedCover = "Sin portada incrustada",
-    fieldTitle = "Título",
-    fieldArtist = "Artista",
-    fieldAlbum = "Álbum",
-    fieldAlbumArtist = "Artista del álbum",
-    fieldYear = "Año",
-    fieldGenre = "Género",
-    fieldTrackNum = "Pista #",
-    fieldDiscNum = "Disco #",
-    fieldComposer = "Compositor",
-    fieldComment = "Comentario",
-    fieldLyrics = "Letra",
-    fieldFormat = "Formato",
-    fieldDuration = "Duración",
-    fieldFileSize = "Tamaño",
-    fieldLocation = "Ubicación",
-    phTrackTitle = "Título de pista",
-    phArtistName = "Nombre del artista",
-    phAlbumName = "Nombre del álbum",
-    phAlbumArtist = "Artista del álbum (opcional)",
-    phGenre = "Pop, Rock, Indie...",
-    phTrackNum = "1 o 1/12",
-    phDiscNum = "1 o 1/2",
-    phComposer = "Compositor (opcional)",
-    phComment = "Notas o comentario (opcional)",
-    phLyrics = "[00:12.34] Escribe letra LRC o texto plano para incrustar...",
-    importLrc = "Importar .lrc",
-    embeddedLyricsLabel = "Letra incrustada (LRC / Texto)",
-    turnOff = "Apagar",
-    noneLabel = "Ninguna",
-    playAsAudio = "Reproducir como audio",
-    audioMenuLabel = "Audio",
-    audioTrackMenu = "Pista de audio",
-    subtitlesMenu = "Subtítulos",
-    repeatMenu = "Repetir",
-    repeatOneShort = "Una",
-    repeatAllShort = "Todas",
-    speedMenu = "Velocidad",
-    noAudioTracksFound = "No se hallaron pistas de audio",
-    noSubtitlesFound = "No se hallaron subtítulos",
-    addExternalSrtVtt = "Añadir .srt / .vtt externo",
-    loadSrtVtt = "Cargar .srt / .vtt",
-    defaultLabel = "Predet.",
-    defaultAudioTrack = "Pista de audio predeterminada",
-    lockUiDesc = "Bloquear pantalla",
-    rotateScreenDesc = "Girar pantalla",
-    aspectRatioDesc = "Relación de aspecto",
-    closeVideoPlayerDesc = "Cerrar reproductor",
-    unlockScreenDesc = "Desbloquear pantalla",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "Buscar en Bóveda privada...",
-    searchWalletDesc = "Buscar en bóveda",
-    addFilesWalletDesc = "Añadir archivos a bóveda",
-    walletEmptyCompact = "Vacía · Oculta de Glimpse",
-    unlockingVault = "Abriendo bóveda...",
-    walletEmptyTitle = "Tu Bóveda privada está vacía",
-    walletEmptyDesc = "Los archivos aquí se guardan aparte y nunca aparecerán en Explorar, Categorías, Recientes ni Búsqueda.",
-    addFiles = "Añadir archivos",
-    noMatchingWalletFiles = "Sin coincidencias en Bóveda privada",
-    addFilesToWalletTitle = "Añadir a la Bóveda",
-    walletItemOptionsDesc = "Opciones de bóveda",
-    moveOut = "Sacar",
-    deletePermanently = "Eliminar para siempre",
-    moveOutPublic = "Sacar del almacenamiento público",
-    moveOutPublicOnSub = "Elimina el original para ocultarlo en todas partes",
-    moveOutPublicOffSub = "Mantiene una copia en la carpeta original",
-    selectFilesToAdd = "Elige archivos",
-    changeWalletPasskey = "Cambiar clave de bóveda",
-    setWalletPasskey = "Crear clave de bóveda",
-    walletPasskeySub = "Se usa para desbloquear tu Bóveda privada.",
-    currentPasskey = "Clave actual",
-    newPasskey = "Nueva clave (4+ car.)",
-    confirmPasskey = "Confirmar clave",
-    errCurrentPasskey = "La clave actual es incorrecta",
-    errPasskeyLength = "Mínimo 4 caracteres",
-    errPasskeyMismatch = "Las claves no coinciden",
-    errIncorrectPasskey = "Clave incorrecta",
-    unlockPrivateWallet = "Desbloquear Bóveda privada",
-    enterPasskey = "Introduce la clave",
-    openingFile = "Abriendo archivo...",
-    unableToReadFile = "No se pudo leer el archivo.",
-    findInFilePlaceholder = "Buscar en archivo...",
-    searchInFileDesc = "Buscar en archivo",
-    moreOptionsDesc = "Más opciones",
-    noMatches = "Sin coincidencias",
-    prevMatchDesc = "Anterior",
-    nextMatchDesc = "Siguiente",
-    lineSingular = "línea",
-    linePlural = "líneas",
-    editedSuffix = " · Editado",
-    editingSuffix = " · Editando",
-    showLineNumbers = "Números de línea",
-    editLock = "Bloqueo de edición",
-    lockedLabel = "Bloqueado",
-    unlockedLabel = "Desbloqueado",
-    copyAllText = "Copiar todo",
-    unsavedChanges = "Cambios sin guardar",
-    openingPdf = "Abriendo PDF...",
-    openingDoc = "Abriendo documento...",
-    openingPres = "Abriendo presentación...",
-    viewAs = "Ver como",
-    viewContinuous = "Continuo",
-    viewSingle = "Individual",
-    markup = "Anotación",
-    compressPdf = "Comprimir PDF",
-    exportIn = "Exportar en",
-    exportAsPdf = "Exportar a PDF",
-    print = "Imprimir",
-    systemPrint = "Sistema",
-    findInPdf = "Buscar en PDF...",
-    findInDoc = "Buscar en documento...",
-    findInPres = "Buscar en presentación...",
-    pdfSettingsDesc = "Ajustes del documento",
-    searching = "Buscando...",
-    highlight = "Resaltar",
-    tableLabel = "Tabla",
-    blockLabel = "Bloque",
-    elementLabel = "Elemento",
-    allLabel = "Todo",
-    copyTable = "Copiar tabla",
-    copyText = "Copiar texto",
-    textBlockLabel = "Bloque de texto",
-    imageLabel = "Imagen",
-    compressLight = "Ligera",
-    compressLightDetail = "Alta claridad · 130 DPI",
-    compressBalanced = "Equilibrada",
-    compressBalancedDetail = "Recomendada · 105 DPI",
-    compressMax = "Máxima",
-    compressMaxDetail = "Menor tamaño · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Documento Word (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "Presentación PowerPoint (.pptx)",
-    exportTxt = "Texto plano",
-    exportTxtDetail = "Archivo de texto (.txt)",
-    toolPen = "Lápiz",
-    toolHighlight = "Resaltador",
-    toolPointer = "Puntero",
-    toolEraser = "Borrador",
-    sizeS = "Talla S",
-    sizeM = "Talla M",
-    sizeL = "Talla L",
-    prevPageDesc = "Página anterior",
-    nextPageDesc = "Página siguiente",
-    toastShizukuAuthorized = "Shizuku autorizado",
-    toastShizukuDenied = "Permiso Shizuku denegado",
-    toastRootModeEnabled = "Modo Root (Shizuku) activado",
-    toastRootModeDisabled = "Modo Root desactivado",
-    toastShizukuNotInstalled = "La app Shizuku no está instalada",
-    toastNoInternet = "Sin conexión a internet",
-    toastUpToDate = "Glimpse está actualizado",
-    toastUpdateCheckFailed = "Falló la búsqueda de actualización",
-    toastWalletEnabled = "Bóveda privada activada",
-    toastWalletDisabled = "Bóveda privada desactivada",
-    toastWalletPasskeySaved = "Clave de bóveda guardada",
-    toastCouldNotAddFiles = "No se pudieron añadir los archivos",
-    toastFileMissingWallet = "Archivo ausente en la bóveda",
-    toastInstallUnknownApps = "Permite 'Instalar apps desconocidas' para Glimpse y regresa",
-    toastHomeUpdatePromptsOff = "Avisos en Inicio desactivados",
-    toastCacheCleared = "Caché limpiada",
-    toastSettingsReset = "Ajustes restablecidos",
-    toastWallpaperUpdated = "Fondo actualizado",
-    toastCouldNotLoadImage = "No se pudo cargar la imagen",
-    toastInvalidTtf = "Archivo .ttf inválido o no compatible",
-    toastCustomFontRemoved = "Fuente personalizada quitada",
-    toastKeepOneShortcut = "Mantén al menos 1 acceso en Inicio",
-    toastMaxEightShortcuts = "Máximo 8 accesos en Inicio",
-    toastShortcutsReset = "Accesos restaurados",
-    toastNoAppCanOpen = "Ninguna app puede abrir este archivo",
-    toastAudioNotFound = "Archivo de audio no encontrado",
-    toastVideoNotFound = "Archivo de video no encontrado",
-    toastSleepTimerPaused = "Temporizador detuvo la reproducción",
-    toastWillPauseAfterTrack = "Se pausará al terminar esta pista",
-    toastMetadataSaved = "Metadatos guardados",
-    toastCouldNotReadLrc = "No se pudo leer el archivo .lrc",
-    toastCouldNotReadSrt = "No se pudo leer el subtítulo .srt / .vtt",
-    toastLoadedLyricsEditor = "Letra cargada al editor",
-    toastCouldNotReadLyricsFile = "No se pudo leer el archivo de letra",
-    toastSelectOneFolderCopy = "Elige elementos de una sola carpeta para copiar",
-    toastSelectOneFolderMove = "Elige elementos de una sola carpeta para mover",
-    toastSelectOneFolderZip = "Elige elementos de una sola carpeta para comprimir",
-    toastFolderCannotInsideSelf = "Una carpeta no puede ir dentro de sí misma",
-    toastTransferFailed = "Error en la transferencia",
-    toastCouldNotShare = "No se pudo abrir compartir",
-    toastSelectFilesShare = "Selecciona archivos para compartir",
-    toastFolderCreated = "Carpeta creada",
-    toastFileCreated = "Archivo creado",
-    toastRenameFailed = "Error al renombrar",
-    toastCompressing = "Comprimiendo...",
-    toastCompressionFailed = "Error al comprimir",
-    toastExtractionFailed = "Error al extraer (solo .zip)",
-    toastDeletedForever = "Eliminado definitivamente",
-    toastRecycleBinEmptied = "Papelera vaciada",
-    toastFtpStarted = "Servidor FTP iniciado",
-    toastFtpStopped = "Servidor FTP detenido",
-    toastCouldNotOpenLink = "No se pudo abrir el enlace",
-    toastCopiedClipboard = "Copiado al portapapeles",
-    toastCouldNotCopyText = "No se pudo copiar el texto",
-    toastHighlightedSelection = "Selección resaltada",
-    toastCouldNotExportImage = "No se pudo exportar la imagen",
-    toastCouldNotExtractImage = "No se pudo extraer la imagen",
-    toastDrawMarkupFirstPage = "Dibuja en una página antes de guardar",
-    toastDrawMarkupFirstSlide = "Dibuja en una diapositiva antes de guardar",
-    toastPrintUnavailable = "Servicio de impresión no disponible",
-    toastCouldNotOpenPrint = "No se pudo abrir impresión",
-    toastCouldNotPrepPdfPrint = "No se pudo preparar PDF para imprimir",
-    toastCouldNotPrepDocPrint = "No se pudo preparar documento para imprimir",
-    toastCouldNotPrepPresPrint = "No se pudo preparar presentación para imprimir",
-    toastCouldNotPrepPdfShare = "No se pudo preparar PDF para compartir",
-    toastCouldNotPrepDocShare = "No se pudo preparar documento para compartir",
-    toastCouldNotPrepPresShare = "No se pudo preparar presentación para compartir",
-    toastNoSelectableTextPage = "No hay texto seleccionable en esta página",
-    toastLargeFileReadOnly = "Archivo grande abierto en solo lectura",
-    toastFilesOver4MbLocked = "Archivos de más de 4 MB están en solo lectura",
-    toastEditUnlocked = "Edición desbloqueada",
-    toastEditLocked = "Edición bloqueada",
-    toastExportFailed = "Error al exportar",
-    fmtPaste = "Pegar ({1})",
-    fmtUsedOutOf = "{0} GB usados de {1} GB",
-    fmtFreeGb = "{0} GB libres",
-    fmtFreeOfGb = "{0} GB libres de {1} GB",
-    noRecentFilesFound = "No se encontraron archivos recientes.",
-    fmtGbSlice = "GB, {0}",
-    fmtColsCount = "{0} col.",
-    fmtDaysShort = "{0} d",
-    fmtItemsCount = "{0} elem.",
-    fmtItemsInBin = "{0} en la papelera",
-    fmtFilesOver = "Archivos de más de {0}",
-    fmtSelectedCount = "{0} sel.",
-    fmtShortcutLimit = "{0} / 8 seleccionados. Toca cualquier opción abajo.",
-    fmtDoneCount = "Listo ({0})",
-    fmtRecycleRetention = "Los archivos se borran definitivamente tras {0} días.",
-    fmtDeletedAgo = "eliminado {0}",
-    fmtFtpCreds = "Usuario {0}, contraseña {1}",
-    fmtZipSummary = "{0} elem., {1} comprimidos",
-    fmtExtractTo = "Extraer en {0}",
-    fmtToolLargeFiles = "Más de {0}",
-    fmtBackTo = "← Volver a {0}",
-    fmtPinFoldersTitle = "Fijar carpetas ({0})",
-    fmtInFolder = "En {0}",
-    fmtSelectedItemsZip = "{0} elementos seleccionados",
-    fmtMoveToRecycleBinBody = "¿Mover {0} a la Papelera? Podrás restaurarlos luego.",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "Nuevo · {0}",
-    fmtDownloadingTag = "Descargando {0}...",
-    fmtUpdateAvailableTag = "Glimpse {0} disponible",
-    fmtLatestReleaseTag = "Tienes la última versión ({0})",
-    fmtInstalledVersion = "Instalado: v{0} (Compilación #{1})",
-    fmtApkSizeInstalled = "{0}Instalado: v{1}",
-    fmtBuildDownloads = "Build #{0} · {1} descargas",
-    fmtBuildOnly = "Build #{0}",
-    fmtCacheStatus = "{0} en caché · límite 30 MB",
-    fmtInstallTag = "Instalar {0}",
-    fmtTracksCountTitle = "{0} pistas · {1}",
-    fmtTimeLeft = "{0} rest.",
-    fmtActiveRemaining = "Activo: queda {0}",
-    fmtOffsetSeconds = "{0} s",
-    fmtLoadedSubtitle = "Cargado: {0}",
-    fmtMinutes = "{0} minutos",
-    fmtLyricsWordSync = "Incrustada / Palabras ({0} líneas)",
-    fmtLyricsSynced = "{0} · Sincr. ({1} líneas)",
-    fmtLyricsPlain = "{0} · Texto ({1} líneas)",
-    fmtLyricsEmbedded = "Incrustada ({0} líneas)",
-    fmtAspectRatio = "Relación: {0}",
-    fmtBrightness = "Brillo: {0}%",
-    fmtVolume = "Volumen: {0}%",
-    fmtHiddenFilesCount = "{0} ocultos",
-    fmtFromLoc = "De {0}",
-    fmtAddToWalletMove = "Mover {0} a Bóveda",
-    fmtAddToWalletCopy = "Copiar {0} a Bóveda",
-    fmtUnsavedChangesBody = "¿Guardar los cambios en {0} antes de cerrar?",
-    fmtCurrentSize = "Tamaño actual: {0}",
-    fmtMinAgo = "hace {0} min",
-    fmtHourAgo = "hace {0} h",
-    fmtDayAgo = "hace {0} d",
-    fmtCopiedOne = "Copiado. Abre una carpeta y pulsa Pegar.",
-    fmtCopiedMany = "{0} copiados. Abre una carpeta y pulsa Pegar.",
-    fmtMoveOne = "Listo para mover. Abre una carpeta y pulsa Pegar.",
-    fmtMoveMany = "{0} listos para mover. Abre una carpeta y pulsa Pegar.",
-    fmtToastUpdateTag = "Actualización {0} disponible",
-    fmtToastRestoredOut = "{0} sacado de la Bóveda",
-    fmtToastCouldNotRestore = "No se pudo restaurar {0}",
-    fmtToastDeletedName = "{0} eliminado",
-    fmtToastDownloadFailed = "Descarga fallida: {0}",
-    fmtToastCouldNotInstallApk = "No se pudo abrir el instalador de {0}",
-    fmtToastFontSet = "Fuente: {0}",
-    fmtToastUnpinned = "{0} desfijado",
-    fmtToastPinned = "{0} fijado en Inicio",
-    fmtToastUnablePlay = "No se puede reproducir {0}",
-    fmtToastLyricsLoaded = "Letra cargada ({0} líneas)",
-    fmtToastMovedCount = "{0} movido(s)",
-    fmtToastPastedCount = "{0} pegado(s)",
-    fmtToastCouldNotCreate = "No se pudo crear {0}",
-    fmtToastAlreadyExists = "Ya existe '{0}'",
-    fmtToastRenamedTo = "Renombrado a {0}",
-    fmtToastCreatedZip = "Creado {0}",
-    fmtToastExtracting = "Extrayendo {0}...",
-    fmtToastExtractedTo = "Extraído en {0}",
-    fmtToastRestoredItem = "Restaurado {0}",
-    fmtToastFtpError = "FTP: {0}",
-    fmtToastSaveFailed = "Error al guardar: {0}",
-    fmtToastSavedName = "{0} guardado",
-    fmtToastCopiedAllLines = "Todo copiado ({0} líneas)",
-    fmtToastHighlightEl = "{0} resaltado",
-    fmtToastCompressionFailed = "Error al comprimir: {0}",
-    fmtToastExportFailed = "Error al exportar: {0}",
-    fmtToastViewMode = "Vista: {0}",
-    fmtSystemDefaultLang = "Sistema ({0})",
-    openFullLyricsDesc = "Abrir letra completa",
-    prevTrackDesc = "Pista anterior",
-    nextTrackDesc = "Siguiente pista",
-    playDesc = "Reproducir",
-    pauseDesc = "Pausar",
-    pausedDesc = "En pausa",
-    queueTab = "Cola",
-    delayLyricsDesc = "Retrasar letra 0,1 s",
-    advanceLyricsDesc = "Adelantar letra 0,1 s",
-    unableToOpenPdf = "No se puede abrir el PDF",
-    unableToRenderPdf = "No se puede mostrar este PDF.",
-    unableToOpenDoc = "No se puede abrir el documento",
-    unableToRenderDoc = "No se puede mostrar este documento.",
-    unableToOpenPres = "No se puede abrir la presentación",
-    unableToRenderPres = "No se puede mostrar esta presentación.",
-    prevSlideDesc = "Diapositiva anterior",
-    nextSlideDesc = "Siguiente diapositiva",
-    saveAnnotatedPdfDesc = "Guardar PDF anotado",
-    saveMarkedPdfDesc = "Guardar PDF marcado",
-    clearSelectionDesc = "Borrar selección",
-    textBoxLabel = "Cuadro de texto",
-    shapeLabel = "Forma",
-    toastCopiedTable = "Tabla copiada al portapapeles",
-    toastCopiedText = "Texto copiado al portapapeles",
-    preparingImage = "Preparando imagen...",
-    savingImage = "Guardando imagen...",
-    savingAnnotatedPdf = "Guardando PDF anotado...",
-    compressingPdf = "Comprimiendo PDF...",
-    preparingPdfPrint = "Preparando PDF para imprimir...",
-    preparingPagesPrint = "Preparando páginas para imprimir...",
-    preparingSlidesPrint = "Preparando diapositivas para imprimir...",
-    preparingPdfShare = "Preparando PDF para compartir...",
-    preparingMarkedPdfShare = "Preparando PDF marcado para compartir...",
-    exportingToPdf = "Exportando a PDF...",
-    errGeneric = "error",
-    errUnableReachGithub = "No se pudo conectar con GitHub",
-    errFailedUpdateMetadata = "Error al actualizar metadatos",
-    errNetworkError = "error de red",
-    errFailedShort = "falló",
-    fmtPageNum = "Página {0}",
-    fmtSlideNum = "Diapositiva {0}",
-    fmtSavedName = "Guardado: {0}",
-    fmtSavedSizeReduction = "Guardado: {0} ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "Guardado: {0} ({1})",
-    fmtExportedName = "Exportado: {0}",
-    fmtSavingPageProgress = "Guardando página {0} / {1}...",
-    fmtCompressingPageProgress = "Comprimiendo página {0} / {1}...",
-    fmtPreparingPageProgress = "Preparando página {0} / {1}...",
-    fmtPreparingSlideProgress = "Preparando diapositiva {0} / {1}...",
-    fmtExportingToFormat = "Exportando a {0}...",
-    fmtExtractingPageProgress = "Extrayendo página {0} / {1}...",
-    fmtExportingDocxProgress = "Exportando DOCX {0} / {1}...",
-    fmtBuildingSlideProgress = "Creando diapositiva {0} / {1}...",
-    fmtExportingPageProgress = "Exportando página {0} / {1}...",
-    fmtExportingSlideProgress = "Exportando diapositiva {0} / {1}...",
-    fmtToastWalletMovedCount = "{0} archivo(s) movido(s) al Baúl",
-    fmtToastWalletCopiedCount = "{0} archivo(s) copiado(s) al Baúl",
-    fmtToastDeletedCount = "{0} elemento(s) eliminado(s)",
-    fmtToastMovedRecycleBinCount = "{0} elemento(s) movido(s) a la papelera"
-)
+val SpanishStrings: AppStrings by lazy { AppStrings(SpanishMap, EnglishMap) }
 
-val FrenchStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "Accueil",
-    tabBrowse = "Fichiers",
-    tabSettings = "Paramètres",
-    tabSearch = "Rechercher",
-    tabMore = "Plus",
-    back = "Retour",
-    close = "Fermer",
-    cancel = "Annuler",
-    save = "Enregistrer",
-    saving = "Enregistrement...",
-    done = "Terminé",
-    create = "Créer",
-    delete = "Supprimer",
-    deleteForever = "Supprimer définitivement",
-    rename = "Renommer",
-    copy = "Copier",
-    move = "Déplacer",
-    zip = "Zip",
-    share = "Partager",
-    openWith = "Ouvrir avec",
-    openExternally = "Ouvrir ailleurs",
-    selectAll = "Tout",
-    clear = "Effacer",
-    loading = "Chargement...",
-    loadingFile = "Ouverture...",
-    reset = "Réinitialiser",
-    retry = "Réessayer",
-    change = "Changer",
-    remove = "Retirer",
-    edit = "Modifier",
-    unlock = "Déverrouiller",
-    show = "Afficher",
-    hide = "Masquer",
-    onLabel = "Activé",
-    offLabel = "Désactivé",
-    enabledLabel = "Activé",
-    disabledLabel = "Désactivé",
-    grantedLabel = "Accordé",
-    requiredLabel = "Requis",
-    selectedLabel = "Sélectionné",
-    undo = "Annuler",
-    redo = "Rétablir",
-    discard = "Ignorer",
-    folderLabel = "Dossier",
-    foldersLabel = "Dossiers",
-    fileLabel = "Fichier",
-    allItemsLabel = "Tout",
-    internalStorage = "Stockage interne",
-    internalShort = "Interne",
-    rootFsLabel = "Racine (/)",
-    rootShort = "Racine",
-    newFolderOrFileDesc = "Nouveau dossier ou fichier",
-    clearSearchDesc = "Effacer la recherche",
-    storageAccessTitle = "Autoriser l’accès aux fichiers",
-    storageAccessBody = "Glimpse a besoin de cette autorisation pour parcourir et gérer vos dossiers et médias.",
-    openSettingsBtn = "Ouvrir les paramètres",
-    storageAccessToastHint = "Allez dans Paramètres > Applis > Accès spécial > Accès à tous les fichiers et activez Glimpse",
-    clearClipboardDesc = "Vider le presse-papiers",
-    catImages = "Images",
-    catVideos = "Vidéos",
-    catApks = "APK",
-    catArchives = "Archives",
-    catDownloads = "Téléchargements",
-    catDocuments = "Documents",
-    catAudio = "Audio",
-    catLargeFiles = "Volumineux",
-    catLast7Days = "7 derniers jours",
-    catRecent = "Récents",
-    catThisWeek = "Cette semaine",
-    sortNewest = "Récents",
-    sortOldest = "Anciens",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "Auto",
-    themeLight = "Clair",
-    themeDark = "Sombre",
-    wallAurora = "Aurore",
-    wallOcean = "Océan",
-    wallSunset = "Crépuscule",
-    wallNebula = "Nébuleuse",
-    wallForest = "Forêt",
-    wallMinimal = "Minimal",
-    cornerCrisp = "Net",
-    cornerSoft = "Doux",
-    cornerPill = "Pilule",
-    romanizeOff = "Non",
-    romanizeUnderEachLine = "Sous chaque ligne",
-    romanizeInstead = "À la place",
-    repeatOff = "Non",
-    repeatAll = "Tout répéter",
-    repeatOne = "Répéter 1",
-    aspectFit = "Adapter",
-    aspectCrop = "Rogner",
-    aspectStretch = "Étirer",
-    languageSystem = "Système",
-    languageEnglishName = "Anglais",
-    languageHindiName = "Hindi",
-    languageSpanishName = "Espagnol",
-    languageFrenchName = "Français",
-    languageGermanName = "Allemand",
-    languagePortugueseName = "Portugais",
-    quickCategories = "Catégories rapides",
-    customizeShortcutsTitle = "Personnaliser les raccourcis",
-    customizeShortcutsDesc = "Choisissez jusqu’à 8 raccourcis pour l’écran d’accueil.",
-    customizeShortcutsReorderDesc = "Choisissez jusqu’à 8 raccourcis. Utilisez les flèches pour réorganiser.",
-    quickCategoryShortcutSub = "Raccourci de catégorie",
-    allExtraToolsSub = "Tous les outils supplémentaires",
-    wirelessWifiTransferSub = "Transfert sans fil Wi‑Fi",
-    modifiedIn7DaysSub = "Modifiés ces 7 derniers jours",
-    resetDefaults = "Réinitialiser par défaut",
-    pinnedFolders = "Dossiers épinglés",
-    pinBtn = "Épingler",
-    pinnedBtn = "Épinglé",
-    unpinBtn = "Désépingler",
-    pinToHome = "Épingler à l’accueil",
-    pinTitle = "+ Épingler",
-    pasteHere = "Coller ici",
-    switchViewDesc = "Changer de vue",
-    cancelSelectionDesc = "Annuler la sélection",
-    pinFolderDesc = "Épingler un dossier",
-    viewAllRecentDesc = "Voir tout récent",
-    recentTitle = "Récents",
-    moreFoldersTitle = "Plus",
-    noSubfoldersHere = "Aucun sous-dossier ici.",
-    emptyFolder = "Dossier vide",
-    nothingHereYet = "Rien ici pour l’instant.",
-    browseRootBtn = "Parcourir Racine (/)",
-    storageAnalytics = "Analyse du stockage",
-    gbUsedLabel = "Go utilisés",
-    sliceApps = "Applis",
-    sliceImages = "Images",
-    sliceVideos = "Vidéos",
-    sliceAudio = "Audio",
-    sliceArchives = "Archives",
-    sliceDocuments = "Documents",
-    sliceOther = "Autres",
-    sliceSystem = "Système",
-    searchPlaceholder = "Rechercher fichiers, dossiers, catégories",
-    searchEmptyPrompt = "Tapez pour rechercher fichiers, dossiers et catégories.",
-    searchNoMatches = "Aucun résultat. Essayez un mot plus court.",
-    runningLabel = "Actif",
-    stoppedLabel = "Arrêté",
-    toolArchivesSub = "Inspecter et extraire",
-    toolCompressTitle = "Compresser",
-    toolCompressSub = "Créer une archive .zip",
-    toolThisWeekSub = "Modifiés sur 7 jours",
-    recycleBin = "Corbeille",
-    emptyingRecycleBin = "Vidage de la corbeille...",
-    recycleBinEmpty = "La corbeille est vide. Les fichiers supprimés restent ici jusqu’à restauration.",
-    restoreAction = "Restaurer",
-    emptyRecycleBin = "Vider la corbeille",
-    ftpServer = "Serveur FTP",
-    wirelessTransfer = "Transfert sans fil",
-    ftpRunningDesc = "Serveur en cours d’exécution",
-    ftpStoppedDesc = "Serveur arrêté",
-    ftpWifiHint = "Saisissez cette adresse sur votre PC connecté au même réseau Wi‑Fi.",
-    ftpDisabledHint = "Activez le serveur pour partager le stockage interne par Wi‑Fi.",
-    zipEmptyOrUnsupported = "Archive vide ou format non pris en charge (.zip uniquement).",
-    extractHere = "Extraire ici",
-    loadingImage = "Chargement de l’image...",
-    unableToLoadImage = "Impossible de charger l’image.",
-    secAppearanceTitle = "Apparence",
-    secAppearanceSub = "Thème, langue, police, fond et verre liquide",
-    secLayoutTitle = "Disposition et navigation",
-    secLayoutSub = "Écran de départ, colonnes, densité et barres",
-    secBehaviorTitle = "Stockage et comportement",
-    secBehaviorSub = "Fichiers cachés, extensions, tailles et corbeille",
-    secPowerToolsTitle = "Outils avancés et FTP",
-    secPowerToolsSub = "Coffre privé, serveur FTP et extraction",
-    secAppDevTitle = "App et développeur",
-    secAppDevSub = "Mises à jour, Dhruvil Govani, root (Shizuku) et cache",
-    themeLabelTitle = "Thème",
-    appLanguage = "Langue",
-    appLanguageSheetDesc = "Changez la langue de l’application instantanément.",
-    chooseLanguageDesc = "Choisir la langue",
-    appFont = "Police",
-    chooseAppFontDesc = "Choisir la police",
-    appFontSheetDesc = "S’applique partout (le lecteur conserve Poppins).",
-    appFontSample = "Portez ce vieux whisky · 128 Go",
-    customFontFallback = "Police personnalisée",
-    importedTtfSample = ".ttf importée · 128 Go",
-    replaceTtfFont = "Remplacer la police .ttf",
-    importTtfFont = "Importer une police .ttf",
-    removeCustomFontDesc = "Supprimer la police",
-    wallpaperLabel = "Fond d’écran",
-    choosePhoto = "Choisir photo",
-    wallpaperDim = "Assombrissement",
-    glassStyle = "Style de verre",
-    glassPresetClear = "Liquide clair",
-    glassPresetSoft = "Liquide doux",
-    glassPresetFrosted = "Givré",
-    liquidRefraction = "Réfraction liquide",
-    glassBlur = "Flou du verre",
-    glassOpacity = "Opacité du verre",
-    cornerStyle = "Style des coins",
-    accentPresets = "Couleurs d’accent",
-    customAccentHue = "Teinte personnalisée",
-    lyricsFontSize = "Taille des paroles",
-    romanizeLyrics = "Romaniser les paroles",
-    chooseRomanizeDesc = "Choisir la romanisation",
-    startScreen = "Écran de départ",
-    gridColumns = "Colonnes de grille",
-    compactListDensity = "Liste compacte",
-    compactListSub = "Afficher plus de fichiers à l’écran",
-    homeRecentCarousel = "Carrousel récent",
-    homePinnedBar = "Barre des dossiers épinglés",
-    showHiddenFiles = "Fichiers cachés",
-    showHiddenSub = "Afficher les fichiers commençant par un point",
-    showFileExtensions = "Afficher les extensions",
-    showExtensionsSub = "Afficher les suffixes comme .pdf, .apk, .mp4",
-    calcFolderSizes = "Calculer la taille des dossiers",
-    calcFolderSizesSub = "Calcul récursif dans Fichiers",
-    largeFilesThreshold = "Seuil des gros fichiers",
-    confirmBeforeDelete = "Confirmer la suppression",
-    confirmDeleteSub = "Demander confirmation avant la corbeille",
-    emptyBinAfter = "Vider la corbeille après",
-    privateWallet = "Coffre privé",
-    enablePrivateWallet = "Activer le Coffre privé",
-    enableWalletSub = "Masquez vos fichiers dans un coffre protégé par code",
-    changePasskey = "Changer le code",
-    setupPasskey = "Définir un code",
-    passkeyConfigured = "Code configuré",
-    passkeyRequiredSub = "Requis pour ouvrir le coffre",
-    openWalletDesc = "Ouvrir le Coffre privé",
-    ftpPortLabel = "Port FTP (1024–65535)",
-    ftpPortError = "Saisissez un port entre 1024 et 65535",
-    ftpUserLabel = "Utilisateur FTP",
-    ftpPasswordLabel = "Mot de passe FTP",
-    defaultExtractFolder = "Dossier d’extraction",
-    appTagline = "Gestionnaire verre liquide et lecteur audio Hi-Res",
-    appUpdates = "Mises à jour",
-    checkingReleases = "Vérification sur GitHub...",
-    checkGithubPrompt = "Vérifier la dernière version APK sur GitHub",
-    installApk = "Installer APK",
-    downloadAndInstall = "Télécharger et installer",
-    downloading = "Téléchargement...",
-    recheck = "Revérifier",
-    checkForUpdates = "Vérifier les mises à jour",
-    checking = "Vérification...",
-    neverPromptHome = "Ne plus rappeler sur l’accueil",
-    neverPromptHomeSub = "Masquer les popups de mise à jour sur l’accueil",
-    aboutGlimpse = "À propos de Glimpse",
-    pkgLabel = "Paquet",
-    frameworkLabel = "Framework",
-    frameworkValue = "Kotlin natif · Jetpack Compose",
-    mediaEngineLabel = "Moteur média",
-    mediaEngineValue = "FLAC/PCM Hi-Res · Paroles synchronisées",
-    githubRepoLabel = "Dépôt GitHub",
-    soleDeveloper = "Développeur unique",
-    devRoleSubtitle = "Créateur, designer & développeur Android",
-    advancedAndRoot = "Avancé & Root",
-    rootModeShizuku = "Mode Root (Shizuku)",
-    rootModeSub = "Parcourir /, Android/data & OBB via Shizuku",
-    shizukuStatus = "Statut Shizuku",
-    shizukuConnectedRoot = "Connecté · Root (UID 0)",
-    shizukuConnectedShell = "Connecté · ADB (UID 2000)",
-    shizukuConnecting = "Connexion à Shizuku...",
-    shizukuAdbHint = "Shizuku tourne via ADB (Android/data & OBB débloqués). Démarrez-le avec Root/Sui pour l’accès / complet.",
-    shizukuPermRequired = "Autorisation requise",
-    shizukuNotRunning = "Shizuku inactif",
-    shizukuNotInstalled = "Shizuku non installé",
-    authorizeShizuku = "Autoriser Shizuku",
-    openShizuku = "Ouvrir Shizuku",
-    downloadShizuku = "Télécharger Shizuku",
-    maintenance = "Maintenance",
-    allFilesAccess = "Accès complet aux fichiers",
-    thumbMediaCache = "Cache miniatures & médias",
-    cacheEmptyLimit = "Vide · limite 30 Mo",
-    clearCache = "Vider le cache",
-    resetAllSettings = "Tout réinitialiser par défaut",
-    inspectAction = "Inspecter",
-    extractAction = "Extraire",
-    createNew = "Nouveau",
-    newFolderDefault = "Nouveau dossier",
-    newFileDefault = "Nouveau fichier.txt",
-    createZipArchive = "Créer une archive .zip",
-    compressCurrentFolder = "Compresser le dossier actuel",
-    compressBtn = "Compresser",
-    moveToRecycleBinTitle = "Mettre à la corbeille ?",
-    updateAvailable = "Mise à jour disponible",
-    updateChangelogFallback = "Une nouvelle version de Glimpse est disponible sur GitHub.",
-    downloadingApk = "Téléchargement de l’APK...",
-    updateNow = "Mettre à jour",
-    later = "Plus tard",
-    neverOnHome = "Jamais sur l’accueil",
-    nowPlaying = "En lecture",
-    playingQueue = "File d’attente",
-    noLyrics = "Sans paroles",
-    activeStopsEndTrack = "Actif : Arrêt en fin de piste",
-    unknownArtist = "Artiste inconnu",
-    unknownLabel = "Inconnu",
-    unknownAlbum = "Album inconnu",
-    backgroundPlay = "Lecture en arrière-plan",
-    bgPlayOnSub = "Continuer en quittant le lecteur",
-    bgPlayOffSub = "Arrêter lors du retour (défaut)",
-    bgPill = "AP",
-    sleepTimer = "Minuterie",
-    endOfCurrentTrack = "Fin de la piste",
-    speedAndPitch = "Vitesse et tonalité",
-    playbackSpeed = "Vitesse",
-    pitchLabel = "Tonalité",
-    resetSpeed = "Réinit. 1.0x",
-    romanizeInfoDesc = "Translittère le hindi et d’autres scripts en lettres latines",
-    metadataTitle = "Métadonnées",
-    trackInfoFallback = "Infos piste",
-    loadLrc = "Charger .lrc",
-    pickLrcSub = "Choisir un fichier paroles",
-    lyricsSyncOffset = "Décalage paroles",
-    loopMode = "Répétition",
-    shareAudio = "Partager audio",
-    shuffleOn = "Aléatoire Oui",
-    shuffleOff = "Aléatoire Non",
-    addLrcLyrics = "Ajouter paroles .lrc",
-    noEmbeddedOrLrcLyrics = "Aucune parole intégrée ou .lrc trouvée.",
-    audioMetadataTitle = "Métadonnées audio",
-    editTags = "Modifier tags",
-    editMetadata = "Modifier métadonnées",
-    loadingTags = "Chargement des tags...",
-    coverArtwork = "Pochette",
-    coverPreviewDesc = "Aperçu pochette",
-    noEmbeddedCover = "Aucune pochette intégrée",
-    fieldTitle = "Titre",
-    fieldArtist = "Artiste",
-    fieldAlbum = "Album",
-    fieldAlbumArtist = "Artiste de l’album",
-    fieldYear = "Année",
-    fieldGenre = "Genre",
-    fieldTrackNum = "Piste #",
-    fieldDiscNum = "Disque #",
-    fieldComposer = "Compositeur",
-    fieldComment = "Commentaire",
-    fieldLyrics = "Paroles",
-    fieldFormat = "Format",
-    fieldDuration = "Durée",
-    fieldFileSize = "Taille",
-    fieldLocation = "Emplacement",
-    phTrackTitle = "Titre du morceau",
-    phArtistName = "Nom de l’artiste",
-    phAlbumName = "Nom de l’album",
-    phAlbumArtist = "Artiste de l’album (optionnel)",
-    phGenre = "Pop, Rock, Indie...",
-    phTrackNum = "1 ou 1/12",
-    phDiscNum = "1 ou 1/2",
-    phComposer = "Compositeur (optionnel)",
-    phComment = "Note ou commentaire (optionnel)",
-    phLyrics = "[00:12.34] Saisissez les paroles LRC ou simples à intégrer...",
-    importLrc = "Importer .lrc",
-    embeddedLyricsLabel = "Paroles intégrées (LRC / Brut)",
-    turnOff = "Éteindre",
-    noneLabel = "Aucune",
-    playAsAudio = "Lire en audio",
-    audioMenuLabel = "Audio",
-    audioTrackMenu = "Piste audio",
-    subtitlesMenu = "Sous-titres",
-    repeatMenu = "Répéter",
-    repeatOneShort = "Une",
-    repeatAllShort = "Tout",
-    speedMenu = "Vitesse",
-    noAudioTracksFound = "Aucune piste audio disponible",
-    noSubtitlesFound = "Aucun sous-titre intégré",
-    addExternalSrtVtt = "Ajouter .srt / .vtt externe",
-    loadSrtVtt = "Charger .srt / .vtt",
-    defaultLabel = "Défaut",
-    defaultAudioTrack = "Piste audio par défaut",
-    lockUiDesc = "Verrouiller l’interface",
-    rotateScreenDesc = "Pivoter l’écran",
-    aspectRatioDesc = "Format d’image",
-    closeVideoPlayerDesc = "Fermer le lecteur vidéo",
-    unlockScreenDesc = "Déverrouiller l’écran",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "Rechercher dans le coffre...",
-    searchWalletDesc = "Rechercher",
-    addFilesWalletDesc = "Ajouter des fichiers",
-    walletEmptyCompact = "Vide · Masqué de Glimpse",
-    unlockingVault = "Ouverture du coffre...",
-    walletEmptyTitle = "Votre Coffre privé est vide",
-    walletEmptyDesc = "Les fichiers ajoutés ici sont isolés et n’apparaissent jamais dans Fichiers, Catégories ou Recherche.",
-    addFiles = "Ajouter des fichiers",
-    noMatchingWalletFiles = "Aucun fichier correspondant",
-    addFilesToWalletTitle = "Ajouter au Coffre",
-    walletItemOptionsDesc = "Options",
-    moveOut = "Sortir",
-    deletePermanently = "Supprimer définitivement",
-    moveOutPublic = "Retirer du stockage public",
-    moveOutPublicOnSub = "Supprime l’original pour le masquer partout",
-    moveOutPublicOffSub = "Conserve une copie dans le dossier d’origine",
-    selectFilesToAdd = "Sélectionner des fichiers",
-    changeWalletPasskey = "Changer le code",
-    setWalletPasskey = "Définir le code",
-    walletPasskeySub = "Utilisé pour déverrouiller le Coffre privé.",
-    currentPasskey = "Code actuel",
-    newPasskey = "Nouveau code (4+ car.)",
-    confirmPasskey = "Confirmer le code",
-    errCurrentPasskey = "Code actuel incorrect",
-    errPasskeyLength = "Au moins 4 caractères",
-    errPasskeyMismatch = "Les codes ne correspondent pas",
-    errIncorrectPasskey = "Code incorrect",
-    unlockPrivateWallet = "Déverrouiller le Coffre",
-    enterPasskey = "Saisir le code",
-    openingFile = "Ouverture...",
-    unableToReadFile = "Impossible de lire le fichier.",
-    findInFilePlaceholder = "Chercher dans le fichier...",
-    searchInFileDesc = "Chercher",
-    moreOptionsDesc = "Plus d’options",
-    noMatches = "Aucun résultat",
-    prevMatchDesc = "Précédent",
-    nextMatchDesc = "Suivant",
-    lineSingular = "ligne",
-    linePlural = "lignes",
-    editedSuffix = " · Modifié",
-    editingSuffix = " · Édition",
-    showLineNumbers = "Numéros de ligne",
-    editLock = "Verrou d’édition",
-    lockedLabel = "Verrouillé",
-    unlockedLabel = "Déverrouillé",
-    copyAllText = "Tout copier",
-    unsavedChanges = "Modifications non enregistrées",
-    openingPdf = "Ouverture du PDF...",
-    openingDoc = "Ouverture du document...",
-    openingPres = "Ouverture de la présentation...",
-    viewAs = "Mode d’affichage",
-    viewContinuous = "Continu",
-    viewSingle = "Page",
-    markup = "Annotation",
-    compressPdf = "Compresser PDF",
-    exportIn = "Exporter en",
-    exportAsPdf = "Exporter en PDF",
-    print = "Imprimer",
-    systemPrint = "Système",
-    findInPdf = "Chercher dans PDF...",
-    findInDoc = "Chercher dans doc...",
-    findInPres = "Chercher dans diapos...",
-    pdfSettingsDesc = "Paramètres document",
-    searching = "Recherche...",
-    highlight = "Surligner",
-    tableLabel = "Tableau",
-    blockLabel = "Bloc",
-    elementLabel = "Élément",
-    allLabel = "Tout",
-    copyTable = "Copier tableau",
-    copyText = "Copier texte",
-    textBlockLabel = "Bloc texte",
-    imageLabel = "Image",
-    compressLight = "Légère",
-    compressLightDetail = "Haute netteté · 130 DPI",
-    compressBalanced = "Équilibrée",
-    compressBalancedDetail = "Recommandée · 105 DPI",
-    compressMax = "Maximale",
-    compressMaxDetail = "Taille minimale · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Document Word (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "Présentation PowerPoint (.pptx)",
-    exportTxt = "Texte brut",
-    exportTxtDetail = "Fichier texte (.txt)",
-    toolPen = "Stylo",
-    toolHighlight = "Surligneur",
-    toolPointer = "Pointeur",
-    toolEraser = "Gomme",
-    sizeS = "Taille S",
-    sizeM = "Taille M",
-    sizeL = "Taille L",
-    prevPageDesc = "Page précédente",
-    nextPageDesc = "Page suivante",
-    toastShizukuAuthorized = "Shizuku autorisé",
-    toastShizukuDenied = "Autorisation Shizuku refusée",
-    toastRootModeEnabled = "Mode Root (Shizuku) activé",
-    toastRootModeDisabled = "Mode Root désactivé",
-    toastShizukuNotInstalled = "Application Shizuku non installée",
-    toastNoInternet = "Aucune connexion Internet",
-    toastUpToDate = "Glimpse est à jour",
-    toastUpdateCheckFailed = "Échec de vérification",
-    toastWalletEnabled = "Coffre privé activé",
-    toastWalletDisabled = "Coffre privé désactivé",
-    toastWalletPasskeySaved = "Code enregistré",
-    toastCouldNotAddFiles = "Impossible d’ajouter les fichiers",
-    toastFileMissingWallet = "Fichier manquant dans le coffre",
-    toastInstallUnknownApps = "Autorisez « Applis inconnues » pour Glimpse puis revenez",
-    toastHomeUpdatePromptsOff = "Rappels désactivés sur l’accueil",
-    toastCacheCleared = "Cache vidé",
-    toastSettingsReset = "Paramètres réinitialisés",
-    toastWallpaperUpdated = "Fond d’écran mis à jour",
-    toastCouldNotLoadImage = "Impossible de charger l’image",
-    toastInvalidTtf = "Fichier .ttf invalide ou non supporté",
-    toastCustomFontRemoved = "Police supprimée",
-    toastKeepOneShortcut = "Gardez au moins 1 raccourci",
-    toastMaxEightShortcuts = "Maximum 8 raccourcis",
-    toastShortcutsReset = "Raccourcis réinitialisés",
-    toastNoAppCanOpen = "Aucune appli ne peut ouvrir ce fichier",
-    toastAudioNotFound = "Fichier audio introuvable",
-    toastVideoNotFound = "Fichier vidéo introuvable",
-    toastSleepTimerPaused = "Lecture mise en pause par le minuteur",
-    toastWillPauseAfterTrack = "Pause après ce morceau",
-    toastMetadataSaved = "Métadonnées enregistrées",
-    toastCouldNotReadLrc = "Lecture .lrc impossible",
-    toastCouldNotReadSrt = "Lecture sous-titre .srt / .vtt impossible",
-    toastLoadedLyricsEditor = "Paroles chargées dans l’éditeur",
-    toastCouldNotReadLyricsFile = "Lecture du fichier paroles impossible",
-    toastSelectOneFolderCopy = "Sélectionnez des éléments d’un même dossier",
-    toastSelectOneFolderMove = "Sélectionnez des éléments d’un même dossier",
-    toastSelectOneFolderZip = "Sélectionnez des éléments d’un même dossier",
-    toastFolderCannotInsideSelf = "Un dossier ne peut pas aller dans lui-même",
-    toastTransferFailed = "Échec du transfert",
-    toastCouldNotShare = "Impossible d’ouvrir le partage",
-    toastSelectFilesShare = "Sélectionnez des fichiers à partager",
-    toastFolderCreated = "Dossier créé",
-    toastFileCreated = "Fichier créé",
-    toastRenameFailed = "Échec du renommage",
-    toastCompressing = "Compression...",
-    toastCompressionFailed = "Échec de compression",
-    toastExtractionFailed = "Échec d’extraction (.zip uniquement)",
-    toastDeletedForever = "Supprimé définitivement",
-    toastRecycleBinEmptied = "Corbeille vidée",
-    toastFtpStarted = "Serveur FTP démarré",
-    toastFtpStopped = "Serveur FTP arrêté",
-    toastCouldNotOpenLink = "Impossible d’ouvrir le lien",
-    toastCopiedClipboard = "Copié dans le presse-papiers",
-    toastCouldNotCopyText = "Copie impossible",
-    toastHighlightedSelection = "Sélection surlignée",
-    toastCouldNotExportImage = "Export image impossible",
-    toastCouldNotExtractImage = "Extraction image impossible",
-    toastDrawMarkupFirstPage = "Annotez une page avant d’enregistrer",
-    toastDrawMarkupFirstSlide = "Annotez une diapo avant d’enregistrer",
-    toastPrintUnavailable = "Service d’impression indisponible",
-    toastCouldNotOpenPrint = "Dialogue d’impression impossible",
-    toastCouldNotPrepPdfPrint = "Préparation PDF impression impossible",
-    toastCouldNotPrepDocPrint = "Préparation document impression impossible",
-    toastCouldNotPrepPresPrint = "Préparation diapos impression impossible",
-    toastCouldNotPrepPdfShare = "Préparation PDF partage impossible",
-    toastCouldNotPrepDocShare = "Préparation document partage impossible",
-    toastCouldNotPrepPresShare = "Préparation diapos partage impossible",
-    toastNoSelectableTextPage = "Aucun texte sélectionnable sur cette page",
-    toastLargeFileReadOnly = "Fichier volumineux ouvert en lecture seule",
-    toastFilesOver4MbLocked = "Fichiers > 4 Mo en lecture seule",
-    toastEditUnlocked = "Édition déverrouillée",
-    toastEditLocked = "Édition verrouillée",
-    toastExportFailed = "Échec d’exportation",
-    fmtPaste = "Coller ({1})",
-    fmtUsedOutOf = "{0} Go utilisés sur {1} Go",
-    fmtFreeGb = "{0} Go libres",
-    fmtFreeOfGb = "{0} Go libres sur {1} Go",
-    noRecentFilesFound = "Aucun fichier récent trouvé.",
-    fmtGbSlice = "Go, {0}",
-    fmtColsCount = "{0} col.",
-    fmtDaysShort = "{0} j",
-    fmtItemsCount = "{0} élém.",
-    fmtItemsInBin = "{0} dans la corbeille",
-    fmtFilesOver = "Fichiers > {0}",
-    fmtSelectedCount = "{0} sél.",
-    fmtShortcutLimit = "{0} / 8 sélectionnés. Appuyez ci-dessous.",
-    fmtDoneCount = "Terminé ({0})",
-    fmtRecycleRetention = "Supprimés définitivement après {0} jours.",
-    fmtDeletedAgo = "supprimé {0}",
-    fmtFtpCreds = "Utilisateur {0}, mot de passe {1}",
-    fmtZipSummary = "{0} élém., {1} compressés",
-    fmtExtractTo = "Extraire vers {0}",
-    fmtToolLargeFiles = "Plus de {0}",
-    fmtBackTo = "← Retour à {0}",
-    fmtPinFoldersTitle = "Épingler ({0})",
-    fmtInFolder = "Dans {0}",
-    fmtSelectedItemsZip = "{0} élément(s)",
-    fmtMoveToRecycleBinBody = "Mettre {0} à la corbeille ?",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "Nouveau · {0}",
-    fmtDownloadingTag = "Téléchargement {0}...",
-    fmtUpdateAvailableTag = "Glimpse {0} est disponible",
-    fmtLatestReleaseTag = "Vous avez la dernière version ({0})",
-    fmtInstalledVersion = "Installé : v{0} (Build #{1})",
-    fmtApkSizeInstalled = "{0}Installé : v{1}",
-    fmtBuildDownloads = "Build #{0} · {1} téléch.",
-    fmtBuildOnly = "Build #{0}",
-    fmtCacheStatus = "{0} en cache · max 30 Mo",
-    fmtInstallTag = "Installer {0}",
-    fmtTracksCountTitle = "{0} pistes · {1}",
-    fmtTimeLeft = "{0} rest.",
-    fmtActiveRemaining = "Actif : {0} restant",
-    fmtOffsetSeconds = "{0} secondes",
-    fmtLoadedSubtitle = "Chargé : {0}",
-    fmtMinutes = "{0} minutes",
-    fmtLyricsWordSync = "Intégrées / Mots ({0} lignes)",
-    fmtLyricsSynced = "{0} · Sync. ({1} lignes)",
-    fmtLyricsPlain = "{0} · Texte ({1} lignes)",
-    fmtLyricsEmbedded = "Intégrées ({0} lignes)",
-    fmtAspectRatio = "Format : {0}",
-    fmtBrightness = "Luminosité : {0}%",
-    fmtVolume = "Volume : {0}%",
-    fmtHiddenFilesCount = "{0} cachés",
-    fmtFromLoc = "De {0}",
-    fmtAddToWalletMove = "Déplacer {0} vers Coffre",
-    fmtAddToWalletCopy = "Copier {0} vers Coffre",
-    fmtUnsavedChangesBody = "Enregistrer {0} avant de fermer ?",
-    fmtCurrentSize = "Taille actuelle : {0}",
-    fmtMinAgo = "il y a {0} min",
-    fmtHourAgo = "il y a {0} h",
-    fmtDayAgo = "il y a {0} j",
-    fmtCopiedOne = "Copié. Ouvrez un dossier et appuyez sur Coller.",
-    fmtCopiedMany = "{0} copiés. Ouvrez un dossier et appuyez sur Coller.",
-    fmtMoveOne = "Prêt à déplacer. Ouvrez un dossier et appuyez sur Coller.",
-    fmtMoveMany = "{0} prêts à déplacer. Ouvrez un dossier et Coller.",
-    fmtToastUpdateTag = "Mise à jour {0} disponible",
-    fmtToastRestoredOut = "{0} sorti du coffre",
-    fmtToastCouldNotRestore = "Restauration impossible : {0}",
-    fmtToastDeletedName = "{0} supprimé",
-    fmtToastDownloadFailed = "Échec : {0}",
-    fmtToastCouldNotInstallApk = "Installation impossible : {0}",
-    fmtToastFontSet = "Police : {0}",
-    fmtToastUnpinned = "{0} désépinglé",
-    fmtToastPinned = "{0} épinglé",
-    fmtToastUnablePlay = "Lecture impossible : {0}",
-    fmtToastLyricsLoaded = "Paroles chargées ({0} lignes)",
-    fmtToastMovedCount = "{0} déplacé(s)",
-    fmtToastPastedCount = "{0} collé(s)",
-    fmtToastCouldNotCreate = "Création impossible : {0}",
-    fmtToastAlreadyExists = "« {0} » existe déjà",
-    fmtToastRenamedTo = "Renommé en {0}",
-    fmtToastCreatedZip = "{0} créé",
-    fmtToastExtracting = "Extraction de {0}...",
-    fmtToastExtractedTo = "Extrait vers {0}",
-    fmtToastRestoredItem = "{0} restauré",
-    fmtToastFtpError = "FTP : {0}",
-    fmtToastSaveFailed = "Erreur : {0}",
-    fmtToastSavedName = "{0} enregistré",
-    fmtToastCopiedAllLines = "Copié ({0} lignes)",
-    fmtToastHighlightEl = "{0} surligné",
-    fmtToastCompressionFailed = "Erreur compression : {0}",
-    fmtToastExportFailed = "Erreur export : {0}",
-    fmtToastViewMode = "Vue : {0}",
-    fmtSystemDefaultLang = "Système ({0})",
-    openFullLyricsDesc = "Ouvrir paroles complètes",
-    prevTrackDesc = "Piste précédente",
-    nextTrackDesc = "Piste suivante",
-    playDesc = "Lire",
-    pauseDesc = "Pause",
-    pausedDesc = "En pause",
-    queueTab = "File",
-    delayLyricsDesc = "Retarder paroles 0,1 s",
-    advanceLyricsDesc = "Avancer paroles 0,1 s",
-    unableToOpenPdf = "Impossible d'ouvrir le PDF",
-    unableToRenderPdf = "Impossible d'afficher ce PDF.",
-    unableToOpenDoc = "Impossible d'ouvrir le document",
-    unableToRenderDoc = "Impossible d'afficher ce document.",
-    unableToOpenPres = "Impossible d'ouvrir la présentation",
-    unableToRenderPres = "Impossible d'afficher cette présentation.",
-    prevSlideDesc = "Diapositive précédente",
-    nextSlideDesc = "Diapositive suivante",
-    saveAnnotatedPdfDesc = "Enregistrer le PDF annoté",
-    saveMarkedPdfDesc = "Enregistrer le PDF marqué",
-    clearSelectionDesc = "Effacer la sélection",
-    textBoxLabel = "Zone de texte",
-    shapeLabel = "Forme",
-    toastCopiedTable = "Tableau copié",
-    toastCopiedText = "Texte copié",
-    preparingImage = "Préparation de l'image...",
-    savingImage = "Enregistrement de l'image...",
-    savingAnnotatedPdf = "Enregistrement du PDF annoté...",
-    compressingPdf = "Compression du PDF...",
-    preparingPdfPrint = "Préparation de l'impression PDF...",
-    preparingPagesPrint = "Préparation des pages...",
-    preparingSlidesPrint = "Préparation des diapositives...",
-    preparingPdfShare = "Préparation du partage PDF...",
-    preparingMarkedPdfShare = "Préparation du PDF annoté...",
-    exportingToPdf = "Export en PDF...",
-    errGeneric = "erreur",
-    errUnableReachGithub = "Impossible de joindre GitHub",
-    errFailedUpdateMetadata = "Échec mise à jour des métadonnées",
-    errNetworkError = "erreur réseau",
-    errFailedShort = "échec",
-    fmtPageNum = "Page {0}",
-    fmtSlideNum = "Diapo {0}",
-    fmtSavedName = "Enregistré : {0}",
-    fmtSavedSizeReduction = "Enregistré : {0} ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "Enregistré : {0} ({1})",
-    fmtExportedName = "Exporté : {0}",
-    fmtSavingPageProgress = "Enregistrement page {0} / {1}...",
-    fmtCompressingPageProgress = "Compression page {0} / {1}...",
-    fmtPreparingPageProgress = "Préparation page {0} / {1}...",
-    fmtPreparingSlideProgress = "Préparation diapo {0} / {1}...",
-    fmtExportingToFormat = "Export vers {0}...",
-    fmtExtractingPageProgress = "Extraction page {0} / {1}...",
-    fmtExportingDocxProgress = "Export DOCX {0} / {1}...",
-    fmtBuildingSlideProgress = "Création diapo {0} / {1}...",
-    fmtExportingPageProgress = "Export page {0} / {1}...",
-    fmtExportingSlideProgress = "Export diapo {0} / {1}...",
-    fmtToastWalletMovedCount = "{0} fichier(s) déplacé(s) vers le Coffre",
-    fmtToastWalletCopiedCount = "{0} fichier(s) copié(s) vers le Coffre",
-    fmtToastDeletedCount = "{0} élément(s) supprimé(s)",
-    fmtToastMovedRecycleBinCount = "{0} élément(s) mis à la corbeille"
-)
+private val FrenchMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "Accueil")
+        put("tabBrowse", "Fichiers")
+        put("tabSettings", "Paramètres")
+        put("tabSearch", "Rechercher")
+        put("tabMore", "Plus")
+        put("back", "Retour")
+        put("close", "Fermer")
+        put("cancel", "Annuler")
+        put("save", "Enregistrer")
+        put("saving", "Enregistrement...")
+        put("done", "Terminé")
+        put("create", "Créer")
+        put("delete", "Supprimer")
+        put("deleteForever", "Supprimer définitivement")
+        put("rename", "Renommer")
+        put("copy", "Copier")
+        put("move", "Déplacer")
+        put("zip", "Zip")
+        put("share", "Partager")
+        put("openWith", "Ouvrir avec")
+        put("openExternally", "Ouvrir ailleurs")
+        put("selectAll", "Tout")
+        put("clear", "Effacer")
+        put("loading", "Chargement...")
+        put("loadingFile", "Ouverture...")
+        put("reset", "Réinitialiser")
+        put("retry", "Réessayer")
+        put("change", "Changer")
+        put("remove", "Retirer")
+        put("edit", "Modifier")
+        put("unlock", "Déverrouiller")
+        put("show", "Afficher")
+        put("hide", "Masquer")
+        put("onLabel", "Activé")
+        put("offLabel", "Désactivé")
+        put("enabledLabel", "Activé")
+        put("disabledLabel", "Désactivé")
+        put("grantedLabel", "Accordé")
+        put("requiredLabel", "Requis")
+        put("selectedLabel", "Sélectionné")
+        put("undo", "Annuler")
+        put("redo", "Rétablir")
+        put("discard", "Ignorer")
+        put("folderLabel", "Dossier")
+        put("foldersLabel", "Dossiers")
+        put("fileLabel", "Fichier")
+        put("allItemsLabel", "Tout")
+        put("internalStorage", "Stockage interne")
+        put("internalShort", "Interne")
+        put("rootFsLabel", "Racine (/)")
+        put("rootShort", "Racine")
+        put("newFolderOrFileDesc", "Nouveau dossier ou fichier")
+        put("clearSearchDesc", "Effacer la recherche")
+        put("storageAccessTitle", "Autoriser l’accès aux fichiers")
+        put("storageAccessBody", "Glimpse a besoin de cette autorisation pour parcourir et gérer vos dossiers et médias.")
+        put("openSettingsBtn", "Ouvrir les paramètres")
+        put("storageAccessToastHint", "Allez dans Paramètres > Applis > Accès spécial > Accès à tous les fichiers et activez Glimpse")
+        put("clearClipboardDesc", "Vider le presse-papiers")
+        put("catImages", "Images")
+        put("catVideos", "Vidéos")
+        put("catApks", "APK")
+        put("catArchives", "Archives")
+        put("catDownloads", "Téléchargements")
+        put("catDocuments", "Documents")
+        put("catAudio", "Audio")
+        put("catLargeFiles", "Volumineux")
+        put("catLast7Days", "7 derniers jours")
+        put("catRecent", "Récents")
+        put("catThisWeek", "Cette semaine")
+        put("sortNewest", "Récents")
+        put("sortOldest", "Anciens")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "Auto")
+        put("themeLight", "Clair")
+        put("themeDark", "Sombre")
+        put("wallAurora", "Aurore")
+        put("wallOcean", "Océan")
+        put("wallSunset", "Crépuscule")
+        put("wallNebula", "Nébuleuse")
+        put("wallForest", "Forêt")
+        put("wallMinimal", "Minimal")
+        put("cornerCrisp", "Net")
+        put("cornerSoft", "Doux")
+        put("cornerPill", "Pilule")
+        put("romanizeOff", "Non")
+        put("romanizeUnderEachLine", "Sous chaque ligne")
+        put("romanizeInstead", "À la place")
+        put("repeatOff", "Non")
+        put("repeatAll", "Tout répéter")
+        put("repeatOne", "Répéter 1")
+        put("aspectFit", "Adapter")
+        put("aspectCrop", "Rogner")
+        put("aspectStretch", "Étirer")
+        put("languageEnglishName", "Anglais")
+        put("languageHindiName", "Hindi")
+        put("languageSpanishName", "Espagnol")
+        put("languageFrenchName", "Français")
+        put("languageGermanName", "Allemand")
+        put("languagePortugueseName", "Portugais")
+        put("quickCategories", "Catégories rapides")
+        put("customizeShortcutsTitle", "Personnaliser les raccourcis")
+        put("customizeShortcutsDesc", "Choisissez jusqu’à 8 raccourcis pour l’écran d’accueil.")
+        put("customizeShortcutsReorderDesc", "Choisissez jusqu’à 8 raccourcis. Utilisez les flèches pour réorganiser.")
+        put("quickCategoryShortcutSub", "Raccourci de catégorie")
+        put("allExtraToolsSub", "Tous les outils supplémentaires")
+        put("wirelessWifiTransferSub", "Transfert sans fil Wi‑Fi")
+        put("modifiedIn7DaysSub", "Modifiés ces 7 derniers jours")
+        put("resetDefaults", "Réinitialiser par défaut")
+        put("pinnedFolders", "Dossiers épinglés")
+        put("pinBtn", "Épingler")
+        put("pinnedBtn", "Épinglé")
+        put("unpinBtn", "Désépingler")
+        put("pinToHome", "Épingler à l’accueil")
+        put("pinTitle", "+ Épingler")
+        put("pasteHere", "Coller ici")
+        put("switchViewDesc", "Changer de vue")
+        put("cancelSelectionDesc", "Annuler la sélection")
+        put("pinFolderDesc", "Épingler un dossier")
+        put("viewAllRecentDesc", "Voir tout récent")
+        put("recentTitle", "Récents")
+        put("moreFoldersTitle", "Plus")
+        put("noSubfoldersHere", "Aucun sous-dossier ici.")
+        put("emptyFolder", "Dossier vide")
+        put("nothingHereYet", "Rien ici pour l’instant.")
+        put("browseRootBtn", "Parcourir Racine (/)")
+        put("storageAnalytics", "Analyse du stockage")
+        put("gbUsedLabel", "Go utilisés")
+        put("sliceApps", "Applis")
+        put("sliceImages", "Images")
+        put("sliceVideos", "Vidéos")
+        put("sliceAudio", "Audio")
+        put("sliceArchives", "Archives")
+        put("sliceDocuments", "Documents")
+        put("sliceOther", "Autres")
+        put("sliceSystem", "Système")
+        put("searchPlaceholder", "Rechercher fichiers, dossiers, catégories")
+        put("searchEmptyPrompt", "Tapez pour rechercher fichiers, dossiers et catégories.")
+        put("searchNoMatches", "Aucun résultat. Essayez un mot plus court.")
+        put("runningLabel", "Actif")
+        put("stoppedLabel", "Arrêté")
+        put("toolArchivesSub", "Inspecter et extraire")
+        put("toolCompressTitle", "Compresser")
+        put("toolCompressSub", "Créer une archive .zip")
+        put("toolThisWeekSub", "Modifiés sur 7 jours")
+        put("recycleBin", "Corbeille")
+        put("emptyingRecycleBin", "Vidage de la corbeille...")
+        put("recycleBinEmpty", "La corbeille est vide. Les fichiers supprimés restent ici jusqu’à restauration.")
+        put("restoreAction", "Restaurer")
+        put("emptyRecycleBin", "Vider la corbeille")
+        put("ftpServer", "Serveur FTP")
+        put("wirelessTransfer", "Transfert sans fil")
+        put("ftpRunningDesc", "Serveur en cours d’exécution")
+        put("ftpStoppedDesc", "Serveur arrêté")
+        put("ftpWifiHint", "Saisissez cette adresse sur votre PC connecté au même réseau Wi‑Fi.")
+        put("ftpDisabledHint", "Activez le serveur pour partager le stockage interne par Wi‑Fi.")
+        put("zipEmptyOrUnsupported", "Archive vide ou format non pris en charge (.zip uniquement).")
+        put("extractHere", "Extraire ici")
+        put("loadingImage", "Chargement de l’image...")
+        put("unableToLoadImage", "Impossible de charger l’image.")
+        put("secAppearanceTitle", "Apparence")
+        put("secAppearanceSub", "Thème, langue, police, fond et verre liquide")
+        put("secLayoutTitle", "Disposition et navigation")
+        put("secLayoutSub", "Écran de départ, colonnes, densité et barres")
+        put("secBehaviorTitle", "Stockage et comportement")
+        put("secBehaviorSub", "Fichiers cachés, extensions, tailles et corbeille")
+        put("secPowerToolsTitle", "Outils avancés et FTP")
+        put("secPowerToolsSub", "Coffre privé, serveur FTP et extraction")
+        put("secAppDevTitle", "App et développeur")
+        put("secAppDevSub", "Mises à jour, Dhruvil Govani, root (Shizuku) et cache")
+        put("themeLabelTitle", "Thème")
+        put("appLanguage", "Langue")
+        put("appLanguageSheetDesc", "Changez la langue de l’application instantanément.")
+        put("chooseLanguageDesc", "Choisir la langue")
+        put("appFont", "Police")
+        put("chooseAppFontDesc", "Choisir la police")
+        put("appFontSheetDesc", "S’applique partout (le lecteur conserve Poppins).")
+        put("appFontSample", "Portez ce vieux whisky · 128 Go")
+        put("customFontFallback", "Police personnalisée")
+        put("importedTtfSample", ".ttf importée · 128 Go")
+        put("replaceTtfFont", "Remplacer la police .ttf")
+        put("importTtfFont", "Importer une police .ttf")
+        put("removeCustomFontDesc", "Supprimer la police")
+        put("wallpaperLabel", "Fond d’écran")
+        put("choosePhoto", "Choisir photo")
+        put("wallpaperDim", "Assombrissement")
+        put("glassStyle", "Style de verre")
+        put("glassPresetClear", "Liquide clair")
+        put("glassPresetSoft", "Liquide doux")
+        put("glassPresetFrosted", "Givré")
+        put("liquidRefraction", "Réfraction liquide")
+        put("glassBlur", "Flou du verre")
+        put("glassOpacity", "Opacité du verre")
+        put("cornerStyle", "Style des coins")
+        put("accentPresets", "Couleurs d’accent")
+        put("customAccentHue", "Teinte personnalisée")
+        put("lyricsFontSize", "Taille des paroles")
+        put("romanizeLyrics", "Romaniser les paroles")
+        put("chooseRomanizeDesc", "Choisir la romanisation")
+        put("startScreen", "Écran de départ")
+        put("gridColumns", "Colonnes de grille")
+        put("compactListDensity", "Liste compacte")
+        put("compactListSub", "Afficher plus de fichiers à l’écran")
+        put("homeRecentCarousel", "Carrousel récent")
+        put("homePinnedBar", "Barre des dossiers épinglés")
+        put("showHiddenFiles", "Fichiers cachés")
+        put("showHiddenSub", "Afficher les fichiers commençant par un point")
+        put("showFileExtensions", "Afficher les extensions")
+        put("showExtensionsSub", "Afficher les suffixes comme .pdf, .apk, .mp4")
+        put("calcFolderSizes", "Calculer la taille des dossiers")
+        put("calcFolderSizesSub", "Calcul récursif dans Fichiers")
+        put("largeFilesThreshold", "Seuil des gros fichiers")
+        put("confirmBeforeDelete", "Confirmer la suppression")
+        put("confirmDeleteSub", "Demander confirmation avant la corbeille")
+        put("emptyBinAfter", "Vider la corbeille après")
+        put("privateWallet", "Coffre privé")
+        put("enablePrivateWallet", "Activer le Coffre privé")
+        put("enableWalletSub", "Masquez vos fichiers dans un coffre protégé par code")
+        put("changePasskey", "Changer le code")
+        put("setupPasskey", "Définir un code")
+        put("passkeyConfigured", "Code configuré")
+        put("passkeyRequiredSub", "Requis pour ouvrir le coffre")
+        put("openWalletDesc", "Ouvrir le Coffre privé")
+        put("ftpPortLabel", "Port FTP (1024–65535)")
+        put("ftpPortError", "Saisissez un port entre 1024 et 65535")
+        put("ftpUserLabel", "Utilisateur FTP")
+        put("ftpPasswordLabel", "Mot de passe FTP")
+        put("defaultExtractFolder", "Dossier d’extraction")
+        put("appTagline", "Gestionnaire verre liquide et lecteur audio Hi-Res")
+        put("appUpdates", "Mises à jour")
+        put("checkingReleases", "Vérification sur GitHub...")
+        put("checkGithubPrompt", "Vérifier la dernière version APK sur GitHub")
+        put("installApk", "Installer APK")
+        put("downloadAndInstall", "Télécharger et installer")
+        put("downloading", "Téléchargement...")
+        put("recheck", "Revérifier")
+        put("checkForUpdates", "Vérifier les mises à jour")
+        put("neverPromptHome", "Ne plus proposer à l'accueil")
+        put("neverPromptHomeSub", "Masquer la fiche de mise à jour automatique sur l'accueil")
+        put("neverOnHome", "Jamais à l'accueil")
+        put("checking", "Vérification...")
+        put("aboutGlimpse", "À propos de Glimpse")
+        put("pkgLabel", "Paquet")
+        put("frameworkLabel", "Framework")
+        put("frameworkValue", "Kotlin natif · Jetpack Compose")
+        put("mediaEngineLabel", "Moteur média")
+        put("mediaEngineValue", "FLAC/PCM Hi-Res · Paroles synchronisées")
+        put("githubRepoLabel", "Dépôt GitHub")
+        put("soleDeveloper", "Développeur unique")
+        put("devRoleSubtitle", "Créateur, designer & développeur Android")
+        put("advancedAndRoot", "Avancé & Root")
+        put("rootModeShizuku", "Mode Root (Shizuku)")
+        put("rootModeSub", "Parcourir /, Android/data & OBB via Shizuku")
+        put("shizukuStatus", "Statut Shizuku")
+        put("shizukuConnectedRoot", "Connecté · Root (UID 0)")
+        put("shizukuConnectedShell", "Connecté · ADB (UID 2000)")
+        put("shizukuConnecting", "Connexion à Shizuku...")
+        put("shizukuAdbHint", "Shizuku tourne via ADB (Android/data & OBB débloqués). Démarrez-le avec Root/Sui pour l’accès / complet.")
+        put("shizukuPermRequired", "Autorisation requise")
+        put("shizukuNotRunning", "Shizuku inactif")
+        put("shizukuNotInstalled", "Shizuku non installé")
+        put("authorizeShizuku", "Autoriser Shizuku")
+        put("openShizuku", "Ouvrir Shizuku")
+        put("downloadShizuku", "Télécharger Shizuku")
+        put("maintenance", "Maintenance")
+        put("allFilesAccess", "Accès complet aux fichiers")
+        put("thumbMediaCache", "Cache miniatures & médias")
+        put("cacheEmptyLimit", "Vide · limite 30 Mo")
+        put("clearCache", "Vider le cache")
+        put("resetAllSettings", "Tout réinitialiser par défaut")
+        put("inspectAction", "Inspecter")
+        put("extractAction", "Extraire")
+        put("createNew", "Nouveau")
+        put("newFolderDefault", "Nouveau dossier")
+        put("newFileDefault", "Nouveau fichier.txt")
+        put("createZipArchive", "Créer une archive .zip")
+        put("compressCurrentFolder", "Compresser le dossier actuel")
+        put("compressBtn", "Compresser")
+        put("moveToRecycleBinTitle", "Mettre à la corbeille ?")
+        put("updateAvailable", "Mise à jour disponible")
+        put("updateChangelogFallback", "Une nouvelle version de Glimpse est disponible sur GitHub.")
+        put("downloadingApk", "Téléchargement de l’APK...")
+        put("updateNow", "Mettre à jour")
+        put("later", "Plus tard")
+        put("nowPlaying", "En lecture")
+        put("playingQueue", "File d’attente")
+        put("noLyrics", "Sans paroles")
+        put("activeStopsEndTrack", "Actif : Arrêt en fin de piste")
+        put("unknownArtist", "Artiste inconnu")
+        put("unknownLabel", "Inconnu")
+        put("unknownAlbum", "Album inconnu")
+        put("backgroundPlay", "Lecture en arrière-plan")
+        put("bgPlayOnSub", "Continuer en quittant le lecteur")
+        put("bgPlayOffSub", "Arrêter lors du retour (défaut)")
+        put("bgPill", "AP")
+        put("sleepTimer", "Minuterie")
+        put("endOfCurrentTrack", "Fin de la piste")
+        put("speedAndPitch", "Vitesse et tonalité")
+        put("playbackSpeed", "Vitesse")
+        put("pitchLabel", "Tonalité")
+        put("resetSpeed", "Réinit. 1.0x")
+        put("romanizeInfoDesc", "Translittère le hindi et d’autres scripts en lettres latines")
+        put("metadataTitle", "Métadonnées")
+        put("trackInfoFallback", "Infos piste")
+        put("loadLrc", "Charger .lrc")
+        put("pickLrcSub", "Choisir un fichier paroles")
+        put("lyricsSyncOffset", "Décalage paroles")
+        put("loopMode", "Répétition")
+        put("shareAudio", "Partager audio")
+        put("shuffleOn", "Aléatoire Oui")
+        put("shuffleOff", "Aléatoire Non")
+        put("addLrcLyrics", "Ajouter paroles .lrc")
+        put("noEmbeddedOrLrcLyrics", "Aucune parole intégrée ou .lrc trouvée.")
+        put("audioMetadataTitle", "Métadonnées audio")
+        put("editTags", "Modifier tags")
+        put("editMetadata", "Modifier métadonnées")
+        put("loadingTags", "Chargement des tags...")
+        put("coverArtwork", "Pochette")
+        put("coverPreviewDesc", "Aperçu pochette")
+        put("noEmbeddedCover", "Aucune pochette intégrée")
+        put("fieldTitle", "Titre")
+        put("fieldArtist", "Artiste")
+        put("fieldAlbum", "Album")
+        put("fieldAlbumArtist", "Artiste de l’album")
+        put("fieldYear", "Année")
+        put("fieldGenre", "Genre")
+        put("fieldTrackNum", "Piste #")
+        put("fieldDiscNum", "Disque #")
+        put("fieldComposer", "Compositeur")
+        put("fieldComment", "Commentaire")
+        put("fieldLyrics", "Paroles")
+        put("fieldFormat", "Format")
+        put("fieldDuration", "Durée")
+        put("fieldFileSize", "Taille")
+        put("fieldLocation", "Emplacement")
+        put("phTrackTitle", "Titre du morceau")
+        put("phArtistName", "Nom de l’artiste")
+        put("phAlbumName", "Nom de l’album")
+        put("phAlbumArtist", "Artiste de l’album (optionnel)")
+        put("phGenre", "Pop, Rock, Indie...")
+        put("phTrackNum", "1 ou 1/12")
+        put("phDiscNum", "1 ou 1/2")
+        put("phComposer", "Compositeur (optionnel)")
+        put("phComment", "Note ou commentaire (optionnel)")
+        put("phLyrics", "[00:12.34] Saisissez les paroles LRC ou simples à intégrer...")
+        put("importLrc", "Importer .lrc")
+        put("embeddedLyricsLabel", "Paroles intégrées (LRC / Brut)")
+        put("turnOff", "Éteindre")
+        put("noneLabel", "Aucune")
+        put("playAsAudio", "Lire en audio")
+        put("audioMenuLabel", "Audio")
+        put("audioTrackMenu", "Piste audio")
+        put("subtitlesMenu", "Sous-titres")
+        put("repeatMenu", "Répéter")
+        put("repeatOneShort", "Une")
+        put("repeatAllShort", "Tout")
+        put("speedMenu", "Vitesse")
+        put("noAudioTracksFound", "Aucune piste audio disponible")
+        put("noSubtitlesFound", "Aucun sous-titre intégré")
+        put("addExternalSrtVtt", "Ajouter .srt / .vtt externe")
+        put("loadSrtVtt", "Charger .srt / .vtt")
+        put("defaultLabel", "Défaut")
+        put("defaultAudioTrack", "Piste audio par défaut")
+        put("lockUiDesc", "Verrouiller l’interface")
+        put("rotateScreenDesc", "Pivoter l’écran")
+        put("aspectRatioDesc", "Format d’image")
+        put("closeVideoPlayerDesc", "Fermer le lecteur vidéo")
+        put("unlockScreenDesc", "Déverrouiller l’écran")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "Rechercher dans le coffre...")
+        put("searchWalletDesc", "Rechercher")
+        put("addFilesWalletDesc", "Ajouter des fichiers")
+        put("walletEmptyCompact", "Vide · Masqué de Glimpse")
+        put("unlockingVault", "Ouverture du coffre...")
+        put("walletEmptyTitle", "Votre Coffre privé est vide")
+        put("walletEmptyDesc", "Les fichiers ajoutés ici sont isolés et n’apparaissent jamais dans Fichiers, Catégories ou Recherche.")
+        put("addFiles", "Ajouter des fichiers")
+        put("noMatchingWalletFiles", "Aucun fichier correspondant")
+        put("addFilesToWalletTitle", "Ajouter au Coffre")
+        put("walletItemOptionsDesc", "Options")
+        put("moveOut", "Sortir")
+        put("deletePermanently", "Supprimer définitivement")
+        put("moveOutPublic", "Retirer du stockage public")
+        put("moveOutPublicOnSub", "Supprime l’original pour le masquer partout")
+        put("moveOutPublicOffSub", "Conserve une copie dans le dossier d’origine")
+        put("selectFilesToAdd", "Sélectionner des fichiers")
+        put("changeWalletPasskey", "Changer le code")
+        put("setWalletPasskey", "Définir le code")
+        put("walletPasskeySub", "Utilisé pour déverrouiller le Coffre privé.")
+        put("currentPasskey", "Code actuel")
+        put("newPasskey", "Nouveau code (4+ car.)")
+        put("confirmPasskey", "Confirmer le code")
+        put("errCurrentPasskey", "Code actuel incorrect")
+        put("errPasskeyLength", "Au moins 4 caractères")
+        put("errPasskeyMismatch", "Les codes ne correspondent pas")
+        put("errIncorrectPasskey", "Code incorrect")
+        put("unlockPrivateWallet", "Déverrouiller le Coffre")
+        put("enterPasskey", "Saisir le code")
+        put("openingFile", "Ouverture...")
+        put("unableToReadFile", "Impossible de lire le fichier.")
+        put("findInFilePlaceholder", "Chercher dans le fichier...")
+        put("searchInFileDesc", "Chercher")
+        put("moreOptionsDesc", "Plus d’options")
+        put("noMatches", "Aucun résultat")
+        put("prevMatchDesc", "Précédent")
+        put("nextMatchDesc", "Suivant")
+        put("lineSingular", "ligne")
+        put("linePlural", "lignes")
+        put("editedSuffix", " · Modifié")
+        put("editingSuffix", " · Édition")
+        put("showLineNumbers", "Numéros de ligne")
+        put("editLock", "Verrou d’édition")
+        put("lockedLabel", "Verrouillé")
+        put("unlockedLabel", "Déverrouillé")
+        put("copyAllText", "Tout copier")
+        put("unsavedChanges", "Modifications non enregistrées")
+        put("openingPdf", "Ouverture du PDF...")
+        put("openingDoc", "Ouverture du document...")
+        put("openingPres", "Ouverture de la présentation...")
+        put("viewAs", "Mode d’affichage")
+        put("viewContinuous", "Continu")
+        put("viewSingle", "Page")
+        put("markup", "Annotation")
+        put("compressPdf", "Compresser PDF")
+        put("exportIn", "Exporter en")
+        put("exportAsPdf", "Exporter en PDF")
+        put("print", "Imprimer")
+        put("systemPrint", "Système")
+        put("findInPdf", "Chercher dans PDF...")
+        put("findInDoc", "Chercher dans doc...")
+        put("findInPres", "Chercher dans diapos...")
+        put("pdfSettingsDesc", "Paramètres document")
+        put("searching", "Recherche...")
+        put("highlight", "Surligner")
+        put("tableLabel", "Tableau")
+        put("blockLabel", "Bloc")
+        put("elementLabel", "Élément")
+        put("allLabel", "Tout")
+        put("copyTable", "Copier tableau")
+        put("copyText", "Copier texte")
+        put("textBlockLabel", "Bloc texte")
+        put("imageLabel", "Image")
+        put("compressLight", "Légère")
+        put("compressLightDetail", "Haute netteté · 130 DPI")
+        put("compressBalanced", "Équilibrée")
+        put("compressBalancedDetail", "Recommandée · 105 DPI")
+        put("compressMax", "Maximale")
+        put("compressMaxDetail", "Taille minimale · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Document Word (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "Présentation PowerPoint (.pptx)")
+        put("exportTxt", "Texte brut")
+        put("exportTxtDetail", "Fichier texte (.txt)")
+        put("toolPen", "Stylo")
+        put("toolHighlight", "Surligneur")
+        put("toolPointer", "Pointeur")
+        put("toolEraser", "Gomme")
+        put("sizeS", "Taille S")
+        put("sizeM", "Taille M")
+        put("sizeL", "Taille L")
+        put("prevPageDesc", "Page précédente")
+        put("nextPageDesc", "Page suivante")
+        put("toastShizukuAuthorized", "Shizuku autorisé")
+        put("toastShizukuDenied", "Autorisation Shizuku refusée")
+        put("toastRootModeEnabled", "Mode Root (Shizuku) activé")
+        put("toastRootModeDisabled", "Mode Root désactivé")
+        put("toastShizukuNotInstalled", "Application Shizuku non installée")
+        put("toastNoInternet", "Aucune connexion Internet")
+        put("toastUpToDate", "Glimpse est à jour")
+        put("toastUpdateCheckFailed", "Échec de vérification")
+        put("toastHomeUpdatePromptsOff", "Rappels de mise à jour à l'accueil désactivés")
+        put("toastWalletEnabled", "Coffre privé activé")
+        put("toastWalletDisabled", "Coffre privé désactivé")
+        put("toastWalletPasskeySaved", "Code enregistré")
+        put("toastCouldNotAddFiles", "Impossible d’ajouter les fichiers")
+        put("toastFileMissingWallet", "Fichier manquant dans le coffre")
+        put("toastInstallUnknownApps", "Autorisez « Applis inconnues » pour Glimpse puis revenez")
+        put("toastCacheCleared", "Cache vidé")
+        put("toastSettingsReset", "Paramètres réinitialisés")
+        put("toastWallpaperUpdated", "Fond d’écran mis à jour")
+        put("toastCouldNotLoadImage", "Impossible de charger l’image")
+        put("toastInvalidTtf", "Fichier .ttf invalide ou non supporté")
+        put("toastCustomFontRemoved", "Police supprimée")
+        put("toastKeepOneShortcut", "Gardez au moins 1 raccourci")
+        put("toastMaxEightShortcuts", "Maximum 8 raccourcis")
+        put("toastShortcutsReset", "Raccourcis réinitialisés")
+        put("toastNoAppCanOpen", "Aucune appli ne peut ouvrir ce fichier")
+        put("toastAudioNotFound", "Fichier audio introuvable")
+        put("toastVideoNotFound", "Fichier vidéo introuvable")
+        put("toastSleepTimerPaused", "Lecture mise en pause par le minuteur")
+        put("toastWillPauseAfterTrack", "Pause après ce morceau")
+        put("toastMetadataSaved", "Métadonnées enregistrées")
+        put("toastCouldNotReadLrc", "Lecture .lrc impossible")
+        put("toastCouldNotReadSrt", "Lecture sous-titre .srt / .vtt impossible")
+        put("toastLoadedLyricsEditor", "Paroles chargées dans l’éditeur")
+        put("toastCouldNotReadLyricsFile", "Lecture du fichier paroles impossible")
+        put("toastSelectOneFolderCopy", "Sélectionnez des éléments d’un même dossier")
+        put("toastSelectOneFolderMove", "Sélectionnez des éléments d’un même dossier")
+        put("toastSelectOneFolderZip", "Sélectionnez des éléments d’un même dossier")
+        put("toastFolderCannotInsideSelf", "Un dossier ne peut pas aller dans lui-même")
+        put("toastTransferFailed", "Échec du transfert")
+        put("toastCouldNotShare", "Impossible d’ouvrir le partage")
+        put("toastSelectFilesShare", "Sélectionnez des fichiers à partager")
+        put("toastFolderCreated", "Dossier créé")
+        put("toastFileCreated", "Fichier créé")
+        put("toastRenameFailed", "Échec du renommage")
+        put("toastCompressing", "Compression...")
+        put("toastCompressionFailed", "Échec de compression")
+        put("toastExtractionFailed", "Échec d’extraction (.zip uniquement)")
+        put("toastDeletedForever", "Supprimé définitivement")
+        put("toastRecycleBinEmptied", "Corbeille vidée")
+        put("toastFtpStarted", "Serveur FTP démarré")
+        put("toastFtpStopped", "Serveur FTP arrêté")
+        put("toastCouldNotOpenLink", "Impossible d’ouvrir le lien")
+        put("toastCopiedClipboard", "Copié dans le presse-papiers")
+        put("toastCouldNotCopyText", "Copie impossible")
+        put("toastHighlightedSelection", "Sélection surlignée")
+        put("toastCouldNotExportImage", "Export image impossible")
+        put("toastCouldNotExtractImage", "Extraction image impossible")
+        put("toastDrawMarkupFirstPage", "Annotez une page avant d’enregistrer")
+        put("toastDrawMarkupFirstSlide", "Annotez une diapo avant d’enregistrer")
+        put("toastPrintUnavailable", "Service d’impression indisponible")
+        put("toastCouldNotOpenPrint", "Dialogue d’impression impossible")
+        put("toastCouldNotPrepPdfPrint", "Préparation PDF impression impossible")
+        put("toastCouldNotPrepDocPrint", "Préparation document impression impossible")
+        put("toastCouldNotPrepPresPrint", "Préparation diapos impression impossible")
+        put("toastCouldNotPrepPdfShare", "Préparation PDF partage impossible")
+        put("toastCouldNotPrepDocShare", "Préparation document partage impossible")
+        put("toastCouldNotPrepPresShare", "Préparation diapos partage impossible")
+        put("toastNoSelectableTextPage", "Aucun texte sélectionnable sur cette page")
+        put("toastLargeFileReadOnly", "Fichier volumineux ouvert en lecture seule")
+        put("toastFilesOver4MbLocked", "Fichiers > 4 Mo en lecture seule")
+        put("toastEditUnlocked", "Édition déverrouillée")
+        put("toastEditLocked", "Édition verrouillée")
+        put("toastExportFailed", "Échec d’exportation")
+        put("fmtPaste", "Coller ({1})")
+        put("fmtUsedOutOf", "{0} Go utilisés sur {1} Go")
+        put("fmtFreeGb", "{0} Go libres")
+        put("fmtFreeOfGb", "{0} Go libres sur {1} Go")
+        put("noRecentFilesFound", "Aucun fichier récent trouvé.")
+        put("fmtGbSlice", "Go, {0}")
+        put("fmtColsCount", "{0} col.")
+        put("fmtDaysShort", "{0} j")
+        put("fmtItemsCount", "{0} élém.")
+        put("fmtItemsInBin", "{0} dans la corbeille")
+        put("fmtFilesOver", "Fichiers > {0}")
+        put("fmtSelectedCount", "{0} sél.")
+        put("fmtShortcutLimit", "{0} / 8 sélectionnés. Appuyez ci-dessous.")
+        put("fmtDoneCount", "Terminé ({0})")
+        put("fmtRecycleRetention", "Supprimés définitivement après {0} jours.")
+        put("fmtDeletedAgo", "supprimé {0}")
+        put("fmtFtpCreds", "Utilisateur {0}, mot de passe {1}")
+        put("fmtZipSummary", "{0} élém., {1} compressés")
+        put("fmtExtractTo", "Extraire vers {0}")
+        put("fmtToolLargeFiles", "Plus de {0}")
+        put("fmtBackTo", "← Retour à {0}")
+        put("fmtPinFoldersTitle", "Épingler ({0})")
+        put("fmtInFolder", "Dans {0}")
+        put("fmtSelectedItemsZip", "{0} élément(s)")
+        put("fmtMoveToRecycleBinBody", "Mettre {0} à la corbeille ?")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "Nouveau · {0}")
+        put("fmtDownloadingTag", "Téléchargement {0}...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} est disponible")
+        put("fmtLatestReleaseTag", "Vous avez la dernière version ({0})")
+        put("fmtInstalledVersion", "Installé : v{0} (Build #{1})")
+        put("fmtApkSizeInstalled", "{0}Installé : v{1}")
+        put("fmtBuildOnly", "Build #{0}")
+        put("fmtBuildDownloads", "Build {0} · {1} téléchargements")
+        put("fmtCacheStatus", "{0} en cache · max 30 Mo")
+        put("fmtInstallTag", "Installer {0}")
+        put("fmtTracksCountTitle", "{0} pistes · {1}")
+        put("fmtTimeLeft", "{0} rest.")
+        put("fmtActiveRemaining", "Actif : {0} restant")
+        put("fmtOffsetSeconds", "{0} secondes")
+        put("fmtLoadedSubtitle", "Chargé : {0}")
+        put("fmtMinutes", "{0} minutes")
+        put("fmtLyricsWordSync", "Intégrées / Mots ({0} lignes)")
+        put("fmtLyricsSynced", "{0} · Sync. ({1} lignes)")
+        put("fmtLyricsPlain", "{0} · Texte ({1} lignes)")
+        put("fmtLyricsEmbedded", "Intégrées ({0} lignes)")
+        put("fmtAspectRatio", "Format : {0}")
+        put("fmtBrightness", "Luminosité : {0}%")
+        put("fmtVolume", "Volume : {0}%")
+        put("fmtHiddenFilesCount", "{0} cachés")
+        put("fmtFromLoc", "De {0}")
+        put("fmtAddToWalletMove", "Déplacer {0} vers Coffre")
+        put("fmtAddToWalletCopy", "Copier {0} vers Coffre")
+        put("fmtUnsavedChangesBody", "Enregistrer {0} avant de fermer ?")
+        put("fmtCurrentSize", "Taille actuelle : {0}")
+        put("fmtMinAgo", "il y a {0} min")
+        put("fmtHourAgo", "il y a {0} h")
+        put("fmtDayAgo", "il y a {0} j")
+        put("fmtCopiedOne", "Copié. Ouvrez un dossier et appuyez sur Coller.")
+        put("fmtCopiedMany", "{0} copiés. Ouvrez un dossier et appuyez sur Coller.")
+        put("fmtMoveOne", "Prêt à déplacer. Ouvrez un dossier et appuyez sur Coller.")
+        put("fmtMoveMany", "{0} prêts à déplacer. Ouvrez un dossier et Coller.")
+        put("fmtToastUpdateTag", "Mise à jour {0} disponible")
+        put("fmtToastRestoredOut", "{0} sorti du coffre")
+        put("fmtToastCouldNotRestore", "Restauration impossible : {0}")
+        put("fmtToastDeletedName", "{0} supprimé")
+        put("fmtToastDownloadFailed", "Échec : {0}")
+        put("fmtToastCouldNotInstallApk", "Installation impossible : {0}")
+        put("fmtToastFontSet", "Police : {0}")
+        put("fmtToastUnpinned", "{0} désépinglé")
+        put("fmtToastPinned", "{0} épinglé")
+        put("fmtToastUnablePlay", "Lecture impossible : {0}")
+        put("fmtToastLyricsLoaded", "Paroles chargées ({0} lignes)")
+        put("fmtToastMovedCount", "{0} déplacé(s)")
+        put("fmtToastPastedCount", "{0} collé(s)")
+        put("fmtToastCouldNotCreate", "Création impossible : {0}")
+        put("fmtToastAlreadyExists", "« {0} » existe déjà")
+        put("fmtToastRenamedTo", "Renommé en {0}")
+        put("fmtToastCreatedZip", "{0} créé")
+        put("fmtToastExtracting", "Extraction de {0}...")
+        put("fmtToastExtractedTo", "Extrait vers {0}")
+        put("fmtToastRestoredItem", "{0} restauré")
+        put("fmtToastFtpError", "FTP : {0}")
+        put("fmtToastSaveFailed", "Erreur : {0}")
+        put("fmtToastSavedName", "{0} enregistré")
+        put("fmtToastCopiedAllLines", "Copié ({0} lignes)")
+        put("fmtToastHighlightEl", "{0} surligné")
+        put("fmtToastCompressionFailed", "Erreur compression : {0}")
+        put("fmtToastExportFailed", "Erreur export : {0}")
+        put("fmtToastViewMode", "Vue : {0}")
+        put("openFullLyricsDesc", "Ouvrir paroles complètes")
+        put("prevTrackDesc", "Piste précédente")
+        put("nextTrackDesc", "Piste suivante")
+        put("playDesc", "Lire")
+        put("pauseDesc", "Pause")
+        put("pausedDesc", "En pause")
+        put("queueTab", "File")
+        put("delayLyricsDesc", "Retarder paroles 0,1 s")
+        put("advanceLyricsDesc", "Avancer paroles 0,1 s")
+        put("unableToOpenPdf", "Impossible d'ouvrir le PDF")
+        put("unableToRenderPdf", "Impossible d'afficher ce PDF.")
+        put("unableToOpenDoc", "Impossible d'ouvrir le document")
+        put("unableToRenderDoc", "Impossible d'afficher ce document.")
+        put("unableToOpenPres", "Impossible d'ouvrir la présentation")
+        put("unableToRenderPres", "Impossible d'afficher cette présentation.")
+        put("prevSlideDesc", "Diapositive précédente")
+        put("nextSlideDesc", "Diapositive suivante")
+        put("saveAnnotatedPdfDesc", "Enregistrer le PDF annoté")
+        put("saveMarkedPdfDesc", "Enregistrer le PDF marqué")
+        put("clearSelectionDesc", "Effacer la sélection")
+        put("textBoxLabel", "Zone de texte")
+        put("shapeLabel", "Forme")
+        put("toastCopiedTable", "Tableau copié")
+        put("toastCopiedText", "Texte copié")
+        put("preparingImage", "Préparation de l'image...")
+        put("savingImage", "Enregistrement de l'image...")
+        put("savingAnnotatedPdf", "Enregistrement du PDF annoté...")
+        put("compressingPdf", "Compression du PDF...")
+        put("preparingPdfPrint", "Préparation de l'impression PDF...")
+        put("preparingPagesPrint", "Préparation des pages...")
+        put("preparingSlidesPrint", "Préparation des diapositives...")
+        put("preparingPdfShare", "Préparation du partage PDF...")
+        put("preparingMarkedPdfShare", "Préparation du PDF annoté...")
+        put("exportingToPdf", "Export en PDF...")
+        put("errGeneric", "erreur")
+        put("errUnableReachGithub", "Impossible de joindre GitHub")
+        put("errFailedUpdateMetadata", "Échec mise à jour des métadonnées")
+        put("errNetworkError", "erreur réseau")
+        put("errFailedShort", "échec")
+        put("fmtPageNum", "Page {0}")
+        put("fmtSlideNum", "Diapo {0}")
+        put("fmtSavedName", "Enregistré : {0}")
+        put("fmtSavedSizeReduction", "Enregistré : {0} ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "Enregistré : {0} ({1})")
+        put("fmtExportedName", "Exporté : {0}")
+        put("fmtSavingPageProgress", "Enregistrement page {0} / {1}...")
+        put("fmtCompressingPageProgress", "Compression page {0} / {1}...")
+        put("fmtPreparingPageProgress", "Préparation page {0} / {1}...")
+        put("fmtPreparingSlideProgress", "Préparation diapo {0} / {1}...")
+        put("fmtExportingToFormat", "Export vers {0}...")
+        put("fmtExtractingPageProgress", "Extraction page {0} / {1}...")
+        put("fmtExportingDocxProgress", "Export DOCX {0} / {1}...")
+        put("fmtBuildingSlideProgress", "Création diapo {0} / {1}...")
+        put("fmtExportingPageProgress", "Export page {0} / {1}...")
+        put("fmtExportingSlideProgress", "Export diapo {0} / {1}...")
+        put("fmtToastWalletMovedCount", "{0} fichier(s) déplacé(s) vers le Coffre")
+        put("fmtToastWalletCopiedCount", "{0} fichier(s) copié(s) vers le Coffre")
+        put("fmtToastDeletedCount", "{0} élément(s) supprimé(s)")
+        put("fmtToastMovedRecycleBinCount", "{0} élément(s) mis à la corbeille")
+    }
+}
 
-val GermanStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "Start",
-    tabBrowse = "Ordner",
-    tabSettings = "Einstellungen",
-    tabSearch = "Suche",
-    tabMore = "Mehr",
-    back = "Zurück",
-    close = "Schließen",
-    cancel = "Abbrechen",
-    save = "Speichern",
-    saving = "Speichern...",
-    done = "Fertig",
-    create = "Erstellen",
-    delete = "Löschen",
-    deleteForever = "Endgültig löschen",
-    rename = "Umbenennen",
-    copy = "Kopieren",
-    move = "Verschieben",
-    zip = "Zippen",
-    share = "Teilen",
-    openWith = "Öffnen mit",
-    openExternally = "Extern öffnen",
-    selectAll = "Alle",
-    clear = "Leeren",
-    loading = "Laden...",
-    loadingFile = "Datei wird geöffnet...",
-    reset = "Zurücksetzen",
-    retry = "Wiederholen",
-    change = "Ändern",
-    remove = "Entfernen",
-    edit = "Bearbeiten",
-    unlock = "Entsperren",
-    show = "Zeigen",
-    hide = "Verbergen",
-    onLabel = "Ein",
-    offLabel = "Aus",
-    enabledLabel = "Aktiviert",
-    disabledLabel = "Deaktiviert",
-    grantedLabel = "Erteilt",
-    requiredLabel = "Erforderlich",
-    selectedLabel = "Ausgewählt",
-    undo = "Rückgängig",
-    redo = "Wiederholen",
-    discard = "Verwerfen",
-    folderLabel = "Ordner",
-    foldersLabel = "Ordner",
-    fileLabel = "Datei",
-    allItemsLabel = "Alle",
-    internalStorage = "Interner Speicher",
-    internalShort = "Intern",
-    rootFsLabel = "Root (/)",
-    rootShort = "Root",
-    newFolderOrFileDesc = "Neuer Ordner oder Datei",
-    clearSearchDesc = "Suche leeren",
-    storageAccessTitle = "Dateizugriff erlauben",
-    storageAccessBody = "Glimpse benötigt die Berechtigung zum Durchsuchen und Verwalten deiner Dateien auf diesem Gerät.",
-    openSettingsBtn = "Einstellungen öffnen",
-    storageAccessToastHint = "Öffne Einstellungen > Apps > Spezieller Zugriff > Zugriff auf alle Dateien für Glimpse",
-    clearClipboardDesc = "Zwischenablage leeren",
-    catImages = "Bilder",
-    catVideos = "Videos",
-    catApks = "APKs",
-    catArchives = "Archive",
-    catDownloads = "Downloads",
-    catDocuments = "Dokumente",
-    catAudio = "Audio",
-    catLargeFiles = "Groß",
-    catLast7Days = "Letzte 7 Tage",
-    catRecent = "Zuletzt",
-    catThisWeek = "Diese Woche",
-    sortNewest = "Neueste",
-    sortOldest = "Älteste",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "Auto",
-    themeLight = "Hell",
-    themeDark = "Dunkel",
-    wallAurora = "Aurora",
-    wallOcean = "Ozean",
-    wallSunset = "Abendrot",
-    wallNebula = "Nebula",
-    wallForest = "Wald",
-    wallMinimal = "Minimal",
-    cornerCrisp = "Kantig",
-    cornerSoft = "Weich",
-    cornerPill = "Rund",
-    romanizeOff = "Aus",
-    romanizeUnderEachLine = "Unter jeder Zeile",
-    romanizeInstead = "Anstelle",
-    repeatOff = "Aus",
-    repeatAll = "Alle wiederholen",
-    repeatOne = "Einen wiederholen",
-    aspectFit = "Einpassen",
-    aspectCrop = "Zuschneiden",
-    aspectStretch = "Strecken",
-    languageSystem = "System",
-    languageEnglishName = "Englisch",
-    languageHindiName = "Hindi",
-    languageSpanishName = "Spanisch",
-    languageFrenchName = "Französisch",
-    languageGermanName = "Deutsch",
-    languagePortugueseName = "Portugiesisch",
-    quickCategories = "Schnellkategorien",
-    customizeShortcutsTitle = "Kurzbefehle anpassen",
-    customizeShortcutsDesc = "Wähle bis zu 8 Kurzbefehle für die Startseite.",
-    customizeShortcutsReorderDesc = "Bis zu 8 Kurzbefehle wählen. Mit Pfeilen sortieren.",
-    quickCategoryShortcutSub = "Schnellzugriff Kategorie",
-    allExtraToolsSub = "Alle zusätzlichen Werkzeuge",
-    wirelessWifiTransferSub = "Kabellose WLAN-Übertragung",
-    modifiedIn7DaysSub = "In den letzten 7 Tagen geändert",
-    resetDefaults = "Standard wiederherstellen",
-    pinnedFolders = "Angeheftete Ordner",
-    pinBtn = "Anheften",
-    pinnedBtn = "Angeheftet",
-    unpinBtn = "Lösen",
-    pinToHome = "An Startseite anheften",
-    pinTitle = "+ Anheften",
-    pasteHere = "Hier einfügen",
-    switchViewDesc = "Ansicht wechseln",
-    cancelSelectionDesc = "Auswahl aufheben",
-    pinFolderDesc = "Ordner anheften",
-    viewAllRecentDesc = "Alle aktuellen anzeigen",
-    recentTitle = "Zuletzt",
-    moreFoldersTitle = "Mehr",
-    noSubfoldersHere = "Keine Unterordner vorhanden.",
-    emptyFolder = "Leerer Ordner",
-    nothingHereYet = "Hier ist noch nichts.",
-    browseRootBtn = "Root (/) durchsuchen",
-    storageAnalytics = "Speicheranalyse",
-    gbUsedLabel = "GB belegt",
-    sliceApps = "Apps",
-    sliceImages = "Bilder",
-    sliceVideos = "Videos",
-    sliceAudio = "Audio",
-    sliceArchives = "Archive",
-    sliceDocuments = "Dokumente",
-    sliceOther = "Andere",
-    sliceSystem = "System",
-    searchPlaceholder = "Dateien, Ordner, Kategorien suchen",
-    searchEmptyPrompt = "Tippe zum Suchen in Dateien, Ordnern und Kategorien.",
-    searchNoMatches = "Keine Treffer. Probiere einen kürzeren Begriff.",
-    runningLabel = "Läuft",
-    stoppedLabel = "Gestoppt",
-    toolArchivesSub = "Prüfen & entpacken",
-    toolCompressTitle = "Komprimieren",
-    toolCompressSub = ".zip-Archiv erstellen",
-    toolThisWeekSub = "In 7 Tagen geändert",
-    recycleBin = "Papierkorb",
-    emptyingRecycleBin = "Papierkorb wird geleert...",
-    recycleBinEmpty = "Der Papierkorb ist leer. Gelöschte Dateien warten hier auf Wiederherstellung.",
-    restoreAction = "Wiederherstellen",
-    emptyRecycleBin = "Papierkorb leeren",
-    ftpServer = "FTP-Server",
-    wirelessTransfer = "Kabellose Übertragung",
-    ftpRunningDesc = "Server läuft",
-    ftpStoppedDesc = "Server gestoppt",
-    ftpWifiHint = "Gib diese Adresse im Dateimanager deines PCs im selben WLAN ein.",
-    ftpDisabledHint = "Aktiviere den Server, um den internen Speicher im WLAN freizugeben.",
-    zipEmptyOrUnsupported = "Leeres oder nicht unterstütztes Archiv (nur .zip).",
-    extractHere = "Hier entpacken",
-    loadingImage = "Bild wird geladen...",
-    unableToLoadImage = "Bild konnte nicht geladen werden.",
-    secAppearanceTitle = "Darstellung",
-    secAppearanceSub = "Design, Sprache, Schriftart, Hintergrund & Glas",
-    secLayoutTitle = "Layout & Navigation",
-    secLayoutSub = "Startbildschirm, Spalten, Dichte & Startleisten",
-    secBehaviorTitle = "Speicher & Verhalten",
-    secBehaviorSub = "Versteckte Dateien, Endungen, Größen & Papierkorb",
-    secPowerToolsTitle = "Profi-Tools & FTP",
-    secPowerToolsSub = "Privater Tresor, FTP-Server & Entpacken",
-    secAppDevTitle = "App & Entwickler",
-    secAppDevSub = "Updates, Dhruvil Govani, Root (Shizuku) & Cache",
-    themeLabelTitle = "Design",
-    appLanguage = "Sprache",
-    appLanguageSheetDesc = "App-Sprache sofort umschalten.",
-    chooseLanguageDesc = "Sprache wählen",
-    appFont = "Schriftart",
-    chooseAppFontDesc = "Schriftart wählen",
-    appFontSheetDesc = "Gilt in ganz Glimpse (Musikplayer nutzt Poppins).",
-    appFontSample = "Zwölf Boxkämpfer · 128 GB",
-    customFontFallback = "Eigene Schriftart",
-    importedTtfSample = "Importierte .ttf · 128 GB",
-    replaceTtfFont = ".ttf-Schrift ersetzen",
-    importTtfFont = ".ttf-Schrift importieren",
-    removeCustomFontDesc = "Eigene Schrift entfernen",
-    wallpaperLabel = "Hintergrund",
-    choosePhoto = "Foto wählen",
-    wallpaperDim = "Abdunklung",
-    glassStyle = "Glasstil",
-    glassPresetClear = "Klares Glas",
-    glassPresetSoft = "Weiches Glas",
-    glassPresetFrosted = "Mattiert",
-    liquidRefraction = "Flüssige Brechung",
-    glassBlur = "Glas-Unschärfe",
-    glassOpacity = "Glas-Deckkraft",
-    cornerStyle = "Eckenstil",
-    accentPresets = "Akzentfarben",
-    customAccentHue = "Eigener Akzent",
-    lyricsFontSize = "Songtext-Größe",
-    romanizeLyrics = "Songtext romanisieren",
-    chooseRomanizeDesc = "Romanisierung wählen",
-    startScreen = "Startbildschirm",
-    gridColumns = "Rasterspalten",
-    compactListDensity = "Kompakte Liste",
-    compactListSub = "Mehr Dateien in der Listenansicht zeigen",
-    homeRecentCarousel = "Zuletzt-Karussell",
-    homePinnedBar = "Angeheftete Ordnerleiste",
-    showHiddenFiles = "Versteckte Dateien",
-    showHiddenSub = "Dotfiles und versteckte Ordner anzeigen",
-    showFileExtensions = "Dateiendungen zeigen",
-    showExtensionsSub = "Endungen wie .pdf, .apk, .mp4 anzeigen",
-    calcFolderSizes = "Ordnergrößen berechnen",
-    calcFolderSizesSub = "Größe rekursiv beim Durchsuchen berechnen",
-    largeFilesThreshold = "Schwellenwert große Dateien",
-    confirmBeforeDelete = "Vor Löschen bestätigen",
-    confirmDeleteSub = "Vor Verschieben in Papierkorb fragen",
-    emptyBinAfter = "Papierkorb leeren nach",
-    privateWallet = "Privater Tresor",
-    enablePrivateWallet = "Privaten Tresor aktivieren",
-    enableWalletSub = "Dateien in einem geschützten Tresor verbergen",
-    changePasskey = "Passcode ändern",
-    setupPasskey = "Passcode einrichten",
-    passkeyConfigured = "Passcode eingerichtet",
-    passkeyRequiredSub = "Vor dem Öffnen erforderlich",
-    openWalletDesc = "Privaten Tresor öffnen",
-    ftpPortLabel = "FTP-Port (1024–65535)",
-    ftpPortError = "Port zwischen 1024 und 65535 eingeben",
-    ftpUserLabel = "FTP-Benutzer",
-    ftpPasswordLabel = "FTP-Passwort",
-    defaultExtractFolder = "Zielordner Entpacken",
-    appTagline = "Flüssigglas-Dateimanager & Hi-Res-Musikplayer",
-    appUpdates = "App-Updates",
-    checkingReleases = "Suche GitHub-Releases...",
-    checkGithubPrompt = "Auf GitHub nach dem neuesten APK suchen",
-    installApk = "APK installieren",
-    downloadAndInstall = "Herunterladen & Installieren",
-    downloading = "Lade herunter...",
-    recheck = "Erneut prüfen",
-    checkForUpdates = "Nach Updates suchen",
-    checking = "Prüfe...",
-    neverPromptHome = "Nie auf Startseite fragen",
-    neverPromptHomeSub = "Update-Hinweise auf Startseite ausblenden",
-    aboutGlimpse = "Über Glimpse",
-    pkgLabel = "Paket",
-    frameworkLabel = "Framework",
-    frameworkValue = "Natives Kotlin · Jetpack Compose",
-    mediaEngineLabel = "Media-Engine",
-    mediaEngineValue = "Hi-Res FLAC/PCM · Wort-Sync-Texte",
-    githubRepoLabel = "GitHub-Repo",
-    soleDeveloper = "Alleiniger Entwickler",
-    devRoleSubtitle = "Ersteller, Designer & Android-Entwickler",
-    advancedAndRoot = "Erweitert & Root",
-    rootModeShizuku = "Root-Modus (Shizuku)",
-    rootModeSub = "/ Root, Android/data & OBB über Shizuku öffnen",
-    shizukuStatus = "Shizuku-Status",
-    shizukuConnectedRoot = "Verbunden · Root (UID 0)",
-    shizukuConnectedShell = "Verbunden · ADB (UID 2000)",
-    shizukuConnecting = "Verbinde mit Shizuku...",
-    shizukuAdbHint = "Shizuku läuft über ADB (Android/data & OBB frei). Für vollen / Root-Zugriff mit Root/Sui starten.",
-    shizukuPermRequired = "Berechtigung nötig",
-    shizukuNotRunning = "Shizuku läuft nicht",
-    shizukuNotInstalled = "Shizuku nicht installiert",
-    authorizeShizuku = "Shizuku autorisieren",
-    openShizuku = "Shizuku öffnen",
-    downloadShizuku = "Shizuku herunterladen",
-    maintenance = "Wartung",
-    allFilesAccess = "Zugriff auf alle Dateien",
-    thumbMediaCache = "Vorschaubild- & Mediencache",
-    cacheEmptyLimit = "Leer · 30 MB Limit",
-    clearCache = "Cache leeren",
-    resetAllSettings = "Alle Einstellungen zurücksetzen",
-    inspectAction = "Ansehen",
-    extractAction = "Entpacken",
-    createNew = "Neu erstellen",
-    newFolderDefault = "Neuer Ordner",
-    newFileDefault = "Neue Datei.txt",
-    createZipArchive = ".zip-Archiv erstellen",
-    compressCurrentFolder = "Aktuellen Ordner komprimieren",
-    compressBtn = "Komprimieren",
-    moveToRecycleBinTitle = "In den Papierkorb?",
-    updateAvailable = "Update verfügbar",
-    updateChangelogFallback = "Eine neuere Version von Glimpse ist auf GitHub verfügbar.",
-    downloadingApk = "APK wird geladen...",
-    updateNow = "Jetzt aktualisieren",
-    later = "Später",
-    neverOnHome = "Nie auf Start",
-    nowPlaying = "Aktueller Titel",
-    playingQueue = "Warteschlange",
-    noLyrics = "Kein Text",
-    activeStopsEndTrack = "Aktiv: Stoppt am Ende des Titels",
-    unknownArtist = "Unbekannter Künstler",
-    unknownLabel = "Unbekannt",
-    unknownAlbum = "Unbekanntes Album",
-    backgroundPlay = "Hintergrundwiedergabe",
-    bgPlayOnSub = "Beim Verlassen weiterspielen",
-    bgPlayOffSub = "Beim Zurückgehen stoppen (Standard)",
-    bgPill = "HG",
-    sleepTimer = "Schlaf-Timer",
-    endOfCurrentTrack = "Ende des aktuellen Titels",
-    speedAndPitch = "Tempo & Tonhöhe",
-    playbackSpeed = "Geschwindigkeit",
-    pitchLabel = "Tonhöhe",
-    resetSpeed = "Reset 1.0x",
-    romanizeInfoDesc = "Umschrift von Hindi und anderen Schriften in lateinische Buchstaben",
-    metadataTitle = "Metadaten",
-    trackInfoFallback = "Titelinfo",
-    loadLrc = ".lrc laden",
-    pickLrcSub = "Externe Textdatei wählen",
-    lyricsSyncOffset = "Songtext-Versatz",
-    loopMode = "Wiederholung",
-    shareAudio = "Audio teilen",
-    shuffleOn = "Zufall Ein",
-    shuffleOff = "Zufall Aus",
-    addLrcLyrics = ".lrc-Text hinzufügen",
-    noEmbeddedOrLrcLyrics = "Keine eingebetteten oder .lrc-Texte gefunden.",
-    audioMetadataTitle = "Audio-Metadaten",
-    editTags = "Tags bearbeiten",
-    editMetadata = "Metadaten bearbeiten",
-    loadingTags = "Lade Tags...",
-    coverArtwork = "Coverbild",
-    coverPreviewDesc = "Covervorschau",
-    noEmbeddedCover = "Kein eingebettetes Cover",
-    fieldTitle = "Titel",
-    fieldArtist = "Künstler",
-    fieldAlbum = "Album",
-    fieldAlbumArtist = "Albumkünstler",
-    fieldYear = "Jahr",
-    fieldGenre = "Genre",
-    fieldTrackNum = "Titel #",
-    fieldDiscNum = "CD #",
-    fieldComposer = "Komponist",
-    fieldComment = "Kommentar",
-    fieldLyrics = "Songtext",
-    fieldFormat = "Format",
-    fieldDuration = "Dauer",
-    fieldFileSize = "Größe",
-    fieldLocation = "Pfad",
-    phTrackTitle = "Titelname",
-    phArtistName = "Künstlername",
-    phAlbumName = "Albumname",
-    phAlbumArtist = "Albumkünstler (optional)",
-    phGenre = "Pop, Rock, Indie...",
-    phTrackNum = "1 oder 1/12",
-    phDiscNum = "1 oder 1/2",
-    phComposer = "Komponist (optional)",
-    phComment = "Notiz oder Kommentar (optional)",
-    phLyrics = "[00:12.34] LRC oder Klartext zum Einbetten eingeben...",
-    importLrc = ".lrc importieren",
-    embeddedLyricsLabel = "Eingebettete Texte (LRC / Text)",
-    turnOff = "Ausschalten",
-    noneLabel = "Keine",
-    playAsAudio = "Als Audio abspielen",
-    audioMenuLabel = "Audio",
-    audioTrackMenu = "Audiospur",
-    subtitlesMenu = "Untertitel",
-    repeatMenu = "Wiederholen",
-    repeatOneShort = "Eins",
-    repeatAllShort = "Alle",
-    speedMenu = "Tempo",
-    noAudioTracksFound = "Keine Audiospuren gefunden",
-    noSubtitlesFound = "Keine Untertitel gefunden",
-    addExternalSrtVtt = "Externe .srt / .vtt laden",
-    loadSrtVtt = ".srt / .vtt laden",
-    defaultLabel = "Standard",
-    defaultAudioTrack = "Standard-Audiospur",
-    lockUiDesc = "UI sperren",
-    rotateScreenDesc = "Bildschirm drehen",
-    aspectRatioDesc = "Seitenverhältnis",
-    closeVideoPlayerDesc = "Videoplayer schließen",
-    unlockScreenDesc = "Entsperren",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "Im Tresor suchen...",
-    searchWalletDesc = "Tresor durchsuchen",
-    addFilesWalletDesc = "Dateien hinzufügen",
-    walletEmptyCompact = "Leer · In Glimpse verborgen",
-    unlockingVault = "Tresor wird entsperrt...",
-    walletEmptyTitle = "Dein Privater Tresor ist leer",
-    walletEmptyDesc = "Hier abgelegte Dateien sind isoliert und erscheinen niemals in Ordnern, Kategorien oder Suche.",
-    addFiles = "Dateien hinzufügen",
-    noMatchingWalletFiles = "Keine Treffer im Tresor",
-    addFilesToWalletTitle = "Zum Tresor hinzufügen",
-    walletItemOptionsDesc = "Tresor-Optionen",
-    moveOut = "Herausholen",
-    deletePermanently = "Endgültig löschen",
-    moveOutPublic = "Aus öffentlichem Speicher entfernen",
-    moveOutPublicOnSub = "Entfernt Original, damit es nirgends sichtbar ist",
-    moveOutPublicOffSub = "Behält eine Kopie im Originalordner",
-    selectFilesToAdd = "Dateien wählen",
-    changeWalletPasskey = "Passcode ändern",
-    setWalletPasskey = "Passcode festlegen",
-    walletPasskeySub = "Zum Entsperren deines Privaten Tresors.",
-    currentPasskey = "Aktueller Passcode",
-    newPasskey = "Neuer Passcode (4+ Zeichen)",
-    confirmPasskey = "Passcode bestätigen",
-    errCurrentPasskey = "Aktueller Passcode falsch",
-    errPasskeyLength = "Mindestens 4 Zeichen",
-    errPasskeyMismatch = "Passcodes stimmen nicht überein",
-    errIncorrectPasskey = "Falscher Passcode",
-    unlockPrivateWallet = "Tresor entsperren",
-    enterPasskey = "Passcode eingeben",
-    openingFile = "Datei öffnen...",
-    unableToReadFile = "Datei konnte nicht gelesen werden.",
-    findInFilePlaceholder = "In Datei suchen...",
-    searchInFileDesc = "Suchen",
-    moreOptionsDesc = "Weitere Optionen",
-    noMatches = "Keine Treffer",
-    prevMatchDesc = "Vorheriger",
-    nextMatchDesc = "Nächster",
-    lineSingular = "Zeile",
-    linePlural = "Zeilen",
-    editedSuffix = " · Bearbeitet",
-    editingSuffix = " · Bearbeiten",
-    showLineNumbers = "Zeilennummern",
-    editLock = "Schreibschutz",
-    lockedLabel = "Gesperrt",
-    unlockedLabel = "Entsperrt",
-    copyAllText = "Alles kopieren",
-    unsavedChanges = "Ungespeicherte Änderungen",
-    openingPdf = "Öffne PDF...",
-    openingDoc = "Öffne Dokument...",
-    openingPres = "Öffne Präsentation...",
-    viewAs = "Ansicht",
-    viewContinuous = "Fortlaufend",
-    viewSingle = "Einzeln",
-    markup = "Markieren",
-    compressPdf = "PDF komprimieren",
-    exportIn = "Exportieren als",
-    exportAsPdf = "Als PDF exportieren",
-    print = "Drucken",
-    systemPrint = "System",
-    findInPdf = "Im PDF suchen...",
-    findInDoc = "Im Dokument suchen...",
-    findInPres = "In Folien suchen...",
-    pdfSettingsDesc = "Dokumenteinstellungen",
-    searching = "Suche...",
-    highlight = "Hervorheben",
-    tableLabel = "Tabelle",
-    blockLabel = "Block",
-    elementLabel = "Element",
-    allLabel = "Alle",
-    copyTable = "Tabelle kopieren",
-    copyText = "Text kopieren",
-    textBlockLabel = "Textblock",
-    imageLabel = "Bild",
-    compressLight = "Leicht",
-    compressLightDetail = "Hohe Schärfe · 130 DPI",
-    compressBalanced = "Ausgewogen",
-    compressBalancedDetail = "Empfohlen · 105 DPI",
-    compressMax = "Maximal",
-    compressMaxDetail = "Kleinste Datei · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Word-Dokument (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "PowerPoint-Folien (.pptx)",
-    exportTxt = "Klartext",
-    exportTxtDetail = "Textdatei (.txt)",
-    toolPen = "Stift",
-    toolHighlight = "Marker",
-    toolPointer = "Zeiger",
-    toolEraser = "Radierer",
-    sizeS = "Größe S",
-    sizeM = "Größe M",
-    sizeL = "Größe L",
-    prevPageDesc = "Vorherige Seite",
-    nextPageDesc = "Nächste Seite",
-    toastShizukuAuthorized = "Shizuku autorisiert",
-    toastShizukuDenied = "Shizuku abgelehnt",
-    toastRootModeEnabled = "Root-Modus (Shizuku) aktiviert",
-    toastRootModeDisabled = "Root-Modus deaktiviert",
-    toastShizukuNotInstalled = "Shizuku-App nicht installiert",
-    toastNoInternet = "Keine Internetverbindung",
-    toastUpToDate = "Glimpse ist aktuell",
-    toastUpdateCheckFailed = "Update-Prüfung fehlgeschlagen",
-    toastWalletEnabled = "Privater Tresor aktiviert",
-    toastWalletDisabled = "Privater Tresor deaktiviert",
-    toastWalletPasskeySaved = "Passcode gespeichert",
-    toastCouldNotAddFiles = "Dateien konnten nicht hinzugefügt werden",
-    toastFileMissingWallet = "Datei im Tresor fehlt",
-    toastInstallUnknownApps = "Erlaube „Unbekannte Apps“ für Glimpse und kehre zurück",
-    toastHomeUpdatePromptsOff = "Update-Hinweise deaktiviert",
-    toastCacheCleared = "Cache geleert",
-    toastSettingsReset = "Einstellungen zurückgesetzt",
-    toastWallpaperUpdated = "Hintergrund aktualisiert",
-    toastCouldNotLoadImage = "Bild konnte nicht geladen werden",
-    toastInvalidTtf = "Ungültige oder nicht unterstützte .ttf-Datei",
-    toastCustomFontRemoved = "Eigene Schrift entfernt",
-    toastKeepOneShortcut = "Mindestens 1 Kurzbefehl behalten",
-    toastMaxEightShortcuts = "Maximal 8 Kurzbefehle erlaubt",
-    toastShortcutsReset = "Kurzbefehle zurückgesetzt",
-    toastNoAppCanOpen = "Keine App kann diese Datei öffnen",
-    toastAudioNotFound = "Audiodatei nicht gefunden",
-    toastVideoNotFound = "Videodatei nicht gefunden",
-    toastSleepTimerPaused = "Wiedergabe durch Timer pausiert",
-    toastWillPauseAfterTrack = "Pausiert nach aktuellem Titel",
-    toastMetadataSaved = "Metadaten gespeichert",
-    toastCouldNotReadLrc = ".lrc-Datei nicht lesbar",
-    toastCouldNotReadSrt = ".srt / .vtt Untertitel nicht lesbar",
-    toastLoadedLyricsEditor = "Songtext geladen",
-    toastCouldNotReadLyricsFile = "Textdatei nicht lesbar",
-    toastSelectOneFolderCopy = "Elemente aus einem Ordner wählen",
-    toastSelectOneFolderMove = "Elemente aus einem Ordner wählen",
-    toastSelectOneFolderZip = "Elemente aus einem Ordner wählen",
-    toastFolderCannotInsideSelf = "Ordner kann nicht in sich selbst",
-    toastTransferFailed = "Übertragung fehlgeschlagen",
-    toastCouldNotShare = "Teilen fehlgeschlagen",
-    toastSelectFilesShare = "Dateien zum Teilen wählen",
-    toastFolderCreated = "Ordner erstellt",
-    toastFileCreated = "Datei erstellt",
-    toastRenameFailed = "Umbenennen fehlgeschlagen",
-    toastCompressing = "Komprimiere...",
-    toastCompressionFailed = "Komprimierung fehlgeschlagen",
-    toastExtractionFailed = "Entpacken fehlgeschlagen (nur .zip)",
-    toastDeletedForever = "Endgültig gelöscht",
-    toastRecycleBinEmptied = "Papierkorb geleert",
-    toastFtpStarted = "FTP-Server gestartet",
-    toastFtpStopped = "FTP-Server gestoppt",
-    toastCouldNotOpenLink = "Link konnte nicht geöffnet werden",
-    toastCopiedClipboard = "Kopiert",
-    toastCouldNotCopyText = "Kopieren fehlgeschlagen",
-    toastHighlightedSelection = "Auswahl markiert",
-    toastCouldNotExportImage = "Bildexport fehlgeschlagen",
-    toastCouldNotExtractImage = "Bildextraktion fehlgeschlagen",
-    toastDrawMarkupFirstPage = "Zuerst auf einer Seite zeichnen",
-    toastDrawMarkupFirstSlide = "Zuerst auf einer Folie zeichnen",
-    toastPrintUnavailable = "Druckdienst nicht verfügbar",
-    toastCouldNotOpenPrint = "Druckdialog konnte nicht geöffnet werden",
-    toastCouldNotPrepPdfPrint = "PDF-Druckvorbereitung fehlgeschlagen",
-    toastCouldNotPrepDocPrint = "Dokumentdruckvorbereitung fehlgeschlagen",
-    toastCouldNotPrepPresPrint = "Foliendruckvorbereitung fehlgeschlagen",
-    toastCouldNotPrepPdfShare = "PDF-Freigabe fehlgeschlagen",
-    toastCouldNotPrepDocShare = "Dokumentfreigabe fehlgeschlagen",
-    toastCouldNotPrepPresShare = "Folienfreigabe fehlgeschlagen",
-    toastNoSelectableTextPage = "Kein auswählbarer Text auf dieser Seite",
-    toastLargeFileReadOnly = "Große Datei schreibgeschützt geöffnet",
-    toastFilesOver4MbLocked = "Dateien > 4 MB sind schreibgeschützt",
-    toastEditUnlocked = "Bearbeitung entsperrt",
-    toastEditLocked = "Bearbeitung gesperrt",
-    toastExportFailed = "Export fehlgeschlagen",
-    fmtPaste = "Einfügen ({1})",
-    fmtUsedOutOf = "{0} GB von {1} GB belegt",
-    fmtFreeGb = "{0} GB frei",
-    fmtFreeOfGb = "{0} GB frei von {1} GB",
-    noRecentFilesFound = "Keine aktuellen Dateien gefunden.",
-    fmtGbSlice = "GB, {0}",
-    fmtColsCount = "{0} Sp.",
-    fmtDaysShort = "{0} T",
-    fmtItemsCount = "{0} Obj.",
-    fmtItemsInBin = "{0} im Papierkorb",
-    fmtFilesOver = "Dateien über {0}",
-    fmtSelectedCount = "{0} gew.",
-    fmtShortcutLimit = "{0} / 8 gewählt. Tippe auf Kategorien oder Tools unten.",
-    fmtDoneCount = "Fertig ({0})",
-    fmtRecycleRetention = "Nach {0} Tagen endgültig gelöscht.",
-    fmtDeletedAgo = "gelöscht {0}",
-    fmtFtpCreds = "Benutzer {0}, Passwort {1}",
-    fmtZipSummary = "{0} Objekte, {1} komprimiert",
-    fmtExtractTo = "Nach {0} entpacken",
-    fmtToolLargeFiles = "Über {0}",
-    fmtBackTo = "← Zurück zu {0}",
-    fmtPinFoldersTitle = "Ordner anheften ({0})",
-    fmtInFolder = "In {0}",
-    fmtSelectedItemsZip = "{0} ausgewählte Elemente",
-    fmtMoveToRecycleBinBody = "{0} in den Papierkorb verschieben?",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "Neu · {0}",
-    fmtDownloadingTag = "Lade {0}...",
-    fmtUpdateAvailableTag = "Glimpse {0} verfügbar",
-    fmtLatestReleaseTag = "Aktuelle Version installiert ({0})",
-    fmtInstalledVersion = "Installiert: v{0} (Build #{1})",
-    fmtApkSizeInstalled = "{0}Installiert: v{1}",
-    fmtBuildDownloads = "Build #{0} · {1} Downloads",
-    fmtBuildOnly = "Build #{0}",
-    fmtCacheStatus = "{0} im Cache · 30 MB Limit",
-    fmtInstallTag = "{0} installieren",
-    fmtTracksCountTitle = "{0} Titel · {1}",
-    fmtTimeLeft = "noch {0}",
-    fmtActiveRemaining = "Aktiv: noch {0}",
-    fmtOffsetSeconds = "{0} Sek.",
-    fmtLoadedSubtitle = "Geladen: {0}",
-    fmtMinutes = "{0} Minuten",
-    fmtLyricsWordSync = "Eingebettet / Wort-Sync ({0} Z.)",
-    fmtLyricsSynced = "{0} · Sync ({1} Z.)",
-    fmtLyricsPlain = "{0} · Text ({1} Z.)",
-    fmtLyricsEmbedded = "Eingebettet ({0} Z.)",
-    fmtAspectRatio = "Format: {0}",
-    fmtBrightness = "Helligkeit: {0}%",
-    fmtVolume = "Lautstärke: {0}%",
-    fmtHiddenFilesCount = "{0} versteckte Dateien",
-    fmtFromLoc = "Aus {0}",
-    fmtAddToWalletMove = "{0} in Tresor verschieben",
-    fmtAddToWalletCopy = "{0} in Tresor kopieren",
-    fmtUnsavedChangesBody = "Änderungen in {0} speichern?",
-    fmtCurrentSize = "Aktuelle Größe: {0}",
-    fmtMinAgo = "vor {0} Min.",
-    fmtHourAgo = "vor {0} Std.",
-    fmtDayAgo = "vor {0} T.",
-    fmtCopiedOne = "Kopiert. Ordner öffnen und Einfügen tippen.",
-    fmtCopiedMany = "{0} kopiert. Ordner öffnen und Einfügen tippen.",
-    fmtMoveOne = "Bereit zum Verschieben. Einfügen in Zielordner.",
-    fmtMoveMany = "{0} bereit zum Verschieben. Einfügen im Zielordner.",
-    fmtToastUpdateTag = "Update {0} verfügbar",
-    fmtToastRestoredOut = "{0} wiederhergestellt",
-    fmtToastCouldNotRestore = "Fehler bei {0}",
-    fmtToastDeletedName = "{0} gelöscht",
-    fmtToastDownloadFailed = "Download fehlgeschlagen: {0}",
-    fmtToastCouldNotInstallApk = "Installer fehlgeschlagen: {0}",
-    fmtToastFontSet = "Schrift: {0}",
-    fmtToastUnpinned = "{0} gelöst",
-    fmtToastPinned = "{0} angeheftet",
-    fmtToastUnablePlay = "Abspielen fehlgeschlagen: {0}",
-    fmtToastLyricsLoaded = "Songtext geladen ({0} Zeilen)",
-    fmtToastMovedCount = "{0} verschoben",
-    fmtToastPastedCount = "{0} eingefügt",
-    fmtToastCouldNotCreate = "Erstellen fehlgeschlagen: {0}",
-    fmtToastAlreadyExists = "„{0}“ existiert bereits",
-    fmtToastRenamedTo = "Umbenannt in {0}",
-    fmtToastCreatedZip = "{0} erstellt",
-    fmtToastExtracting = "Entpacke {0}...",
-    fmtToastExtractedTo = "Entpackt nach {0}",
-    fmtToastRestoredItem = "{0} wiederhergestellt",
-    fmtToastFtpError = "FTP: {0}",
-    fmtToastSaveFailed = "Fehler: {0}",
-    fmtToastSavedName = "{0} gespeichert",
-    fmtToastCopiedAllLines = "Kopiert ({0} Zeilen)",
-    fmtToastHighlightEl = "{0} markiert",
-    fmtToastCompressionFailed = "Komprimierung: {0}",
-    fmtToastExportFailed = "Export: {0}",
-    fmtToastViewMode = "Ansicht: {0}",
-    fmtSystemDefaultLang = "System ({0})",
-    openFullLyricsDesc = "Vollständigen Liedtext öffnen",
-    prevTrackDesc = "Vorheriger Titel",
-    nextTrackDesc = "Nächster Titel",
-    playDesc = "Wiedergabe",
-    pauseDesc = "Pause",
-    pausedDesc = "Pausiert",
-    queueTab = "Warteschlange",
-    delayLyricsDesc = "Text +0,1s verzögern",
-    advanceLyricsDesc = "Text -0,1s vorziehen",
-    unableToOpenPdf = "PDF konnte nicht geöffnet werden",
-    unableToRenderPdf = "Dieses PDF kann nicht gerendert werden.",
-    unableToOpenDoc = "Dokument konnte nicht geöffnet werden",
-    unableToRenderDoc = "Dieses Dokument kann nicht gerendert werden.",
-    unableToOpenPres = "Präsentation konnte nicht geöffnet werden",
-    unableToRenderPres = "Diese Präsentation kann nicht gerendert werden.",
-    prevSlideDesc = "Vorherige Folie",
-    nextSlideDesc = "Nächste Folie",
-    saveAnnotatedPdfDesc = "Kommentiertes PDF speichern",
-    saveMarkedPdfDesc = "Markiertes PDF speichern",
-    clearSelectionDesc = "Auswahl aufheben",
-    textBoxLabel = "Textfeld",
-    shapeLabel = "Form",
-    toastCopiedTable = "Tabelle kopiert",
-    toastCopiedText = "Text kopiert",
-    preparingImage = "Bild wird vorbereitet...",
-    savingImage = "Bild wird gespeichert...",
-    savingAnnotatedPdf = "Kommentiertes PDF speichern...",
-    compressingPdf = "PDF wird komprimiert...",
-    preparingPdfPrint = "PDF für Druck vorbereiten...",
-    preparingPagesPrint = "Seiten für Druck vorbereiten...",
-    preparingSlidesPrint = "Folien für Druck vorbereiten...",
-    preparingPdfShare = "PDF zum Teilen vorbereiten...",
-    preparingMarkedPdfShare = "Markiertes PDF zum Teilen vorbereiten...",
-    exportingToPdf = "Als PDF exportieren...",
-    errGeneric = "Fehler",
-    errUnableReachGithub = "GitHub nicht erreichbar",
-    errFailedUpdateMetadata = "Metadaten konnten nicht aktualisiert werden",
-    errNetworkError = "Netzwerkfehler",
-    errFailedShort = "fehlgeschlagen",
-    fmtPageNum = "Seite {0}",
-    fmtSlideNum = "Folie {0}",
-    fmtSavedName = "{0} gespeichert",
-    fmtSavedSizeReduction = "{0} gespeichert ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "{0} gespeichert ({1})",
-    fmtExportedName = "{0} exportiert",
-    fmtSavingPageProgress = "Speichere Seite {0} / {1}...",
-    fmtCompressingPageProgress = "Komprimiere Seite {0} / {1}...",
-    fmtPreparingPageProgress = "Bereite Seite {0} / {1} vor...",
-    fmtPreparingSlideProgress = "Bereite Folie {0} / {1} vor...",
-    fmtExportingToFormat = "Exportiere nach {0}...",
-    fmtExtractingPageProgress = "Extrahiere Seite {0} / {1}...",
-    fmtExportingDocxProgress = "Exportiere DOCX {0} / {1}...",
-    fmtBuildingSlideProgress = "Erstelle Folie {0} / {1}...",
-    fmtExportingPageProgress = "Exportiere Seite {0} / {1}...",
-    fmtExportingSlideProgress = "Exportiere Folie {0} / {1}...",
-    fmtToastWalletMovedCount = "{0} Datei(en) in Safe verschoben",
-    fmtToastWalletCopiedCount = "{0} Datei(en) in Safe kopiert",
-    fmtToastDeletedCount = "{0} Element(e) gelöscht",
-    fmtToastMovedRecycleBinCount = "{0} in Papierkorb verschoben"
-)
+val FrenchStrings: AppStrings by lazy { AppStrings(FrenchMap, EnglishMap) }
 
-val PortugueseStrings = AppStrings(
-    appName = "Glimpse",
-    tabHome = "Início",
-    tabBrowse = "Pastas",
-    tabSettings = "Ajustes",
-    tabSearch = "Buscar",
-    tabMore = "Mais",
-    back = "Voltar",
-    close = "Fechar",
-    cancel = "Cancelar",
-    save = "Salvar",
-    saving = "Salvando...",
-    done = "Concluir",
-    create = "Criar",
-    delete = "Excluir",
-    deleteForever = "Excluir para sempre",
-    rename = "Renomear",
-    copy = "Copiar",
-    move = "Mover",
-    zip = "Compactar",
-    share = "Compartilhar",
-    openWith = "Abrir com",
-    openExternally = "Abrir fora",
-    selectAll = "Tudo",
-    clear = "Limpar",
-    loading = "Carregando...",
-    loadingFile = "Abrindo arquivo...",
-    reset = "Redefinir",
-    retry = "Tentar novamente",
-    change = "Alterar",
-    remove = "Remover",
-    edit = "Editar",
-    unlock = "Desbloquear",
-    show = "Mostrar",
-    hide = "Ocultar",
-    onLabel = "Ligado",
-    offLabel = "Desligado",
-    enabledLabel = "Ativado",
-    disabledLabel = "Desativado",
-    grantedLabel = "Concedido",
-    requiredLabel = "Necessário",
-    selectedLabel = "Selecionado",
-    undo = "Desfazer",
-    redo = "Refazer",
-    discard = "Descartar",
-    folderLabel = "Pasta",
-    foldersLabel = "Pastas",
-    fileLabel = "Arquivo",
-    allItemsLabel = "Todos",
-    internalStorage = "Armazenamento interno",
-    internalShort = "Interno",
-    rootFsLabel = "Raiz (/)",
-    rootShort = "Raiz",
-    newFolderOrFileDesc = "Nova pasta ou arquivo",
-    clearSearchDesc = "Limpar busca",
-    storageAccessTitle = "Permitir acesso aos arquivos",
-    storageAccessBody = "O Glimpse precisa de permissão para navegar e gerenciar pastas e mídias neste dispositivo.",
-    openSettingsBtn = "Abrir configurações",
-    storageAccessToastHint = "Abra Configurações > Apps > Acesso especial > Acesso a todos os arquivos e permita o Glimpse",
-    clearClipboardDesc = "Limpar área de transferência",
-    catImages = "Imagens",
-    catVideos = "Vídeos",
-    catApks = "APKs",
-    catArchives = "Arquivos",
-    catDownloads = "Downloads",
-    catDocuments = "Documentos",
-    catAudio = "Áudio",
-    catLargeFiles = "Grandes",
-    catLast7Days = "Últimos 7 dias",
-    catRecent = "Recentes",
-    catThisWeek = "Esta semana",
-    sortNewest = "Recente",
-    sortOldest = "Antigo",
-    sortAZ = "A-Z",
-    sortZA = "Z-A",
-    themeAuto = "Auto",
-    themeLight = "Claro",
-    themeDark = "Escuro",
-    wallAurora = "Aurora",
-    wallOcean = "Oceano",
-    wallSunset = "Pôr do sol",
-    wallNebula = "Nebulosa",
-    wallForest = "Floresta",
-    wallMinimal = "Mínimo",
-    cornerCrisp = "Reto",
-    cornerSoft = "Suave",
-    cornerPill = "Pílula",
-    romanizeOff = "Não",
-    romanizeUnderEachLine = "Abaixo de cada linha",
-    romanizeInstead = "Substituir",
-    repeatOff = "Não",
-    repeatAll = "Repetir tudo",
-    repeatOne = "Repetir uma",
-    aspectFit = "Ajustar",
-    aspectCrop = "Cortar",
-    aspectStretch = "Esticar",
-    languageSystem = "Sistema",
-    languageEnglishName = "Inglês",
-    languageHindiName = "Hindi",
-    languageSpanishName = "Espanhol",
-    languageFrenchName = "Francês",
-    languageGermanName = "Alemão",
-    languagePortugueseName = "Português",
-    quickCategories = "Categorias rápidas",
-    customizeShortcutsTitle = "Personalizar atalhos",
-    customizeShortcutsDesc = "Escolha até 8 atalhos para a tela inicial.",
-    customizeShortcutsReorderDesc = "Escolha até 8 atalhos para o Início. Use as setas para ordenar.",
-    quickCategoryShortcutSub = "Atalho rápido de categoria",
-    allExtraToolsSub = "Todas as ferramentas extras",
-    wirelessWifiTransferSub = "Transferência sem fio Wi‑Fi",
-    modifiedIn7DaysSub = "Alterados nos últimos 7 dias",
-    resetDefaults = "Restaurar padrões",
-    pinnedFolders = "Pastas fixadas",
-    pinBtn = "Fixar",
-    pinnedBtn = "Fixada",
-    unpinBtn = "Desafixar",
-    pinToHome = "Fixar no Início",
-    pinTitle = "+ Fixar",
-    pasteHere = "Colar aqui",
-    switchViewDesc = "Alternar visualização",
-    cancelSelectionDesc = "Cancelar seleção",
-    pinFolderDesc = "Fixar pasta",
-    viewAllRecentDesc = "Ver recentes",
-    recentTitle = "Recentes",
-    moreFoldersTitle = "Mais",
-    noSubfoldersHere = "Sem subpastas aqui.",
-    emptyFolder = "Pasta vazia",
-    nothingHereYet = "Nada aqui ainda.",
-    browseRootBtn = "Explorar Raiz (/)",
-    storageAnalytics = "Análise de armazenamento",
-    gbUsedLabel = "GB usados",
-    sliceApps = "Apps",
-    sliceImages = "Imagens",
-    sliceVideos = "Vídeos",
-    sliceAudio = "Áudio",
-    sliceArchives = "Arquivos",
-    sliceDocuments = "Documentos",
-    sliceOther = "Outros",
-    sliceSystem = "Sistema",
-    searchPlaceholder = "Buscar arquivos, pastas, categorias",
-    searchEmptyPrompt = "Digite para buscar arquivos, pastas e categorias.",
-    searchNoMatches = "Nenhum resultado. Tente um termo menor.",
-    runningLabel = "Ativo",
-    stoppedLabel = "Parado",
-    toolArchivesSub = "Inspecionar e extrair",
-    toolCompressTitle = "Compactar",
-    toolCompressSub = "Criar arquivo .zip",
-    toolThisWeekSub = "Alterados em 7 dias",
-    recycleBin = "Lixeira",
-    emptyingRecycleBin = "Esvaziando Lixeira...",
-    recycleBinEmpty = "A Lixeira está vazia. Itens excluídos aguardam aqui até serem restaurados.",
-    restoreAction = "Restaurar",
-    emptyRecycleBin = "Esvaziar Lixeira",
-    ftpServer = "Servidor FTP",
-    wirelessTransfer = "Transferência sem fio",
-    ftpRunningDesc = "Servidor em execução",
-    ftpStoppedDesc = "Servidor parado",
-    ftpWifiHint = "Digite este endereço no gerenciador de arquivos do PC na mesma rede Wi‑Fi.",
-    ftpDisabledHint = "Ative o servidor para compartilhar o armazenamento interno pelo Wi‑Fi.",
-    zipEmptyOrUnsupported = "Arquivo vazio ou formato incompatível (suporta .zip).",
-    extractHere = "Extrair aqui",
-    loadingImage = "Carregando imagem...",
-    unableToLoadImage = "Não foi possível carregar a imagem.",
-    secAppearanceTitle = "Aparência",
-    secAppearanceSub = "Tema, idioma, fonte, papel de parede e vidro líquido",
-    secLayoutTitle = "Layout e navegação",
-    secLayoutSub = "Tela inicial, colunas, densidade e barras",
-    secBehaviorTitle = "Armazenamento e comportamento",
-    secBehaviorSub = "Ocultos, extensões, tamanhos e Lixeira",
-    secPowerToolsTitle = "Ferramentas e FTP",
-    secPowerToolsSub = "Cofre privado, servidor FTP e extração",
-    secAppDevTitle = "App e desenvolvedor",
-    secAppDevSub = "Atualizações, Dhruvil Govani, root (Shizuku) e cache",
-    themeLabelTitle = "Tema",
-    appLanguage = "Idioma",
-    appLanguageSheetDesc = "Altere o idioma do aplicativo imediatamente.",
-    chooseLanguageDesc = "Escolher idioma",
-    appFont = "Fonte do app",
-    chooseAppFontDesc = "Escolher fonte",
-    appFontSheetDesc = "Aplica em todo o app (o player mantém Poppins).",
-    appFontSample = "Blitz rápido na web · 128 GB",
-    customFontFallback = "Fonte personalizada",
-    importedTtfSample = ".ttf importada · 128 GB",
-    replaceTtfFont = "Substituir fonte .ttf",
-    importTtfFont = "Importar fonte .ttf",
-    removeCustomFontDesc = "Remover fonte",
-    wallpaperLabel = "Papel de parede",
-    choosePhoto = "Escolher foto",
-    wallpaperDim = "Escurecer fundo",
-    glassStyle = "Estilo do vidro",
-    glassPresetClear = "Líquido claro",
-    glassPresetSoft = "Líquido suave",
-    glassPresetFrosted = "Fosco",
-    liquidRefraction = "Refração líquida",
-    glassBlur = "Desfoque",
-    glassOpacity = "Opacidade do vidro",
-    cornerStyle = "Estilo dos cantos",
-    accentPresets = "Cores de destaque",
-    customAccentHue = "Matiz personalizada",
-    lyricsFontSize = "Tamanho das letras",
-    romanizeLyrics = "Romanizar letras",
-    chooseRomanizeDesc = "Escolher romanização",
-    startScreen = "Tela inicial",
-    gridColumns = "Colunas da grade",
-    compactListDensity = "Lista compacta",
-    compactListSub = "Mostrar mais arquivos na visualização em lista",
-    homeRecentCarousel = "Carrossel de recentes",
-    homePinnedBar = "Barra de pastas fixadas",
-    showHiddenFiles = "Mostrar arquivos ocultos",
-    showHiddenSub = "Exibir arquivos iniciados por ponto e ocultos",
-    showFileExtensions = "Mostrar extensões",
-    showExtensionsSub = "Exibir sufixos como .pdf, .apk, .mp4",
-    calcFolderSizes = "Calcular tamanho das pastas",
-    calcFolderSizesSub = "Calcular tamanho recursivo ao navegar",
-    largeFilesThreshold = "Limite de arquivos grandes",
-    confirmBeforeDelete = "Confirmar exclusão",
-    confirmDeleteSub = "Confirmar antes de mover para a Lixeira",
-    emptyBinAfter = "Esvaziar lixeira após",
-    privateWallet = "Cofre privado",
-    enablePrivateWallet = "Ativar Cofre privado",
-    enableWalletSub = "Oculte arquivos em um cofre protegido por senha",
-    changePasskey = "Alterar senha",
-    setupPasskey = "Configurar senha",
-    passkeyConfigured = "Senha configurada",
-    passkeyRequiredSub = "Necessária para abrir o cofre",
-    openWalletDesc = "Abrir Cofre privado",
-    ftpPortLabel = "Porta FTP (1024–65535)",
-    ftpPortError = "Informe uma porta entre 1024 e 65535",
-    ftpUserLabel = "Usuário FTP",
-    ftpPasswordLabel = "Senha FTP",
-    defaultExtractFolder = "Pasta padrão de extração",
-    appTagline = "Gerenciador vidro líquido e player Hi-Res",
-    appUpdates = "Atualizações",
-    checkingReleases = "Verificando versões no GitHub...",
-    checkGithubPrompt = "Verificar o APK mais recente no GitHub",
-    installApk = "Instalar APK",
-    downloadAndInstall = "Baixar e instalar",
-    downloading = "Baixando...",
-    recheck = "Verificar novamente",
-    checkForUpdates = "Buscar atualizações",
-    checking = "Verificando...",
-    neverPromptHome = "Não perguntar no Início",
-    neverPromptHomeSub = "Ocultar avisos de atualização no Início",
-    aboutGlimpse = "Sobre o Glimpse",
-    pkgLabel = "Pacote",
-    frameworkLabel = "Framework",
-    frameworkValue = "Kotlin nativo · Jetpack Compose",
-    mediaEngineLabel = "Motor de mídia",
-    mediaEngineValue = "Hi-Res FLAC/PCM · Letras por palavra",
-    githubRepoLabel = "Repo GitHub",
-    soleDeveloper = "Desenvolvedor único",
-    devRoleSubtitle = "Criador, designer e dev Android",
-    advancedAndRoot = "Avançado e Root",
-    rootModeShizuku = "Modo Root (Shizuku)",
-    rootModeSub = "Explorar /, Android/data e OBB via Shizuku",
-    shizukuStatus = "Status do Shizuku",
-    shizukuConnectedRoot = "Conectado · Root (UID 0)",
-    shizukuConnectedShell = "Conectado · ADB (UID 2000)",
-    shizukuConnecting = "Conectando ao Shizuku...",
-    shizukuAdbHint = "Shizuku está via ADB (Android/data e OBB liberados). Inicie com Root/Sui para acesso / completo.",
-    shizukuPermRequired = "Permissão necessária",
-    shizukuNotRunning = "Shizuku parado",
-    shizukuNotInstalled = "Shizuku não instalado",
-    authorizeShizuku = "Autorizar Shizuku",
-    openShizuku = "Abrir Shizuku",
-    downloadShizuku = "Baixar Shizuku",
-    maintenance = "Manutenção",
-    allFilesAccess = "Acesso total aos arquivos",
-    thumbMediaCache = "Cache de miniaturas e mídia",
-    cacheEmptyLimit = "Vazio · limite 30 MB",
-    clearCache = "Limpar cache",
-    resetAllSettings = "Restaurar todas as configurações",
-    inspectAction = "Inspecionar",
-    extractAction = "Extrair",
-    createNew = "Criar novo",
-    newFolderDefault = "Nova pasta",
-    newFileDefault = "Novo arquivo.txt",
-    createZipArchive = "Criar arquivo .zip",
-    compressCurrentFolder = "Compactar pasta atual",
-    compressBtn = "Compactar",
-    moveToRecycleBinTitle = "Mover para a Lixeira?",
-    updateAvailable = "Atualização disponível",
-    updateChangelogFallback = "Uma versão mais recente do Glimpse está pronta no GitHub.",
-    downloadingApk = "Baixando APK...",
-    updateNow = "Atualizar agora",
-    later = "Depois",
-    neverOnHome = "Nunca no Início",
-    nowPlaying = "Reproduzindo",
-    playingQueue = "Fila de reprodução",
-    noLyrics = "Sem letra",
-    activeStopsEndTrack = "Ativo: Para ao fim da faixa",
-    unknownArtist = "Artista desconhecido",
-    unknownLabel = "Desconhecido",
-    unknownAlbum = "Álbum desconhecido",
-    backgroundPlay = "Segundo plano",
-    bgPlayOnSub = "Continuar tocando ao sair",
-    bgPlayOffSub = "Pausar ao voltar (padrão)",
-    bgPill = "SP",
-    sleepTimer = "Temporizador",
-    endOfCurrentTrack = "Fim da faixa atual",
-    speedAndPitch = "Velocidade e tom",
-    playbackSpeed = "Velocidade",
-    pitchLabel = "Tom",
-    resetSpeed = "Padrão 1.0x",
-    romanizeInfoDesc = "Translitera hindi e outras escritas para o alfabeto latino",
-    metadataTitle = "Metadados",
-    trackInfoFallback = "Info da faixa",
-    loadLrc = "Carregar .lrc",
-    pickLrcSub = "Escolher arquivo de letra",
-    lyricsSyncOffset = "Atraso da letra",
-    loopMode = "Repetição",
-    shareAudio = "Compartilhar áudio",
-    shuffleOn = "Aleatório Sim",
-    shuffleOff = "Aleatório Não",
-    addLrcLyrics = "Adicionar letra .lrc",
-    noEmbeddedOrLrcLyrics = "Nenhuma letra incorporada ou .lrc encontrada.",
-    audioMetadataTitle = "Metadados do áudio",
-    editTags = "Editar tags",
-    editMetadata = "Editar metadados",
-    loadingTags = "Carregando tags...",
-    coverArtwork = "Capa do álbum",
-    coverPreviewDesc = "Prévia da capa",
-    noEmbeddedCover = "Sem capa incorporada",
-    fieldTitle = "Título",
-    fieldArtist = "Artista",
-    fieldAlbum = "Álbum",
-    fieldAlbumArtist = "Artista do álbum",
-    fieldYear = "Ano",
-    fieldGenre = "Gênero",
-    fieldTrackNum = "Faixa #",
-    fieldDiscNum = "Disco #",
-    fieldComposer = "Compositor",
-    fieldComment = "Comentário",
-    fieldLyrics = "Letra",
-    fieldFormat = "Formato",
-    fieldDuration = "Duração",
-    fieldFileSize = "Tamanho",
-    fieldLocation = "Local",
-    phTrackTitle = "Nome da faixa",
-    phArtistName = "Nome do artista",
-    phAlbumName = "Nome do álbum",
-    phAlbumArtist = "Artista do álbum (opcional)",
-    phGenre = "Pop, Rock, Indie...",
-    phTrackNum = "1 ou 1/12",
-    phDiscNum = "1 ou 1/2",
-    phComposer = "Compositor (opcional)",
-    phComment = "Notas ou comentário (opcional)",
-    phLyrics = "[00:12.34] Insira letra LRC ou texto simples...",
-    importLrc = "Importar .lrc",
-    embeddedLyricsLabel = "Letra incorporada (LRC / Texto)",
-    turnOff = "Desligar",
-    noneLabel = "Nenhuma",
-    playAsAudio = "Reproduzir como áudio",
-    audioMenuLabel = "Áudio",
-    audioTrackMenu = "Faixa de áudio",
-    subtitlesMenu = "Legendas",
-    repeatMenu = "Repetir",
-    repeatOneShort = "Uma",
-    repeatAllShort = "Todas",
-    speedMenu = "Velocidade",
-    noAudioTracksFound = "Nenhuma faixa de áudio",
-    noSubtitlesFound = "Nenhuma legenda incorporada",
-    addExternalSrtVtt = "Adicionar .srt / .vtt externo",
-    loadSrtVtt = "Carregar .srt / .vtt",
-    defaultLabel = "Padrão",
-    defaultAudioTrack = "Faixa de áudio padrão",
-    lockUiDesc = "Bloquear tela",
-    rotateScreenDesc = "Girar tela",
-    aspectRatioDesc = "Proporção",
-    closeVideoPlayerDesc = "Fechar player",
-    unlockScreenDesc = "Desbloquear tela",
-    hwDecoderBadge = "HW Dec",
-    searchInWallet = "Buscar no Cofre privado...",
-    searchWalletDesc = "Buscar no cofre",
-    addFilesWalletDesc = "Adicionar ao cofre",
-    walletEmptyCompact = "Vazio · Oculto do Glimpse",
-    unlockingVault = "Abrindo cofre...",
-    walletEmptyTitle = "Seu Cofre privado está vazio",
-    walletEmptyDesc = "Arquivos aqui ficam isolados e nunca aparecem em Pastas, Categorias, Recentes ou Busca.",
-    addFiles = "Adicionar arquivos",
-    noMatchingWalletFiles = "Nenhum arquivo encontrado no cofre",
-    addFilesToWalletTitle = "Adicionar ao Cofre",
-    walletItemOptionsDesc = "Opções",
-    moveOut = "Retirar",
-    deletePermanently = "Excluir para sempre",
-    moveOutPublic = "Remover do armazenamento público",
-    moveOutPublicOnSub = "Remove o original para não aparecer fora",
-    moveOutPublicOffSub = "Mantém uma cópia na pasta original",
-    selectFilesToAdd = "Selecione arquivos",
-    changeWalletPasskey = "Alterar senha",
-    setWalletPasskey = "Definir senha",
-    walletPasskeySub = "Usada para desbloquear o Cofre privado.",
-    currentPasskey = "Senha atual",
-    newPasskey = "Nova senha (4+ car.)",
-    confirmPasskey = "Confirmar senha",
-    errCurrentPasskey = "Senha atual incorreta",
-    errPasskeyLength = "Mínimo 4 caracteres",
-    errPasskeyMismatch = "As senhas não coincidem",
-    errIncorrectPasskey = "Senha incorreta",
-    unlockPrivateWallet = "Desbloquear Cofre",
-    enterPasskey = "Digite a senha",
-    openingFile = "Abrindo arquivo...",
-    unableToReadFile = "Não foi possível ler o arquivo.",
-    findInFilePlaceholder = "Localizar no arquivo...",
-    searchInFileDesc = "Localizar",
-    moreOptionsDesc = "Mais opções",
-    noMatches = "Sem resultados",
-    prevMatchDesc = "Anterior",
-    nextMatchDesc = "Próximo",
-    lineSingular = "linha",
-    linePlural = "linhas",
-    editedSuffix = " · Editado",
-    editingSuffix = " · Editando",
-    showLineNumbers = "Números de linha",
-    editLock = "Bloqueio de edição",
-    lockedLabel = "Bloqueado",
-    unlockedLabel = "Desbloqueado",
-    copyAllText = "Copiar tudo",
-    unsavedChanges = "Alterações não salvas",
-    openingPdf = "Abrindo PDF...",
-    openingDoc = "Abrindo documento...",
-    openingPres = "Abrindo apresentação...",
-    viewAs = "Modo de exibição",
-    viewContinuous = "Contínuo",
-    viewSingle = "Única",
-    markup = "Anotações",
-    compressPdf = "Comprimir PDF",
-    exportIn = "Exportar em",
-    exportAsPdf = "Exportar para PDF",
-    print = "Imprimir",
-    systemPrint = "Sistema",
-    findInPdf = "Buscar no PDF...",
-    findInDoc = "Buscar no documento...",
-    findInPres = "Buscar nos slides...",
-    pdfSettingsDesc = "Ajustes do documento",
-    searching = "Buscando...",
-    highlight = "Destacar",
-    tableLabel = "Tabela",
-    blockLabel = "Bloco",
-    elementLabel = "Elemento",
-    allLabel = "Tudo",
-    copyTable = "Copiar tabela",
-    copyText = "Copiar texto",
-    textBlockLabel = "Bloco de texto",
-    imageLabel = "Imagem",
-    compressLight = "Leve",
-    compressLightDetail = "Alta nitidez · 130 DPI",
-    compressBalanced = "Equilibrada",
-    compressBalancedDetail = "Recomendada · 105 DPI",
-    compressMax = "Máxima",
-    compressMaxDetail = "Menor arquivo · 80 DPI",
-    exportDocx = "DOCX",
-    exportDocxDetail = "Documento Word (.docx)",
-    exportPptx = "PPTX",
-    exportPptxDetail = "Slides PowerPoint (.pptx)",
-    exportTxt = "Texto simples",
-    exportTxtDetail = "Arquivo de texto (.txt)",
-    toolPen = "Caneta",
-    toolHighlight = "Marcador",
-    toolPointer = "Ponteiro",
-    toolEraser = "Borracha",
-    sizeS = "Tam. P",
-    sizeM = "Tam. M",
-    sizeL = "Tam. G",
-    prevPageDesc = "Página anterior",
-    nextPageDesc = "Próxima página",
-    toastShizukuAuthorized = "Shizuku autorizado",
-    toastShizukuDenied = "Permissão Shizuku negada",
-    toastRootModeEnabled = "Modo Root (Shizuku) ativado",
-    toastRootModeDisabled = "Modo Root desativado",
-    toastShizukuNotInstalled = "App Shizuku não instalado",
-    toastNoInternet = "Sem conexão com a internet",
-    toastUpToDate = "O Glimpse está atualizado",
-    toastUpdateCheckFailed = "Falha ao verificar atualizações",
-    toastWalletEnabled = "Cofre privado ativado",
-    toastWalletDisabled = "Cofre privado desativado",
-    toastWalletPasskeySaved = "Senha salva",
-    toastCouldNotAddFiles = "Não foi possível adicionar",
-    toastFileMissingWallet = "Arquivo ausente no cofre",
-    toastInstallUnknownApps = "Permita «Instalar apps desconhecidos» e volte",
-    toastHomeUpdatePromptsOff = "Avisos no Início desativados",
-    toastCacheCleared = "Cache limpo",
-    toastSettingsReset = "Configurações redefinidas",
-    toastWallpaperUpdated = "Papel de parede atualizado",
-    toastCouldNotLoadImage = "Falha ao carregar imagem",
-    toastInvalidTtf = "Arquivo .ttf inválido ou incompatível",
-    toastCustomFontRemoved = "Fonte removida",
-    toastKeepOneShortcut = "Mantenha ao menos 1 atalho",
-    toastMaxEightShortcuts = "Máximo 8 atalhos",
-    toastShortcutsReset = "Atalhos restaurados",
-    toastNoAppCanOpen = "Nenhum app pode abrir este arquivo",
-    toastAudioNotFound = "Áudio não encontrado",
-    toastVideoNotFound = "Vídeo não encontrado",
-    toastSleepTimerPaused = "Temporizador pausou a reprodução",
-    toastWillPauseAfterTrack = "Pausará após esta faixa",
-    toastMetadataSaved = "Metadados salvos",
-    toastCouldNotReadLrc = "Erro ao ler .lrc",
-    toastCouldNotReadSrt = "Erro ao ler legenda .srt / .vtt",
-    toastLoadedLyricsEditor = "Letra carregada no editor",
-    toastCouldNotReadLyricsFile = "Erro ao ler arquivo de letra",
-    toastSelectOneFolderCopy = "Selecione itens de uma só pasta",
-    toastSelectOneFolderMove = "Selecione itens de uma só pasta",
-    toastSelectOneFolderZip = "Selecione itens de uma só pasta",
-    toastFolderCannotInsideSelf = "Pasta não pode ir dentro dela mesma",
-    toastTransferFailed = "Falha na transferência",
-    toastCouldNotShare = "Erro ao compartilhar",
-    toastSelectFilesShare = "Selecione arquivos",
-    toastFolderCreated = "Pasta criada",
-    toastFileCreated = "Arquivo criado",
-    toastRenameFailed = "Erro ao renomear",
-    toastCompressing = "Compactando...",
-    toastCompressionFailed = "Falha na compactação",
-    toastExtractionFailed = "Falha na extração (apenas .zip)",
-    toastDeletedForever = "Excluído permanentemente",
-    toastRecycleBinEmptied = "Lixeira esvaziada",
-    toastFtpStarted = "Servidor FTP iniciado",
-    toastFtpStopped = "Servidor FTP parado",
-    toastCouldNotOpenLink = "Não foi possível abrir o link",
-    toastCopiedClipboard = "Copiado",
-    toastCouldNotCopyText = "Erro ao copiar texto",
-    toastHighlightedSelection = "Seleção destacada",
-    toastCouldNotExportImage = "Erro ao exportar imagem",
-    toastCouldNotExtractImage = "Erro ao extrair imagem",
-    toastDrawMarkupFirstPage = "Desenhe numa página antes de salvar",
-    toastDrawMarkupFirstSlide = "Desenhe num slide antes de salvar",
-    toastPrintUnavailable = "Impressão do sistema indisponível",
-    toastCouldNotOpenPrint = "Erro ao abrir impressão",
-    toastCouldNotPrepPdfPrint = "Erro ao preparar PDF para impressão",
-    toastCouldNotPrepDocPrint = "Erro ao preparar documento para impressão",
-    toastCouldNotPrepPresPrint = "Erro ao preparar slides para impressão",
-    toastCouldNotPrepPdfShare = "Erro ao preparar PDF para compartilhar",
-    toastCouldNotPrepDocShare = "Erro ao preparar documento para compartilhar",
-    toastCouldNotPrepPresShare = "Erro ao preparar slides para compartilhar",
-    toastNoSelectableTextPage = "Sem texto selecionável nesta página",
-    toastLargeFileReadOnly = "Arquivo grande aberto como somente leitura",
-    toastFilesOver4MbLocked = "Arquivos > 4 MB são somente leitura",
-    toastEditUnlocked = "Edição desbloqueada",
-    toastEditLocked = "Edição bloqueada",
-    toastExportFailed = "Erro ao exportar",
-    fmtPaste = "Colar ({1})",
-    fmtUsedOutOf = "{0} GB usados de {1} GB",
-    fmtFreeGb = "{0} GB livres",
-    fmtFreeOfGb = "{0} GB livres de {1} GB",
-    noRecentFilesFound = "Nenhum arquivo recente encontrado.",
-    fmtGbSlice = "GB, {0}",
-    fmtColsCount = "{0} col.",
-    fmtDaysShort = "{0} d",
-    fmtItemsCount = "{0} itens",
-    fmtItemsInBin = "{0} na lixeira",
-    fmtFilesOver = "Arquivos acima de {0}",
-    fmtSelectedCount = "{0} sel.",
-    fmtShortcutLimit = "{0} / 8 selecionados. Toque abaixo.",
-    fmtDoneCount = "Concluir ({0})",
-    fmtRecycleRetention = "Itens removidos para sempre após {0} dias.",
-    fmtDeletedAgo = "excluído {0}",
-    fmtFtpCreds = "Usuário {0}, senha {1}",
-    fmtZipSummary = "{0} itens, {1} compactados",
-    fmtExtractTo = "Extrair para {0}",
-    fmtToolLargeFiles = "Mais de {0}",
-    fmtBackTo = "← Voltar para {0}",
-    fmtPinFoldersTitle = "Fixar pastas ({0})",
-    fmtInFolder = "Em {0}",
-    fmtSelectedItemsZip = "{0} item(ns)",
-    fmtMoveToRecycleBinBody = "Mover {0} para a Lixeira?",
-    fmtUpdateTag = "v{0} → {1}{2}",
-    fmtNewTag = "Novo · {0}",
-    fmtDownloadingTag = "Baixando {0}...",
-    fmtUpdateAvailableTag = "Glimpse {0} disponível",
-    fmtLatestReleaseTag = "Você está na versão mais recente ({0})",
-    fmtInstalledVersion = "Instalado: v{0} (Build #{1})",
-    fmtApkSizeInstalled = "{0}Instalado: v{1}",
-    fmtBuildDownloads = "Build #{0} · {1} downloads",
-    fmtBuildOnly = "Build #{0}",
-    fmtCacheStatus = "{0} em cache · limite 30 MB",
-    fmtInstallTag = "Instalar {0}",
-    fmtTracksCountTitle = "{0} faixas · {1}",
-    fmtTimeLeft = "{0} rest.",
-    fmtActiveRemaining = "Ativo: {0} restante",
-    fmtOffsetSeconds = "{0} segundos",
-    fmtLoadedSubtitle = "Carregada: {0}",
-    fmtMinutes = "{0} minutos",
-    fmtLyricsWordSync = "Incorporada / Palavras ({0} l.)",
-    fmtLyricsSynced = "{0} · Sinc. ({1} l.)",
-    fmtLyricsPlain = "{0} · Texto ({1} l.)",
-    fmtLyricsEmbedded = "Incorporada ({0} l.)",
-    fmtAspectRatio = "Proporção: {0}",
-    fmtBrightness = "Brilho: {0}%",
-    fmtVolume = "Volume: {0}%",
-    fmtHiddenFilesCount = "{0} ocultos",
-    fmtFromLoc = "De {0}",
-    fmtAddToWalletMove = "Mover {0} ao Cofre",
-    fmtAddToWalletCopy = "Copiar {0} ao Cofre",
-    fmtUnsavedChangesBody = "Salvar alterações em {0}?",
-    fmtCurrentSize = "Tamanho atual: {0}",
-    fmtMinAgo = "há {0} min",
-    fmtHourAgo = "há {0} h",
-    fmtDayAgo = "há {0} d",
-    fmtCopiedOne = "Copiado. Abra uma pasta e toque em Colar.",
-    fmtCopiedMany = "{0} copiados. Abra uma pasta e toque em Colar.",
-    fmtMoveOne = "Pronto para mover. Abra uma pasta e toque em Colar.",
-    fmtMoveMany = "{0} prontos para mover. Cole na pasta destino.",
-    fmtToastUpdateTag = "Atualização {0} disponível",
-    fmtToastRestoredOut = "{0} retirado do Cofre",
-    fmtToastCouldNotRestore = "Erro ao restaurar {0}",
-    fmtToastDeletedName = "{0} excluído",
-    fmtToastDownloadFailed = "Falha no download: {0}",
-    fmtToastCouldNotInstallApk = "Erro ao instalar {0}",
-    fmtToastFontSet = "Fonte: {0}",
-    fmtToastUnpinned = "{0} desafixado",
-    fmtToastPinned = "{0} fixado no Início",
-    fmtToastUnablePlay = "Erro ao reproduzir {0}",
-    fmtToastLyricsLoaded = "Letra carregada ({0} linhas)",
-    fmtToastMovedCount = "{0} movido(s)",
-    fmtToastPastedCount = "{0} colado(s)",
-    fmtToastCouldNotCreate = "Erro ao criar {0}",
-    fmtToastAlreadyExists = "'{0}' já existe",
-    fmtToastRenamedTo = "Renomeado para {0}",
-    fmtToastCreatedZip = "Criado {0}",
-    fmtToastExtracting = "Extraindo {0}...",
-    fmtToastExtractedTo = "Extraído para {0}",
-    fmtToastRestoredItem = "{0} restaurado",
-    fmtToastFtpError = "FTP: {0}",
-    fmtToastSaveFailed = "Erro ao salvar: {0}",
-    fmtToastSavedName = "{0} salvo",
-    fmtToastCopiedAllLines = "Texto copiado ({0} linhas)",
-    fmtToastHighlightEl = "{0} destacado",
-    fmtToastCompressionFailed = "Erro: {0}",
-    fmtToastExportFailed = "Erro ao exportar: {0}",
-    fmtToastViewMode = "Exibição: {0}",
-    fmtSystemDefaultLang = "Sistema ({0})",
-    openFullLyricsDesc = "Abrir letra completa",
-    prevTrackDesc = "Faixa anterior",
-    nextTrackDesc = "Próxima faixa",
-    playDesc = "Reproduzir",
-    pauseDesc = "Pausar",
-    pausedDesc = "Pausado",
-    queueTab = "Fila",
-    delayLyricsDesc = "Atrasar letra 0,1s",
-    advanceLyricsDesc = "Adiantar letra 0,1s",
-    unableToOpenPdf = "Não foi possível abrir o PDF",
-    unableToRenderPdf = "Não foi possível exibir este PDF.",
-    unableToOpenDoc = "Não foi possível abrir o documento",
-    unableToRenderDoc = "Não foi possível exibir este documento.",
-    unableToOpenPres = "Não foi possível abrir a apresentação",
-    unableToRenderPres = "Não foi possível exibir esta apresentação.",
-    prevSlideDesc = "Slide anterior",
-    nextSlideDesc = "Próximo slide",
-    saveAnnotatedPdfDesc = "Salvar PDF anotado",
-    saveMarkedPdfDesc = "Salvar PDF marcado",
-    clearSelectionDesc = "Limpar seleção",
-    textBoxLabel = "Caixa de texto",
-    shapeLabel = "Forma",
-    toastCopiedTable = "Tabela copiada",
-    toastCopiedText = "Texto copiado",
-    preparingImage = "Preparando imagem...",
-    savingImage = "Salvando imagem...",
-    savingAnnotatedPdf = "Salvando PDF anotado...",
-    compressingPdf = "Comprimindo PDF...",
-    preparingPdfPrint = "Preparando PDF para imprimir...",
-    preparingPagesPrint = "Preparando páginas para imprimir...",
-    preparingSlidesPrint = "Preparando slides para imprimir...",
-    preparingPdfShare = "Preparando PDF para compartilhar...",
-    preparingMarkedPdfShare = "Preparando PDF marcado...",
-    exportingToPdf = "Exportando para PDF...",
-    errGeneric = "erro",
-    errUnableReachGithub = "Não foi possível acessar o GitHub",
-    errFailedUpdateMetadata = "Falha ao atualizar metadados",
-    errNetworkError = "erro de rede",
-    errFailedShort = "falhou",
-    fmtPageNum = "Página {0}",
-    fmtSlideNum = "Slide {0}",
-    fmtSavedName = "{0} salvo",
-    fmtSavedSizeReduction = "{0} salvo ({1} -> {2}, -{3}%)",
-    fmtSavedWithSize = "{0} salvo ({1})",
-    fmtExportedName = "{0} exportado",
-    fmtSavingPageProgress = "Salvando página {0} / {1}...",
-    fmtCompressingPageProgress = "Comprimindo página {0} / {1}...",
-    fmtPreparingPageProgress = "Preparando página {0} / {1}...",
-    fmtPreparingSlideProgress = "Preparando slide {0} / {1}...",
-    fmtExportingToFormat = "Exportando para {0}...",
-    fmtExtractingPageProgress = "Extraindo página {0} / {1}...",
-    fmtExportingDocxProgress = "Exportando DOCX {0} / {1}...",
-    fmtBuildingSlideProgress = "Criando slide {0} / {1}...",
-    fmtExportingPageProgress = "Exportando página {0} / {1}...",
-    fmtExportingSlideProgress = "Exportando slide {0} / {1}...",
-    fmtToastWalletMovedCount = "{0} arquivo(s) movido(s) ao Cofre",
-    fmtToastWalletCopiedCount = "{0} arquivo(s) copiado(s) ao Cofre",
-    fmtToastDeletedCount = "{0} item(ns) excluído(s)",
-    fmtToastMovedRecycleBinCount = "{0} item(ns) enviado(s) à lixeira"
-)
+private val GermanMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "Start")
+        put("tabBrowse", "Ordner")
+        put("tabSettings", "Einstellungen")
+        put("tabSearch", "Suche")
+        put("tabMore", "Mehr")
+        put("back", "Zurück")
+        put("close", "Schließen")
+        put("cancel", "Abbrechen")
+        put("save", "Speichern")
+        put("saving", "Speichern...")
+        put("done", "Fertig")
+        put("create", "Erstellen")
+        put("delete", "Löschen")
+        put("deleteForever", "Endgültig löschen")
+        put("rename", "Umbenennen")
+        put("copy", "Kopieren")
+        put("move", "Verschieben")
+        put("zip", "Zippen")
+        put("share", "Teilen")
+        put("openWith", "Öffnen mit")
+        put("openExternally", "Extern öffnen")
+        put("selectAll", "Alle")
+        put("clear", "Leeren")
+        put("loading", "Laden...")
+        put("loadingFile", "Datei wird geöffnet...")
+        put("reset", "Zurücksetzen")
+        put("retry", "Wiederholen")
+        put("change", "Ändern")
+        put("remove", "Entfernen")
+        put("edit", "Bearbeiten")
+        put("unlock", "Entsperren")
+        put("show", "Zeigen")
+        put("hide", "Verbergen")
+        put("onLabel", "Ein")
+        put("offLabel", "Aus")
+        put("enabledLabel", "Aktiviert")
+        put("disabledLabel", "Deaktiviert")
+        put("grantedLabel", "Erteilt")
+        put("requiredLabel", "Erforderlich")
+        put("selectedLabel", "Ausgewählt")
+        put("undo", "Rückgängig")
+        put("redo", "Wiederholen")
+        put("discard", "Verwerfen")
+        put("folderLabel", "Ordner")
+        put("foldersLabel", "Ordner")
+        put("fileLabel", "Datei")
+        put("allItemsLabel", "Alle")
+        put("internalStorage", "Interner Speicher")
+        put("internalShort", "Intern")
+        put("rootFsLabel", "Root (/)")
+        put("rootShort", "Root")
+        put("newFolderOrFileDesc", "Neuer Ordner oder Datei")
+        put("clearSearchDesc", "Suche leeren")
+        put("storageAccessTitle", "Dateizugriff erlauben")
+        put("storageAccessBody", "Glimpse benötigt die Berechtigung zum Durchsuchen und Verwalten deiner Dateien auf diesem Gerät.")
+        put("openSettingsBtn", "Einstellungen öffnen")
+        put("storageAccessToastHint", "Öffne Einstellungen > Apps > Spezieller Zugriff > Zugriff auf alle Dateien für Glimpse")
+        put("clearClipboardDesc", "Zwischenablage leeren")
+        put("catImages", "Bilder")
+        put("catVideos", "Videos")
+        put("catApks", "APKs")
+        put("catArchives", "Archive")
+        put("catDownloads", "Downloads")
+        put("catDocuments", "Dokumente")
+        put("catAudio", "Audio")
+        put("catLargeFiles", "Groß")
+        put("catLast7Days", "Letzte 7 Tage")
+        put("catRecent", "Zuletzt")
+        put("catThisWeek", "Diese Woche")
+        put("sortNewest", "Neueste")
+        put("sortOldest", "Älteste")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "Auto")
+        put("themeLight", "Hell")
+        put("themeDark", "Dunkel")
+        put("wallAurora", "Aurora")
+        put("wallOcean", "Ozean")
+        put("wallSunset", "Abendrot")
+        put("wallNebula", "Nebula")
+        put("wallForest", "Wald")
+        put("wallMinimal", "Minimal")
+        put("cornerCrisp", "Kantig")
+        put("cornerSoft", "Weich")
+        put("cornerPill", "Rund")
+        put("romanizeOff", "Aus")
+        put("romanizeUnderEachLine", "Unter jeder Zeile")
+        put("romanizeInstead", "Anstelle")
+        put("repeatOff", "Aus")
+        put("repeatAll", "Alle wiederholen")
+        put("repeatOne", "Einen wiederholen")
+        put("aspectFit", "Einpassen")
+        put("aspectCrop", "Zuschneiden")
+        put("aspectStretch", "Strecken")
+        put("languageEnglishName", "Englisch")
+        put("languageHindiName", "Hindi")
+        put("languageSpanishName", "Spanisch")
+        put("languageFrenchName", "Französisch")
+        put("languageGermanName", "Deutsch")
+        put("languagePortugueseName", "Portugiesisch")
+        put("quickCategories", "Schnellkategorien")
+        put("customizeShortcutsTitle", "Kurzbefehle anpassen")
+        put("customizeShortcutsDesc", "Wähle bis zu 8 Kurzbefehle für die Startseite.")
+        put("customizeShortcutsReorderDesc", "Bis zu 8 Kurzbefehle wählen. Mit Pfeilen sortieren.")
+        put("quickCategoryShortcutSub", "Schnellzugriff Kategorie")
+        put("allExtraToolsSub", "Alle zusätzlichen Werkzeuge")
+        put("wirelessWifiTransferSub", "Kabellose WLAN-Übertragung")
+        put("modifiedIn7DaysSub", "In den letzten 7 Tagen geändert")
+        put("resetDefaults", "Standard wiederherstellen")
+        put("pinnedFolders", "Angeheftete Ordner")
+        put("pinBtn", "Anheften")
+        put("pinnedBtn", "Angeheftet")
+        put("unpinBtn", "Lösen")
+        put("pinToHome", "An Startseite anheften")
+        put("pinTitle", "+ Anheften")
+        put("pasteHere", "Hier einfügen")
+        put("switchViewDesc", "Ansicht wechseln")
+        put("cancelSelectionDesc", "Auswahl aufheben")
+        put("pinFolderDesc", "Ordner anheften")
+        put("viewAllRecentDesc", "Alle aktuellen anzeigen")
+        put("recentTitle", "Zuletzt")
+        put("moreFoldersTitle", "Mehr")
+        put("noSubfoldersHere", "Keine Unterordner vorhanden.")
+        put("emptyFolder", "Leerer Ordner")
+        put("nothingHereYet", "Hier ist noch nichts.")
+        put("browseRootBtn", "Root (/) durchsuchen")
+        put("storageAnalytics", "Speicheranalyse")
+        put("gbUsedLabel", "GB belegt")
+        put("sliceApps", "Apps")
+        put("sliceImages", "Bilder")
+        put("sliceVideos", "Videos")
+        put("sliceAudio", "Audio")
+        put("sliceArchives", "Archive")
+        put("sliceDocuments", "Dokumente")
+        put("sliceOther", "Andere")
+        put("sliceSystem", "System")
+        put("searchPlaceholder", "Dateien, Ordner, Kategorien suchen")
+        put("searchEmptyPrompt", "Tippe zum Suchen in Dateien, Ordnern und Kategorien.")
+        put("searchNoMatches", "Keine Treffer. Probiere einen kürzeren Begriff.")
+        put("runningLabel", "Läuft")
+        put("stoppedLabel", "Gestoppt")
+        put("toolArchivesSub", "Prüfen & entpacken")
+        put("toolCompressTitle", "Komprimieren")
+        put("toolCompressSub", ".zip-Archiv erstellen")
+        put("toolThisWeekSub", "In 7 Tagen geändert")
+        put("recycleBin", "Papierkorb")
+        put("emptyingRecycleBin", "Papierkorb wird geleert...")
+        put("recycleBinEmpty", "Der Papierkorb ist leer. Gelöschte Dateien warten hier auf Wiederherstellung.")
+        put("restoreAction", "Wiederherstellen")
+        put("emptyRecycleBin", "Papierkorb leeren")
+        put("ftpServer", "FTP-Server")
+        put("wirelessTransfer", "Kabellose Übertragung")
+        put("ftpRunningDesc", "Server läuft")
+        put("ftpStoppedDesc", "Server gestoppt")
+        put("ftpWifiHint", "Gib diese Adresse im Dateimanager deines PCs im selben WLAN ein.")
+        put("ftpDisabledHint", "Aktiviere den Server, um den internen Speicher im WLAN freizugeben.")
+        put("zipEmptyOrUnsupported", "Leeres oder nicht unterstütztes Archiv (nur .zip).")
+        put("extractHere", "Hier entpacken")
+        put("loadingImage", "Bild wird geladen...")
+        put("unableToLoadImage", "Bild konnte nicht geladen werden.")
+        put("secAppearanceTitle", "Darstellung")
+        put("secAppearanceSub", "Design, Sprache, Schriftart, Hintergrund & Glas")
+        put("secLayoutTitle", "Layout & Navigation")
+        put("secLayoutSub", "Startbildschirm, Spalten, Dichte & Startleisten")
+        put("secBehaviorTitle", "Speicher & Verhalten")
+        put("secBehaviorSub", "Versteckte Dateien, Endungen, Größen & Papierkorb")
+        put("secPowerToolsTitle", "Profi-Tools & FTP")
+        put("secPowerToolsSub", "Privater Tresor, FTP-Server & Entpacken")
+        put("secAppDevTitle", "App & Entwickler")
+        put("secAppDevSub", "Updates, Dhruvil Govani, Root (Shizuku) & Cache")
+        put("themeLabelTitle", "Design")
+        put("appLanguage", "Sprache")
+        put("appLanguageSheetDesc", "App-Sprache sofort umschalten.")
+        put("chooseLanguageDesc", "Sprache wählen")
+        put("appFont", "Schriftart")
+        put("chooseAppFontDesc", "Schriftart wählen")
+        put("appFontSheetDesc", "Gilt in ganz Glimpse (Musikplayer nutzt Poppins).")
+        put("appFontSample", "Zwölf Boxkämpfer · 128 GB")
+        put("customFontFallback", "Eigene Schriftart")
+        put("importedTtfSample", "Importierte .ttf · 128 GB")
+        put("replaceTtfFont", ".ttf-Schrift ersetzen")
+        put("importTtfFont", ".ttf-Schrift importieren")
+        put("removeCustomFontDesc", "Eigene Schrift entfernen")
+        put("wallpaperLabel", "Hintergrund")
+        put("choosePhoto", "Foto wählen")
+        put("wallpaperDim", "Abdunklung")
+        put("glassStyle", "Glasstil")
+        put("glassPresetClear", "Klares Glas")
+        put("glassPresetSoft", "Weiches Glas")
+        put("glassPresetFrosted", "Mattiert")
+        put("liquidRefraction", "Flüssige Brechung")
+        put("glassBlur", "Glas-Unschärfe")
+        put("glassOpacity", "Glas-Deckkraft")
+        put("cornerStyle", "Eckenstil")
+        put("accentPresets", "Akzentfarben")
+        put("customAccentHue", "Eigener Akzent")
+        put("lyricsFontSize", "Songtext-Größe")
+        put("romanizeLyrics", "Songtext romanisieren")
+        put("chooseRomanizeDesc", "Romanisierung wählen")
+        put("startScreen", "Startbildschirm")
+        put("gridColumns", "Rasterspalten")
+        put("compactListDensity", "Kompakte Liste")
+        put("compactListSub", "Mehr Dateien in der Listenansicht zeigen")
+        put("homeRecentCarousel", "Zuletzt-Karussell")
+        put("homePinnedBar", "Angeheftete Ordnerleiste")
+        put("showHiddenFiles", "Versteckte Dateien")
+        put("showHiddenSub", "Dotfiles und versteckte Ordner anzeigen")
+        put("showFileExtensions", "Dateiendungen zeigen")
+        put("showExtensionsSub", "Endungen wie .pdf, .apk, .mp4 anzeigen")
+        put("calcFolderSizes", "Ordnergrößen berechnen")
+        put("calcFolderSizesSub", "Größe rekursiv beim Durchsuchen berechnen")
+        put("largeFilesThreshold", "Schwellenwert große Dateien")
+        put("confirmBeforeDelete", "Vor Löschen bestätigen")
+        put("confirmDeleteSub", "Vor Verschieben in Papierkorb fragen")
+        put("emptyBinAfter", "Papierkorb leeren nach")
+        put("privateWallet", "Privater Tresor")
+        put("enablePrivateWallet", "Privaten Tresor aktivieren")
+        put("enableWalletSub", "Dateien in einem geschützten Tresor verbergen")
+        put("changePasskey", "Passcode ändern")
+        put("setupPasskey", "Passcode einrichten")
+        put("passkeyConfigured", "Passcode eingerichtet")
+        put("passkeyRequiredSub", "Vor dem Öffnen erforderlich")
+        put("openWalletDesc", "Privaten Tresor öffnen")
+        put("ftpPortLabel", "FTP-Port (1024–65535)")
+        put("ftpPortError", "Port zwischen 1024 und 65535 eingeben")
+        put("ftpUserLabel", "FTP-Benutzer")
+        put("ftpPasswordLabel", "FTP-Passwort")
+        put("defaultExtractFolder", "Zielordner Entpacken")
+        put("appTagline", "Flüssigglas-Dateimanager & Hi-Res-Musikplayer")
+        put("appUpdates", "App-Updates")
+        put("checkingReleases", "Suche GitHub-Releases...")
+        put("checkGithubPrompt", "Auf GitHub nach dem neuesten APK suchen")
+        put("installApk", "APK installieren")
+        put("downloadAndInstall", "Herunterladen & Installieren")
+        put("downloading", "Lade herunter...")
+        put("recheck", "Erneut prüfen")
+        put("checkForUpdates", "Nach Updates suchen")
+        put("neverPromptHome", "Auf Startseite nicht mehr fragen")
+        put("neverPromptHomeSub", "Automatisches Update-Fenster auf Startseite ausblenden")
+        put("neverOnHome", "Nie auf Startseite")
+        put("checking", "Prüfe...")
+        put("aboutGlimpse", "Über Glimpse")
+        put("pkgLabel", "Paket")
+        put("frameworkLabel", "Framework")
+        put("frameworkValue", "Natives Kotlin · Jetpack Compose")
+        put("mediaEngineLabel", "Media-Engine")
+        put("mediaEngineValue", "Hi-Res FLAC/PCM · Wort-Sync-Texte")
+        put("githubRepoLabel", "GitHub-Repo")
+        put("soleDeveloper", "Alleiniger Entwickler")
+        put("devRoleSubtitle", "Ersteller, Designer & Android-Entwickler")
+        put("advancedAndRoot", "Erweitert & Root")
+        put("rootModeShizuku", "Root-Modus (Shizuku)")
+        put("rootModeSub", "/ Root, Android/data & OBB über Shizuku öffnen")
+        put("shizukuStatus", "Shizuku-Status")
+        put("shizukuConnectedRoot", "Verbunden · Root (UID 0)")
+        put("shizukuConnectedShell", "Verbunden · ADB (UID 2000)")
+        put("shizukuConnecting", "Verbinde mit Shizuku...")
+        put("shizukuAdbHint", "Shizuku läuft über ADB (Android/data & OBB frei). Für vollen / Root-Zugriff mit Root/Sui starten.")
+        put("shizukuPermRequired", "Berechtigung nötig")
+        put("shizukuNotRunning", "Shizuku läuft nicht")
+        put("shizukuNotInstalled", "Shizuku nicht installiert")
+        put("authorizeShizuku", "Shizuku autorisieren")
+        put("openShizuku", "Shizuku öffnen")
+        put("downloadShizuku", "Shizuku herunterladen")
+        put("maintenance", "Wartung")
+        put("allFilesAccess", "Zugriff auf alle Dateien")
+        put("thumbMediaCache", "Vorschaubild- & Mediencache")
+        put("cacheEmptyLimit", "Leer · 30 MB Limit")
+        put("clearCache", "Cache leeren")
+        put("resetAllSettings", "Alle Einstellungen zurücksetzen")
+        put("inspectAction", "Ansehen")
+        put("extractAction", "Entpacken")
+        put("createNew", "Neu erstellen")
+        put("newFolderDefault", "Neuer Ordner")
+        put("newFileDefault", "Neue Datei.txt")
+        put("createZipArchive", ".zip-Archiv erstellen")
+        put("compressCurrentFolder", "Aktuellen Ordner komprimieren")
+        put("compressBtn", "Komprimieren")
+        put("moveToRecycleBinTitle", "In den Papierkorb?")
+        put("updateAvailable", "Update verfügbar")
+        put("updateChangelogFallback", "Eine neuere Version von Glimpse ist auf GitHub verfügbar.")
+        put("downloadingApk", "APK wird geladen...")
+        put("updateNow", "Jetzt aktualisieren")
+        put("later", "Später")
+        put("nowPlaying", "Aktueller Titel")
+        put("playingQueue", "Warteschlange")
+        put("noLyrics", "Kein Text")
+        put("activeStopsEndTrack", "Aktiv: Stoppt am Ende des Titels")
+        put("unknownArtist", "Unbekannter Künstler")
+        put("unknownLabel", "Unbekannt")
+        put("unknownAlbum", "Unbekanntes Album")
+        put("backgroundPlay", "Hintergrundwiedergabe")
+        put("bgPlayOnSub", "Beim Verlassen weiterspielen")
+        put("bgPlayOffSub", "Beim Zurückgehen stoppen (Standard)")
+        put("bgPill", "HG")
+        put("sleepTimer", "Schlaf-Timer")
+        put("endOfCurrentTrack", "Ende des aktuellen Titels")
+        put("speedAndPitch", "Tempo & Tonhöhe")
+        put("playbackSpeed", "Geschwindigkeit")
+        put("pitchLabel", "Tonhöhe")
+        put("resetSpeed", "Reset 1.0x")
+        put("romanizeInfoDesc", "Umschrift von Hindi und anderen Schriften in lateinische Buchstaben")
+        put("metadataTitle", "Metadaten")
+        put("trackInfoFallback", "Titelinfo")
+        put("loadLrc", ".lrc laden")
+        put("pickLrcSub", "Externe Textdatei wählen")
+        put("lyricsSyncOffset", "Songtext-Versatz")
+        put("loopMode", "Wiederholung")
+        put("shareAudio", "Audio teilen")
+        put("shuffleOn", "Zufall Ein")
+        put("shuffleOff", "Zufall Aus")
+        put("addLrcLyrics", ".lrc-Text hinzufügen")
+        put("noEmbeddedOrLrcLyrics", "Keine eingebetteten oder .lrc-Texte gefunden.")
+        put("audioMetadataTitle", "Audio-Metadaten")
+        put("editTags", "Tags bearbeiten")
+        put("editMetadata", "Metadaten bearbeiten")
+        put("loadingTags", "Lade Tags...")
+        put("coverArtwork", "Coverbild")
+        put("coverPreviewDesc", "Covervorschau")
+        put("noEmbeddedCover", "Kein eingebettetes Cover")
+        put("fieldTitle", "Titel")
+        put("fieldArtist", "Künstler")
+        put("fieldAlbum", "Album")
+        put("fieldAlbumArtist", "Albumkünstler")
+        put("fieldYear", "Jahr")
+        put("fieldGenre", "Genre")
+        put("fieldTrackNum", "Titel #")
+        put("fieldDiscNum", "CD #")
+        put("fieldComposer", "Komponist")
+        put("fieldComment", "Kommentar")
+        put("fieldLyrics", "Songtext")
+        put("fieldFormat", "Format")
+        put("fieldDuration", "Dauer")
+        put("fieldFileSize", "Größe")
+        put("fieldLocation", "Pfad")
+        put("phTrackTitle", "Titelname")
+        put("phArtistName", "Künstlername")
+        put("phAlbumName", "Albumname")
+        put("phAlbumArtist", "Albumkünstler (optional)")
+        put("phGenre", "Pop, Rock, Indie...")
+        put("phTrackNum", "1 oder 1/12")
+        put("phDiscNum", "1 oder 1/2")
+        put("phComposer", "Komponist (optional)")
+        put("phComment", "Notiz oder Kommentar (optional)")
+        put("phLyrics", "[00:12.34] LRC oder Klartext zum Einbetten eingeben...")
+        put("importLrc", ".lrc importieren")
+        put("embeddedLyricsLabel", "Eingebettete Texte (LRC / Text)")
+        put("turnOff", "Ausschalten")
+        put("noneLabel", "Keine")
+        put("playAsAudio", "Als Audio abspielen")
+        put("audioMenuLabel", "Audio")
+        put("audioTrackMenu", "Audiospur")
+        put("subtitlesMenu", "Untertitel")
+        put("repeatMenu", "Wiederholen")
+        put("repeatOneShort", "Eins")
+        put("repeatAllShort", "Alle")
+        put("speedMenu", "Tempo")
+        put("noAudioTracksFound", "Keine Audiospuren gefunden")
+        put("noSubtitlesFound", "Keine Untertitel gefunden")
+        put("addExternalSrtVtt", "Externe .srt / .vtt laden")
+        put("loadSrtVtt", ".srt / .vtt laden")
+        put("defaultLabel", "Standard")
+        put("defaultAudioTrack", "Standard-Audiospur")
+        put("lockUiDesc", "UI sperren")
+        put("rotateScreenDesc", "Bildschirm drehen")
+        put("aspectRatioDesc", "Seitenverhältnis")
+        put("closeVideoPlayerDesc", "Videoplayer schließen")
+        put("unlockScreenDesc", "Entsperren")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "Im Tresor suchen...")
+        put("searchWalletDesc", "Tresor durchsuchen")
+        put("addFilesWalletDesc", "Dateien hinzufügen")
+        put("walletEmptyCompact", "Leer · In Glimpse verborgen")
+        put("unlockingVault", "Tresor wird entsperrt...")
+        put("walletEmptyTitle", "Dein Privater Tresor ist leer")
+        put("walletEmptyDesc", "Hier abgelegte Dateien sind isoliert und erscheinen niemals in Ordnern, Kategorien oder Suche.")
+        put("addFiles", "Dateien hinzufügen")
+        put("noMatchingWalletFiles", "Keine Treffer im Tresor")
+        put("addFilesToWalletTitle", "Zum Tresor hinzufügen")
+        put("walletItemOptionsDesc", "Tresor-Optionen")
+        put("moveOut", "Herausholen")
+        put("deletePermanently", "Endgültig löschen")
+        put("moveOutPublic", "Aus öffentlichem Speicher entfernen")
+        put("moveOutPublicOnSub", "Entfernt Original, damit es nirgends sichtbar ist")
+        put("moveOutPublicOffSub", "Behält eine Kopie im Originalordner")
+        put("selectFilesToAdd", "Dateien wählen")
+        put("changeWalletPasskey", "Passcode ändern")
+        put("setWalletPasskey", "Passcode festlegen")
+        put("walletPasskeySub", "Zum Entsperren deines Privaten Tresors.")
+        put("currentPasskey", "Aktueller Passcode")
+        put("newPasskey", "Neuer Passcode (4+ Zeichen)")
+        put("confirmPasskey", "Passcode bestätigen")
+        put("errCurrentPasskey", "Aktueller Passcode falsch")
+        put("errPasskeyLength", "Mindestens 4 Zeichen")
+        put("errPasskeyMismatch", "Passcodes stimmen nicht überein")
+        put("errIncorrectPasskey", "Falscher Passcode")
+        put("unlockPrivateWallet", "Tresor entsperren")
+        put("enterPasskey", "Passcode eingeben")
+        put("openingFile", "Datei öffnen...")
+        put("unableToReadFile", "Datei konnte nicht gelesen werden.")
+        put("findInFilePlaceholder", "In Datei suchen...")
+        put("searchInFileDesc", "Suchen")
+        put("moreOptionsDesc", "Weitere Optionen")
+        put("noMatches", "Keine Treffer")
+        put("prevMatchDesc", "Vorheriger")
+        put("nextMatchDesc", "Nächster")
+        put("lineSingular", "Zeile")
+        put("linePlural", "Zeilen")
+        put("editedSuffix", " · Bearbeitet")
+        put("editingSuffix", " · Bearbeiten")
+        put("showLineNumbers", "Zeilennummern")
+        put("editLock", "Schreibschutz")
+        put("lockedLabel", "Gesperrt")
+        put("unlockedLabel", "Entsperrt")
+        put("copyAllText", "Alles kopieren")
+        put("unsavedChanges", "Ungespeicherte Änderungen")
+        put("openingPdf", "Öffne PDF...")
+        put("openingDoc", "Öffne Dokument...")
+        put("openingPres", "Öffne Präsentation...")
+        put("viewAs", "Ansicht")
+        put("viewContinuous", "Fortlaufend")
+        put("viewSingle", "Einzeln")
+        put("markup", "Markieren")
+        put("compressPdf", "PDF komprimieren")
+        put("exportIn", "Exportieren als")
+        put("exportAsPdf", "Als PDF exportieren")
+        put("print", "Drucken")
+        put("systemPrint", "System")
+        put("findInPdf", "Im PDF suchen...")
+        put("findInDoc", "Im Dokument suchen...")
+        put("findInPres", "In Folien suchen...")
+        put("pdfSettingsDesc", "Dokumenteinstellungen")
+        put("searching", "Suche...")
+        put("highlight", "Hervorheben")
+        put("tableLabel", "Tabelle")
+        put("blockLabel", "Block")
+        put("elementLabel", "Element")
+        put("allLabel", "Alle")
+        put("copyTable", "Tabelle kopieren")
+        put("copyText", "Text kopieren")
+        put("textBlockLabel", "Textblock")
+        put("imageLabel", "Bild")
+        put("compressLight", "Leicht")
+        put("compressLightDetail", "Hohe Schärfe · 130 DPI")
+        put("compressBalanced", "Ausgewogen")
+        put("compressBalancedDetail", "Empfohlen · 105 DPI")
+        put("compressMax", "Maximal")
+        put("compressMaxDetail", "Kleinste Datei · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Word-Dokument (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "PowerPoint-Folien (.pptx)")
+        put("exportTxt", "Klartext")
+        put("exportTxtDetail", "Textdatei (.txt)")
+        put("toolPen", "Stift")
+        put("toolHighlight", "Marker")
+        put("toolPointer", "Zeiger")
+        put("toolEraser", "Radierer")
+        put("sizeS", "Größe S")
+        put("sizeM", "Größe M")
+        put("sizeL", "Größe L")
+        put("prevPageDesc", "Vorherige Seite")
+        put("nextPageDesc", "Nächste Seite")
+        put("toastShizukuAuthorized", "Shizuku autorisiert")
+        put("toastShizukuDenied", "Shizuku abgelehnt")
+        put("toastRootModeEnabled", "Root-Modus (Shizuku) aktiviert")
+        put("toastRootModeDisabled", "Root-Modus deaktiviert")
+        put("toastShizukuNotInstalled", "Shizuku-App nicht installiert")
+        put("toastNoInternet", "Keine Internetverbindung")
+        put("toastUpToDate", "Glimpse ist aktuell")
+        put("toastUpdateCheckFailed", "Update-Prüfung fehlgeschlagen")
+        put("toastHomeUpdatePromptsOff", "Update-Hinweise auf Startseite deaktiviert")
+        put("toastWalletEnabled", "Privater Tresor aktiviert")
+        put("toastWalletDisabled", "Privater Tresor deaktiviert")
+        put("toastWalletPasskeySaved", "Passcode gespeichert")
+        put("toastCouldNotAddFiles", "Dateien konnten nicht hinzugefügt werden")
+        put("toastFileMissingWallet", "Datei im Tresor fehlt")
+        put("toastInstallUnknownApps", "Erlaube „Unbekannte Apps“ für Glimpse und kehre zurück")
+        put("toastCacheCleared", "Cache geleert")
+        put("toastSettingsReset", "Einstellungen zurückgesetzt")
+        put("toastWallpaperUpdated", "Hintergrund aktualisiert")
+        put("toastCouldNotLoadImage", "Bild konnte nicht geladen werden")
+        put("toastInvalidTtf", "Ungültige oder nicht unterstützte .ttf-Datei")
+        put("toastCustomFontRemoved", "Eigene Schrift entfernt")
+        put("toastKeepOneShortcut", "Mindestens 1 Kurzbefehl behalten")
+        put("toastMaxEightShortcuts", "Maximal 8 Kurzbefehle erlaubt")
+        put("toastShortcutsReset", "Kurzbefehle zurückgesetzt")
+        put("toastNoAppCanOpen", "Keine App kann diese Datei öffnen")
+        put("toastAudioNotFound", "Audiodatei nicht gefunden")
+        put("toastVideoNotFound", "Videodatei nicht gefunden")
+        put("toastSleepTimerPaused", "Wiedergabe durch Timer pausiert")
+        put("toastWillPauseAfterTrack", "Pausiert nach aktuellem Titel")
+        put("toastMetadataSaved", "Metadaten gespeichert")
+        put("toastCouldNotReadLrc", ".lrc-Datei nicht lesbar")
+        put("toastCouldNotReadSrt", ".srt / .vtt Untertitel nicht lesbar")
+        put("toastLoadedLyricsEditor", "Songtext geladen")
+        put("toastCouldNotReadLyricsFile", "Textdatei nicht lesbar")
+        put("toastSelectOneFolderCopy", "Elemente aus einem Ordner wählen")
+        put("toastSelectOneFolderMove", "Elemente aus einem Ordner wählen")
+        put("toastSelectOneFolderZip", "Elemente aus einem Ordner wählen")
+        put("toastFolderCannotInsideSelf", "Ordner kann nicht in sich selbst")
+        put("toastTransferFailed", "Übertragung fehlgeschlagen")
+        put("toastCouldNotShare", "Teilen fehlgeschlagen")
+        put("toastSelectFilesShare", "Dateien zum Teilen wählen")
+        put("toastFolderCreated", "Ordner erstellt")
+        put("toastFileCreated", "Datei erstellt")
+        put("toastRenameFailed", "Umbenennen fehlgeschlagen")
+        put("toastCompressing", "Komprimiere...")
+        put("toastCompressionFailed", "Komprimierung fehlgeschlagen")
+        put("toastExtractionFailed", "Entpacken fehlgeschlagen (nur .zip)")
+        put("toastDeletedForever", "Endgültig gelöscht")
+        put("toastRecycleBinEmptied", "Papierkorb geleert")
+        put("toastFtpStarted", "FTP-Server gestartet")
+        put("toastFtpStopped", "FTP-Server gestoppt")
+        put("toastCouldNotOpenLink", "Link konnte nicht geöffnet werden")
+        put("toastCopiedClipboard", "Kopiert")
+        put("toastCouldNotCopyText", "Kopieren fehlgeschlagen")
+        put("toastHighlightedSelection", "Auswahl markiert")
+        put("toastCouldNotExportImage", "Bildexport fehlgeschlagen")
+        put("toastCouldNotExtractImage", "Bildextraktion fehlgeschlagen")
+        put("toastDrawMarkupFirstPage", "Zuerst auf einer Seite zeichnen")
+        put("toastDrawMarkupFirstSlide", "Zuerst auf einer Folie zeichnen")
+        put("toastPrintUnavailable", "Druckdienst nicht verfügbar")
+        put("toastCouldNotOpenPrint", "Druckdialog konnte nicht geöffnet werden")
+        put("toastCouldNotPrepPdfPrint", "PDF-Druckvorbereitung fehlgeschlagen")
+        put("toastCouldNotPrepDocPrint", "Dokumentdruckvorbereitung fehlgeschlagen")
+        put("toastCouldNotPrepPresPrint", "Foliendruckvorbereitung fehlgeschlagen")
+        put("toastCouldNotPrepPdfShare", "PDF-Freigabe fehlgeschlagen")
+        put("toastCouldNotPrepDocShare", "Dokumentfreigabe fehlgeschlagen")
+        put("toastCouldNotPrepPresShare", "Folienfreigabe fehlgeschlagen")
+        put("toastNoSelectableTextPage", "Kein auswählbarer Text auf dieser Seite")
+        put("toastLargeFileReadOnly", "Große Datei schreibgeschützt geöffnet")
+        put("toastFilesOver4MbLocked", "Dateien > 4 MB sind schreibgeschützt")
+        put("toastEditUnlocked", "Bearbeitung entsperrt")
+        put("toastEditLocked", "Bearbeitung gesperrt")
+        put("toastExportFailed", "Export fehlgeschlagen")
+        put("fmtPaste", "Einfügen ({1})")
+        put("fmtUsedOutOf", "{0} GB von {1} GB belegt")
+        put("fmtFreeGb", "{0} GB frei")
+        put("fmtFreeOfGb", "{0} GB frei von {1} GB")
+        put("noRecentFilesFound", "Keine aktuellen Dateien gefunden.")
+        put("fmtGbSlice", "GB, {0}")
+        put("fmtColsCount", "{0} Sp.")
+        put("fmtDaysShort", "{0} T")
+        put("fmtItemsCount", "{0} Obj.")
+        put("fmtItemsInBin", "{0} im Papierkorb")
+        put("fmtFilesOver", "Dateien über {0}")
+        put("fmtSelectedCount", "{0} gew.")
+        put("fmtShortcutLimit", "{0} / 8 gewählt. Tippe auf Kategorien oder Tools unten.")
+        put("fmtDoneCount", "Fertig ({0})")
+        put("fmtRecycleRetention", "Nach {0} Tagen endgültig gelöscht.")
+        put("fmtDeletedAgo", "gelöscht {0}")
+        put("fmtFtpCreds", "Benutzer {0}, Passwort {1}")
+        put("fmtZipSummary", "{0} Objekte, {1} komprimiert")
+        put("fmtExtractTo", "Nach {0} entpacken")
+        put("fmtToolLargeFiles", "Über {0}")
+        put("fmtBackTo", "← Zurück zu {0}")
+        put("fmtPinFoldersTitle", "Ordner anheften ({0})")
+        put("fmtInFolder", "In {0}")
+        put("fmtSelectedItemsZip", "{0} ausgewählte Elemente")
+        put("fmtMoveToRecycleBinBody", "{0} in den Papierkorb verschieben?")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "Neu · {0}")
+        put("fmtDownloadingTag", "Lade {0}...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} verfügbar")
+        put("fmtLatestReleaseTag", "Aktuelle Version installiert ({0})")
+        put("fmtInstalledVersion", "Installiert: v{0} (Build #{1})")
+        put("fmtApkSizeInstalled", "{0}Installiert: v{1}")
+        put("fmtBuildOnly", "Build #{0}")
+        put("fmtBuildDownloads", "Build {0} · {1} Downloads")
+        put("fmtCacheStatus", "{0} im Cache · 30 MB Limit")
+        put("fmtInstallTag", "{0} installieren")
+        put("fmtTracksCountTitle", "{0} Titel · {1}")
+        put("fmtTimeLeft", "noch {0}")
+        put("fmtActiveRemaining", "Aktiv: noch {0}")
+        put("fmtOffsetSeconds", "{0} Sek.")
+        put("fmtLoadedSubtitle", "Geladen: {0}")
+        put("fmtMinutes", "{0} Minuten")
+        put("fmtLyricsWordSync", "Eingebettet / Wort-Sync ({0} Z.)")
+        put("fmtLyricsSynced", "{0} · Sync ({1} Z.)")
+        put("fmtLyricsPlain", "{0} · Text ({1} Z.)")
+        put("fmtLyricsEmbedded", "Eingebettet ({0} Z.)")
+        put("fmtAspectRatio", "Format: {0}")
+        put("fmtBrightness", "Helligkeit: {0}%")
+        put("fmtVolume", "Lautstärke: {0}%")
+        put("fmtHiddenFilesCount", "{0} versteckte Dateien")
+        put("fmtFromLoc", "Aus {0}")
+        put("fmtAddToWalletMove", "{0} in Tresor verschieben")
+        put("fmtAddToWalletCopy", "{0} in Tresor kopieren")
+        put("fmtUnsavedChangesBody", "Änderungen in {0} speichern?")
+        put("fmtCurrentSize", "Aktuelle Größe: {0}")
+        put("fmtMinAgo", "vor {0} Min.")
+        put("fmtHourAgo", "vor {0} Std.")
+        put("fmtDayAgo", "vor {0} T.")
+        put("fmtCopiedOne", "Kopiert. Ordner öffnen und Einfügen tippen.")
+        put("fmtCopiedMany", "{0} kopiert. Ordner öffnen und Einfügen tippen.")
+        put("fmtMoveOne", "Bereit zum Verschieben. Einfügen in Zielordner.")
+        put("fmtMoveMany", "{0} bereit zum Verschieben. Einfügen im Zielordner.")
+        put("fmtToastUpdateTag", "Update {0} verfügbar")
+        put("fmtToastRestoredOut", "{0} wiederhergestellt")
+        put("fmtToastCouldNotRestore", "Fehler bei {0}")
+        put("fmtToastDeletedName", "{0} gelöscht")
+        put("fmtToastDownloadFailed", "Download fehlgeschlagen: {0}")
+        put("fmtToastCouldNotInstallApk", "Installer fehlgeschlagen: {0}")
+        put("fmtToastFontSet", "Schrift: {0}")
+        put("fmtToastUnpinned", "{0} gelöst")
+        put("fmtToastPinned", "{0} angeheftet")
+        put("fmtToastUnablePlay", "Abspielen fehlgeschlagen: {0}")
+        put("fmtToastLyricsLoaded", "Songtext geladen ({0} Zeilen)")
+        put("fmtToastMovedCount", "{0} verschoben")
+        put("fmtToastPastedCount", "{0} eingefügt")
+        put("fmtToastCouldNotCreate", "Erstellen fehlgeschlagen: {0}")
+        put("fmtToastAlreadyExists", "„{0}“ existiert bereits")
+        put("fmtToastRenamedTo", "Umbenannt in {0}")
+        put("fmtToastCreatedZip", "{0} erstellt")
+        put("fmtToastExtracting", "Entpacke {0}...")
+        put("fmtToastExtractedTo", "Entpackt nach {0}")
+        put("fmtToastRestoredItem", "{0} wiederhergestellt")
+        put("fmtToastFtpError", "FTP: {0}")
+        put("fmtToastSaveFailed", "Fehler: {0}")
+        put("fmtToastSavedName", "{0} gespeichert")
+        put("fmtToastCopiedAllLines", "Kopiert ({0} Zeilen)")
+        put("fmtToastHighlightEl", "{0} markiert")
+        put("fmtToastCompressionFailed", "Komprimierung: {0}")
+        put("fmtToastExportFailed", "Export: {0}")
+        put("fmtToastViewMode", "Ansicht: {0}")
+        put("openFullLyricsDesc", "Vollständigen Liedtext öffnen")
+        put("prevTrackDesc", "Vorheriger Titel")
+        put("nextTrackDesc", "Nächster Titel")
+        put("playDesc", "Wiedergabe")
+        put("pauseDesc", "Pause")
+        put("pausedDesc", "Pausiert")
+        put("queueTab", "Warteschlange")
+        put("delayLyricsDesc", "Text +0,1s verzögern")
+        put("advanceLyricsDesc", "Text -0,1s vorziehen")
+        put("unableToOpenPdf", "PDF konnte nicht geöffnet werden")
+        put("unableToRenderPdf", "Dieses PDF kann nicht gerendert werden.")
+        put("unableToOpenDoc", "Dokument konnte nicht geöffnet werden")
+        put("unableToRenderDoc", "Dieses Dokument kann nicht gerendert werden.")
+        put("unableToOpenPres", "Präsentation konnte nicht geöffnet werden")
+        put("unableToRenderPres", "Diese Präsentation kann nicht gerendert werden.")
+        put("prevSlideDesc", "Vorherige Folie")
+        put("nextSlideDesc", "Nächste Folie")
+        put("saveAnnotatedPdfDesc", "Kommentiertes PDF speichern")
+        put("saveMarkedPdfDesc", "Markiertes PDF speichern")
+        put("clearSelectionDesc", "Auswahl aufheben")
+        put("textBoxLabel", "Textfeld")
+        put("shapeLabel", "Form")
+        put("toastCopiedTable", "Tabelle kopiert")
+        put("toastCopiedText", "Text kopiert")
+        put("preparingImage", "Bild wird vorbereitet...")
+        put("savingImage", "Bild wird gespeichert...")
+        put("savingAnnotatedPdf", "Kommentiertes PDF speichern...")
+        put("compressingPdf", "PDF wird komprimiert...")
+        put("preparingPdfPrint", "PDF für Druck vorbereiten...")
+        put("preparingPagesPrint", "Seiten für Druck vorbereiten...")
+        put("preparingSlidesPrint", "Folien für Druck vorbereiten...")
+        put("preparingPdfShare", "PDF zum Teilen vorbereiten...")
+        put("preparingMarkedPdfShare", "Markiertes PDF zum Teilen vorbereiten...")
+        put("exportingToPdf", "Als PDF exportieren...")
+        put("errGeneric", "Fehler")
+        put("errUnableReachGithub", "GitHub nicht erreichbar")
+        put("errFailedUpdateMetadata", "Metadaten konnten nicht aktualisiert werden")
+        put("errNetworkError", "Netzwerkfehler")
+        put("errFailedShort", "fehlgeschlagen")
+        put("fmtPageNum", "Seite {0}")
+        put("fmtSlideNum", "Folie {0}")
+        put("fmtSavedName", "{0} gespeichert")
+        put("fmtSavedSizeReduction", "{0} gespeichert ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "{0} gespeichert ({1})")
+        put("fmtExportedName", "{0} exportiert")
+        put("fmtSavingPageProgress", "Speichere Seite {0} / {1}...")
+        put("fmtCompressingPageProgress", "Komprimiere Seite {0} / {1}...")
+        put("fmtPreparingPageProgress", "Bereite Seite {0} / {1} vor...")
+        put("fmtPreparingSlideProgress", "Bereite Folie {0} / {1} vor...")
+        put("fmtExportingToFormat", "Exportiere nach {0}...")
+        put("fmtExtractingPageProgress", "Extrahiere Seite {0} / {1}...")
+        put("fmtExportingDocxProgress", "Exportiere DOCX {0} / {1}...")
+        put("fmtBuildingSlideProgress", "Erstelle Folie {0} / {1}...")
+        put("fmtExportingPageProgress", "Exportiere Seite {0} / {1}...")
+        put("fmtExportingSlideProgress", "Exportiere Folie {0} / {1}...")
+        put("fmtToastWalletMovedCount", "{0} Datei(en) in Safe verschoben")
+        put("fmtToastWalletCopiedCount", "{0} Datei(en) in Safe kopiert")
+        put("fmtToastDeletedCount", "{0} Element(e) gelöscht")
+        put("fmtToastMovedRecycleBinCount", "{0} in Papierkorb verschoben")
+    }
+}
+
+val GermanStrings: AppStrings by lazy { AppStrings(GermanMap, EnglishMap) }
+
+private val PortugueseMap: Map<String, String> by lazy {
+    HashMap<String, String>(750).apply {
+        put("appName", "Glimpse")
+        put("tabHome", "Início")
+        put("tabBrowse", "Pastas")
+        put("tabSettings", "Ajustes")
+        put("tabSearch", "Buscar")
+        put("tabMore", "Mais")
+        put("back", "Voltar")
+        put("close", "Fechar")
+        put("cancel", "Cancelar")
+        put("save", "Salvar")
+        put("saving", "Salvando...")
+        put("done", "Concluir")
+        put("create", "Criar")
+        put("delete", "Excluir")
+        put("deleteForever", "Excluir para sempre")
+        put("rename", "Renomear")
+        put("copy", "Copiar")
+        put("move", "Mover")
+        put("zip", "Compactar")
+        put("share", "Compartilhar")
+        put("openWith", "Abrir com")
+        put("openExternally", "Abrir fora")
+        put("selectAll", "Tudo")
+        put("clear", "Limpar")
+        put("loading", "Carregando...")
+        put("loadingFile", "Abrindo arquivo...")
+        put("reset", "Redefinir")
+        put("retry", "Tentar novamente")
+        put("change", "Alterar")
+        put("remove", "Remover")
+        put("edit", "Editar")
+        put("unlock", "Desbloquear")
+        put("show", "Mostrar")
+        put("hide", "Ocultar")
+        put("onLabel", "Ligado")
+        put("offLabel", "Desligado")
+        put("enabledLabel", "Ativado")
+        put("disabledLabel", "Desativado")
+        put("grantedLabel", "Concedido")
+        put("requiredLabel", "Necessário")
+        put("selectedLabel", "Selecionado")
+        put("undo", "Desfazer")
+        put("redo", "Refazer")
+        put("discard", "Descartar")
+        put("folderLabel", "Pasta")
+        put("foldersLabel", "Pastas")
+        put("fileLabel", "Arquivo")
+        put("allItemsLabel", "Todos")
+        put("internalStorage", "Armazenamento interno")
+        put("internalShort", "Interno")
+        put("rootFsLabel", "Raiz (/)")
+        put("rootShort", "Raiz")
+        put("newFolderOrFileDesc", "Nova pasta ou arquivo")
+        put("clearSearchDesc", "Limpar busca")
+        put("storageAccessTitle", "Permitir acesso aos arquivos")
+        put("storageAccessBody", "O Glimpse precisa de permissão para navegar e gerenciar pastas e mídias neste dispositivo.")
+        put("openSettingsBtn", "Abrir configurações")
+        put("storageAccessToastHint", "Abra Configurações > Apps > Acesso especial > Acesso a todos os arquivos e permita o Glimpse")
+        put("clearClipboardDesc", "Limpar área de transferência")
+        put("catImages", "Imagens")
+        put("catVideos", "Vídeos")
+        put("catApks", "APKs")
+        put("catArchives", "Arquivos")
+        put("catDownloads", "Downloads")
+        put("catDocuments", "Documentos")
+        put("catAudio", "Áudio")
+        put("catLargeFiles", "Grandes")
+        put("catLast7Days", "Últimos 7 dias")
+        put("catRecent", "Recentes")
+        put("catThisWeek", "Esta semana")
+        put("sortNewest", "Recente")
+        put("sortOldest", "Antigo")
+        put("sortAZ", "A-Z")
+        put("sortZA", "Z-A")
+        put("themeAuto", "Auto")
+        put("themeLight", "Claro")
+        put("themeDark", "Escuro")
+        put("wallAurora", "Aurora")
+        put("wallOcean", "Oceano")
+        put("wallSunset", "Pôr do sol")
+        put("wallNebula", "Nebulosa")
+        put("wallForest", "Floresta")
+        put("wallMinimal", "Mínimo")
+        put("cornerCrisp", "Reto")
+        put("cornerSoft", "Suave")
+        put("cornerPill", "Pílula")
+        put("romanizeOff", "Não")
+        put("romanizeUnderEachLine", "Abaixo de cada linha")
+        put("romanizeInstead", "Substituir")
+        put("repeatOff", "Não")
+        put("repeatAll", "Repetir tudo")
+        put("repeatOne", "Repetir uma")
+        put("aspectFit", "Ajustar")
+        put("aspectCrop", "Cortar")
+        put("aspectStretch", "Esticar")
+        put("languageEnglishName", "Inglês")
+        put("languageHindiName", "Hindi")
+        put("languageSpanishName", "Espanhol")
+        put("languageFrenchName", "Francês")
+        put("languageGermanName", "Alemão")
+        put("languagePortugueseName", "Português")
+        put("quickCategories", "Categorias rápidas")
+        put("customizeShortcutsTitle", "Personalizar atalhos")
+        put("customizeShortcutsDesc", "Escolha até 8 atalhos para a tela inicial.")
+        put("customizeShortcutsReorderDesc", "Escolha até 8 atalhos para o Início. Use as setas para ordenar.")
+        put("quickCategoryShortcutSub", "Atalho rápido de categoria")
+        put("allExtraToolsSub", "Todas as ferramentas extras")
+        put("wirelessWifiTransferSub", "Transferência sem fio Wi‑Fi")
+        put("modifiedIn7DaysSub", "Alterados nos últimos 7 dias")
+        put("resetDefaults", "Restaurar padrões")
+        put("pinnedFolders", "Pastas fixadas")
+        put("pinBtn", "Fixar")
+        put("pinnedBtn", "Fixada")
+        put("unpinBtn", "Desafixar")
+        put("pinToHome", "Fixar no Início")
+        put("pinTitle", "+ Fixar")
+        put("pasteHere", "Colar aqui")
+        put("switchViewDesc", "Alternar visualização")
+        put("cancelSelectionDesc", "Cancelar seleção")
+        put("pinFolderDesc", "Fixar pasta")
+        put("viewAllRecentDesc", "Ver recentes")
+        put("recentTitle", "Recentes")
+        put("moreFoldersTitle", "Mais")
+        put("noSubfoldersHere", "Sem subpastas aqui.")
+        put("emptyFolder", "Pasta vazia")
+        put("nothingHereYet", "Nada aqui ainda.")
+        put("browseRootBtn", "Explorar Raiz (/)")
+        put("storageAnalytics", "Análise de armazenamento")
+        put("gbUsedLabel", "GB usados")
+        put("sliceApps", "Apps")
+        put("sliceImages", "Imagens")
+        put("sliceVideos", "Vídeos")
+        put("sliceAudio", "Áudio")
+        put("sliceArchives", "Arquivos")
+        put("sliceDocuments", "Documentos")
+        put("sliceOther", "Outros")
+        put("sliceSystem", "Sistema")
+        put("searchPlaceholder", "Buscar arquivos, pastas, categorias")
+        put("searchEmptyPrompt", "Digite para buscar arquivos, pastas e categorias.")
+        put("searchNoMatches", "Nenhum resultado. Tente um termo menor.")
+        put("runningLabel", "Ativo")
+        put("stoppedLabel", "Parado")
+        put("toolArchivesSub", "Inspecionar e extrair")
+        put("toolCompressTitle", "Compactar")
+        put("toolCompressSub", "Criar arquivo .zip")
+        put("toolThisWeekSub", "Alterados em 7 dias")
+        put("recycleBin", "Lixeira")
+        put("emptyingRecycleBin", "Esvaziando Lixeira...")
+        put("recycleBinEmpty", "A Lixeira está vazia. Itens excluídos aguardam aqui até serem restaurados.")
+        put("restoreAction", "Restaurar")
+        put("emptyRecycleBin", "Esvaziar Lixeira")
+        put("ftpServer", "Servidor FTP")
+        put("wirelessTransfer", "Transferência sem fio")
+        put("ftpRunningDesc", "Servidor em execução")
+        put("ftpStoppedDesc", "Servidor parado")
+        put("ftpWifiHint", "Digite este endereço no gerenciador de arquivos do PC na mesma rede Wi‑Fi.")
+        put("ftpDisabledHint", "Ative o servidor para compartilhar o armazenamento interno pelo Wi‑Fi.")
+        put("zipEmptyOrUnsupported", "Arquivo vazio ou formato incompatível (suporta .zip).")
+        put("extractHere", "Extrair aqui")
+        put("loadingImage", "Carregando imagem...")
+        put("unableToLoadImage", "Não foi possível carregar a imagem.")
+        put("secAppearanceTitle", "Aparência")
+        put("secAppearanceSub", "Tema, idioma, fonte, papel de parede e vidro líquido")
+        put("secLayoutTitle", "Layout e navegação")
+        put("secLayoutSub", "Tela inicial, colunas, densidade e barras")
+        put("secBehaviorTitle", "Armazenamento e comportamento")
+        put("secBehaviorSub", "Ocultos, extensões, tamanhos e Lixeira")
+        put("secPowerToolsTitle", "Ferramentas e FTP")
+        put("secPowerToolsSub", "Cofre privado, servidor FTP e extração")
+        put("secAppDevTitle", "App e desenvolvedor")
+        put("secAppDevSub", "Atualizações, Dhruvil Govani, root (Shizuku) e cache")
+        put("themeLabelTitle", "Tema")
+        put("appLanguage", "Idioma")
+        put("appLanguageSheetDesc", "Altere o idioma do aplicativo imediatamente.")
+        put("chooseLanguageDesc", "Escolher idioma")
+        put("appFont", "Fonte do app")
+        put("chooseAppFontDesc", "Escolher fonte")
+        put("appFontSheetDesc", "Aplica em todo o app (o player mantém Poppins).")
+        put("appFontSample", "Blitz rápido na web · 128 GB")
+        put("customFontFallback", "Fonte personalizada")
+        put("importedTtfSample", ".ttf importada · 128 GB")
+        put("replaceTtfFont", "Substituir fonte .ttf")
+        put("importTtfFont", "Importar fonte .ttf")
+        put("removeCustomFontDesc", "Remover fonte")
+        put("wallpaperLabel", "Papel de parede")
+        put("choosePhoto", "Escolher foto")
+        put("wallpaperDim", "Escurecer fundo")
+        put("glassStyle", "Estilo do vidro")
+        put("glassPresetClear", "Líquido claro")
+        put("glassPresetSoft", "Líquido suave")
+        put("glassPresetFrosted", "Fosco")
+        put("liquidRefraction", "Refração líquida")
+        put("glassBlur", "Desfoque")
+        put("glassOpacity", "Opacidade do vidro")
+        put("cornerStyle", "Estilo dos cantos")
+        put("accentPresets", "Cores de destaque")
+        put("customAccentHue", "Matiz personalizada")
+        put("lyricsFontSize", "Tamanho das letras")
+        put("romanizeLyrics", "Romanizar letras")
+        put("chooseRomanizeDesc", "Escolher romanização")
+        put("startScreen", "Tela inicial")
+        put("gridColumns", "Colunas da grade")
+        put("compactListDensity", "Lista compacta")
+        put("compactListSub", "Mostrar mais arquivos na visualização em lista")
+        put("homeRecentCarousel", "Carrossel de recentes")
+        put("homePinnedBar", "Barra de pastas fixadas")
+        put("showHiddenFiles", "Mostrar arquivos ocultos")
+        put("showHiddenSub", "Exibir arquivos iniciados por ponto e ocultos")
+        put("showFileExtensions", "Mostrar extensões")
+        put("showExtensionsSub", "Exibir sufixos como .pdf, .apk, .mp4")
+        put("calcFolderSizes", "Calcular tamanho das pastas")
+        put("calcFolderSizesSub", "Calcular tamanho recursivo ao navegar")
+        put("largeFilesThreshold", "Limite de arquivos grandes")
+        put("confirmBeforeDelete", "Confirmar exclusão")
+        put("confirmDeleteSub", "Confirmar antes de mover para a Lixeira")
+        put("emptyBinAfter", "Esvaziar lixeira após")
+        put("privateWallet", "Cofre privado")
+        put("enablePrivateWallet", "Ativar Cofre privado")
+        put("enableWalletSub", "Oculte arquivos em um cofre protegido por senha")
+        put("changePasskey", "Alterar senha")
+        put("setupPasskey", "Configurar senha")
+        put("passkeyConfigured", "Senha configurada")
+        put("passkeyRequiredSub", "Necessária para abrir o cofre")
+        put("openWalletDesc", "Abrir Cofre privado")
+        put("ftpPortLabel", "Porta FTP (1024–65535)")
+        put("ftpPortError", "Informe uma porta entre 1024 e 65535")
+        put("ftpUserLabel", "Usuário FTP")
+        put("ftpPasswordLabel", "Senha FTP")
+        put("defaultExtractFolder", "Pasta padrão de extração")
+        put("appTagline", "Gerenciador vidro líquido e player Hi-Res")
+        put("appUpdates", "Atualizações")
+        put("checkingReleases", "Verificando versões no GitHub...")
+        put("checkGithubPrompt", "Verificar o APK mais recente no GitHub")
+        put("installApk", "Instalar APK")
+        put("downloadAndInstall", "Baixar e instalar")
+        put("downloading", "Baixando...")
+        put("recheck", "Verificar novamente")
+        put("checkForUpdates", "Buscar atualizações")
+        put("neverPromptHome", "Nunca avisar no Início")
+        put("neverPromptHomeSub", "Ocultar o aviso automático de atualização na aba Início")
+        put("neverOnHome", "Nunca no Início")
+        put("checking", "Verificando...")
+        put("aboutGlimpse", "Sobre o Glimpse")
+        put("pkgLabel", "Pacote")
+        put("frameworkLabel", "Framework")
+        put("frameworkValue", "Kotlin nativo · Jetpack Compose")
+        put("mediaEngineLabel", "Motor de mídia")
+        put("mediaEngineValue", "Hi-Res FLAC/PCM · Letras por palavra")
+        put("githubRepoLabel", "Repo GitHub")
+        put("soleDeveloper", "Desenvolvedor único")
+        put("devRoleSubtitle", "Criador, designer e dev Android")
+        put("advancedAndRoot", "Avançado e Root")
+        put("rootModeShizuku", "Modo Root (Shizuku)")
+        put("rootModeSub", "Explorar /, Android/data e OBB via Shizuku")
+        put("shizukuStatus", "Status do Shizuku")
+        put("shizukuConnectedRoot", "Conectado · Root (UID 0)")
+        put("shizukuConnectedShell", "Conectado · ADB (UID 2000)")
+        put("shizukuConnecting", "Conectando ao Shizuku...")
+        put("shizukuAdbHint", "Shizuku está via ADB (Android/data e OBB liberados). Inicie com Root/Sui para acesso / completo.")
+        put("shizukuPermRequired", "Permissão necessária")
+        put("shizukuNotRunning", "Shizuku parado")
+        put("shizukuNotInstalled", "Shizuku não instalado")
+        put("authorizeShizuku", "Autorizar Shizuku")
+        put("openShizuku", "Abrir Shizuku")
+        put("downloadShizuku", "Baixar Shizuku")
+        put("maintenance", "Manutenção")
+        put("allFilesAccess", "Acesso total aos arquivos")
+        put("thumbMediaCache", "Cache de miniaturas e mídia")
+        put("cacheEmptyLimit", "Vazio · limite 30 MB")
+        put("clearCache", "Limpar cache")
+        put("resetAllSettings", "Restaurar todas as configurações")
+        put("inspectAction", "Inspecionar")
+        put("extractAction", "Extrair")
+        put("createNew", "Criar novo")
+        put("newFolderDefault", "Nova pasta")
+        put("newFileDefault", "Novo arquivo.txt")
+        put("createZipArchive", "Criar arquivo .zip")
+        put("compressCurrentFolder", "Compactar pasta atual")
+        put("compressBtn", "Compactar")
+        put("moveToRecycleBinTitle", "Mover para a Lixeira?")
+        put("updateAvailable", "Atualização disponível")
+        put("updateChangelogFallback", "Uma versão mais recente do Glimpse está pronta no GitHub.")
+        put("downloadingApk", "Baixando APK...")
+        put("updateNow", "Atualizar agora")
+        put("later", "Depois")
+        put("nowPlaying", "Reproduzindo")
+        put("playingQueue", "Fila de reprodução")
+        put("noLyrics", "Sem letra")
+        put("activeStopsEndTrack", "Ativo: Para ao fim da faixa")
+        put("unknownArtist", "Artista desconhecido")
+        put("unknownLabel", "Desconhecido")
+        put("unknownAlbum", "Álbum desconhecido")
+        put("backgroundPlay", "Segundo plano")
+        put("bgPlayOnSub", "Continuar tocando ao sair")
+        put("bgPlayOffSub", "Pausar ao voltar (padrão)")
+        put("bgPill", "SP")
+        put("sleepTimer", "Temporizador")
+        put("endOfCurrentTrack", "Fim da faixa atual")
+        put("speedAndPitch", "Velocidade e tom")
+        put("playbackSpeed", "Velocidade")
+        put("pitchLabel", "Tom")
+        put("resetSpeed", "Padrão 1.0x")
+        put("romanizeInfoDesc", "Translitera hindi e outras escritas para o alfabeto latino")
+        put("metadataTitle", "Metadados")
+        put("trackInfoFallback", "Info da faixa")
+        put("loadLrc", "Carregar .lrc")
+        put("pickLrcSub", "Escolher arquivo de letra")
+        put("lyricsSyncOffset", "Atraso da letra")
+        put("loopMode", "Repetição")
+        put("shareAudio", "Compartilhar áudio")
+        put("shuffleOn", "Aleatório Sim")
+        put("shuffleOff", "Aleatório Não")
+        put("addLrcLyrics", "Adicionar letra .lrc")
+        put("noEmbeddedOrLrcLyrics", "Nenhuma letra incorporada ou .lrc encontrada.")
+        put("audioMetadataTitle", "Metadados do áudio")
+        put("editTags", "Editar tags")
+        put("editMetadata", "Editar metadados")
+        put("loadingTags", "Carregando tags...")
+        put("coverArtwork", "Capa do álbum")
+        put("coverPreviewDesc", "Prévia da capa")
+        put("noEmbeddedCover", "Sem capa incorporada")
+        put("fieldTitle", "Título")
+        put("fieldArtist", "Artista")
+        put("fieldAlbum", "Álbum")
+        put("fieldAlbumArtist", "Artista do álbum")
+        put("fieldYear", "Ano")
+        put("fieldGenre", "Gênero")
+        put("fieldTrackNum", "Faixa #")
+        put("fieldDiscNum", "Disco #")
+        put("fieldComposer", "Compositor")
+        put("fieldComment", "Comentário")
+        put("fieldLyrics", "Letra")
+        put("fieldFormat", "Formato")
+        put("fieldDuration", "Duração")
+        put("fieldFileSize", "Tamanho")
+        put("fieldLocation", "Local")
+        put("phTrackTitle", "Nome da faixa")
+        put("phArtistName", "Nome do artista")
+        put("phAlbumName", "Nome do álbum")
+        put("phAlbumArtist", "Artista do álbum (opcional)")
+        put("phGenre", "Pop, Rock, Indie...")
+        put("phTrackNum", "1 ou 1/12")
+        put("phDiscNum", "1 ou 1/2")
+        put("phComposer", "Compositor (opcional)")
+        put("phComment", "Notas ou comentário (opcional)")
+        put("phLyrics", "[00:12.34] Insira letra LRC ou texto simples...")
+        put("importLrc", "Importar .lrc")
+        put("embeddedLyricsLabel", "Letra incorporada (LRC / Texto)")
+        put("turnOff", "Desligar")
+        put("noneLabel", "Nenhuma")
+        put("playAsAudio", "Reproduzir como áudio")
+        put("audioMenuLabel", "Áudio")
+        put("audioTrackMenu", "Faixa de áudio")
+        put("subtitlesMenu", "Legendas")
+        put("repeatMenu", "Repetir")
+        put("repeatOneShort", "Uma")
+        put("repeatAllShort", "Todas")
+        put("speedMenu", "Velocidade")
+        put("noAudioTracksFound", "Nenhuma faixa de áudio")
+        put("noSubtitlesFound", "Nenhuma legenda incorporada")
+        put("addExternalSrtVtt", "Adicionar .srt / .vtt externo")
+        put("loadSrtVtt", "Carregar .srt / .vtt")
+        put("defaultLabel", "Padrão")
+        put("defaultAudioTrack", "Faixa de áudio padrão")
+        put("lockUiDesc", "Bloquear tela")
+        put("rotateScreenDesc", "Girar tela")
+        put("aspectRatioDesc", "Proporção")
+        put("closeVideoPlayerDesc", "Fechar player")
+        put("unlockScreenDesc", "Desbloquear tela")
+        put("hwDecoderBadge", "HW Dec")
+        put("searchInWallet", "Buscar no Cofre privado...")
+        put("searchWalletDesc", "Buscar no cofre")
+        put("addFilesWalletDesc", "Adicionar ao cofre")
+        put("walletEmptyCompact", "Vazio · Oculto do Glimpse")
+        put("unlockingVault", "Abrindo cofre...")
+        put("walletEmptyTitle", "Seu Cofre privado está vazio")
+        put("walletEmptyDesc", "Arquivos aqui ficam isolados e nunca aparecem em Pastas, Categorias, Recentes ou Busca.")
+        put("addFiles", "Adicionar arquivos")
+        put("noMatchingWalletFiles", "Nenhum arquivo encontrado no cofre")
+        put("addFilesToWalletTitle", "Adicionar ao Cofre")
+        put("walletItemOptionsDesc", "Opções")
+        put("moveOut", "Retirar")
+        put("deletePermanently", "Excluir para sempre")
+        put("moveOutPublic", "Remover do armazenamento público")
+        put("moveOutPublicOnSub", "Remove o original para não aparecer fora")
+        put("moveOutPublicOffSub", "Mantém uma cópia na pasta original")
+        put("selectFilesToAdd", "Selecione arquivos")
+        put("changeWalletPasskey", "Alterar senha")
+        put("setWalletPasskey", "Definir senha")
+        put("walletPasskeySub", "Usada para desbloquear o Cofre privado.")
+        put("currentPasskey", "Senha atual")
+        put("newPasskey", "Nova senha (4+ car.)")
+        put("confirmPasskey", "Confirmar senha")
+        put("errCurrentPasskey", "Senha atual incorreta")
+        put("errPasskeyLength", "Mínimo 4 caracteres")
+        put("errPasskeyMismatch", "As senhas não coincidem")
+        put("errIncorrectPasskey", "Senha incorreta")
+        put("unlockPrivateWallet", "Desbloquear Cofre")
+        put("enterPasskey", "Digite a senha")
+        put("openingFile", "Abrindo arquivo...")
+        put("unableToReadFile", "Não foi possível ler o arquivo.")
+        put("findInFilePlaceholder", "Localizar no arquivo...")
+        put("searchInFileDesc", "Localizar")
+        put("moreOptionsDesc", "Mais opções")
+        put("noMatches", "Sem resultados")
+        put("prevMatchDesc", "Anterior")
+        put("nextMatchDesc", "Próximo")
+        put("lineSingular", "linha")
+        put("linePlural", "linhas")
+        put("editedSuffix", " · Editado")
+        put("editingSuffix", " · Editando")
+        put("showLineNumbers", "Números de linha")
+        put("editLock", "Bloqueio de edição")
+        put("lockedLabel", "Bloqueado")
+        put("unlockedLabel", "Desbloqueado")
+        put("copyAllText", "Copiar tudo")
+        put("unsavedChanges", "Alterações não salvas")
+        put("openingPdf", "Abrindo PDF...")
+        put("openingDoc", "Abrindo documento...")
+        put("openingPres", "Abrindo apresentação...")
+        put("viewAs", "Modo de exibição")
+        put("viewContinuous", "Contínuo")
+        put("viewSingle", "Única")
+        put("markup", "Anotações")
+        put("compressPdf", "Comprimir PDF")
+        put("exportIn", "Exportar em")
+        put("exportAsPdf", "Exportar para PDF")
+        put("print", "Imprimir")
+        put("systemPrint", "Sistema")
+        put("findInPdf", "Buscar no PDF...")
+        put("findInDoc", "Buscar no documento...")
+        put("findInPres", "Buscar nos slides...")
+        put("pdfSettingsDesc", "Ajustes do documento")
+        put("searching", "Buscando...")
+        put("highlight", "Destacar")
+        put("tableLabel", "Tabela")
+        put("blockLabel", "Bloco")
+        put("elementLabel", "Elemento")
+        put("allLabel", "Tudo")
+        put("copyTable", "Copiar tabela")
+        put("copyText", "Copiar texto")
+        put("textBlockLabel", "Bloco de texto")
+        put("imageLabel", "Imagem")
+        put("compressLight", "Leve")
+        put("compressLightDetail", "Alta nitidez · 130 DPI")
+        put("compressBalanced", "Equilibrada")
+        put("compressBalancedDetail", "Recomendada · 105 DPI")
+        put("compressMax", "Máxima")
+        put("compressMaxDetail", "Menor arquivo · 80 DPI")
+        put("exportDocx", "DOCX")
+        put("exportDocxDetail", "Documento Word (.docx)")
+        put("exportPptx", "PPTX")
+        put("exportPptxDetail", "Slides PowerPoint (.pptx)")
+        put("exportTxt", "Texto simples")
+        put("exportTxtDetail", "Arquivo de texto (.txt)")
+        put("toolPen", "Caneta")
+        put("toolHighlight", "Marcador")
+        put("toolPointer", "Ponteiro")
+        put("toolEraser", "Borracha")
+        put("sizeS", "Tam. P")
+        put("sizeM", "Tam. M")
+        put("sizeL", "Tam. G")
+        put("prevPageDesc", "Página anterior")
+        put("nextPageDesc", "Próxima página")
+        put("toastShizukuAuthorized", "Shizuku autorizado")
+        put("toastShizukuDenied", "Permissão Shizuku negada")
+        put("toastRootModeEnabled", "Modo Root (Shizuku) ativado")
+        put("toastRootModeDisabled", "Modo Root desativado")
+        put("toastShizukuNotInstalled", "App Shizuku não instalado")
+        put("toastNoInternet", "Sem conexão com a internet")
+        put("toastUpToDate", "O Glimpse está atualizado")
+        put("toastUpdateCheckFailed", "Falha ao verificar atualizações")
+        put("toastHomeUpdatePromptsOff", "Avisos de atualização no Início desativados")
+        put("toastWalletEnabled", "Cofre privado ativado")
+        put("toastWalletDisabled", "Cofre privado desativado")
+        put("toastWalletPasskeySaved", "Senha salva")
+        put("toastCouldNotAddFiles", "Não foi possível adicionar")
+        put("toastFileMissingWallet", "Arquivo ausente no cofre")
+        put("toastInstallUnknownApps", "Permita «Instalar apps desconhecidos» e volte")
+        put("toastCacheCleared", "Cache limpo")
+        put("toastSettingsReset", "Configurações redefinidas")
+        put("toastWallpaperUpdated", "Papel de parede atualizado")
+        put("toastCouldNotLoadImage", "Falha ao carregar imagem")
+        put("toastInvalidTtf", "Arquivo .ttf inválido ou incompatível")
+        put("toastCustomFontRemoved", "Fonte removida")
+        put("toastKeepOneShortcut", "Mantenha ao menos 1 atalho")
+        put("toastMaxEightShortcuts", "Máximo 8 atalhos")
+        put("toastShortcutsReset", "Atalhos restaurados")
+        put("toastNoAppCanOpen", "Nenhum app pode abrir este arquivo")
+        put("toastAudioNotFound", "Áudio não encontrado")
+        put("toastVideoNotFound", "Vídeo não encontrado")
+        put("toastSleepTimerPaused", "Temporizador pausou a reprodução")
+        put("toastWillPauseAfterTrack", "Pausará após esta faixa")
+        put("toastMetadataSaved", "Metadados salvos")
+        put("toastCouldNotReadLrc", "Erro ao ler .lrc")
+        put("toastCouldNotReadSrt", "Erro ao ler legenda .srt / .vtt")
+        put("toastLoadedLyricsEditor", "Letra carregada no editor")
+        put("toastCouldNotReadLyricsFile", "Erro ao ler arquivo de letra")
+        put("toastSelectOneFolderCopy", "Selecione itens de uma só pasta")
+        put("toastSelectOneFolderMove", "Selecione itens de uma só pasta")
+        put("toastSelectOneFolderZip", "Selecione itens de uma só pasta")
+        put("toastFolderCannotInsideSelf", "Pasta não pode ir dentro dela mesma")
+        put("toastTransferFailed", "Falha na transferência")
+        put("toastCouldNotShare", "Erro ao compartilhar")
+        put("toastSelectFilesShare", "Selecione arquivos")
+        put("toastFolderCreated", "Pasta criada")
+        put("toastFileCreated", "Arquivo criado")
+        put("toastRenameFailed", "Erro ao renomear")
+        put("toastCompressing", "Compactando...")
+        put("toastCompressionFailed", "Falha na compactação")
+        put("toastExtractionFailed", "Falha na extração (apenas .zip)")
+        put("toastDeletedForever", "Excluído permanentemente")
+        put("toastRecycleBinEmptied", "Lixeira esvaziada")
+        put("toastFtpStarted", "Servidor FTP iniciado")
+        put("toastFtpStopped", "Servidor FTP parado")
+        put("toastCouldNotOpenLink", "Não foi possível abrir o link")
+        put("toastCopiedClipboard", "Copiado")
+        put("toastCouldNotCopyText", "Erro ao copiar texto")
+        put("toastHighlightedSelection", "Seleção destacada")
+        put("toastCouldNotExportImage", "Erro ao exportar imagem")
+        put("toastCouldNotExtractImage", "Erro ao extrair imagem")
+        put("toastDrawMarkupFirstPage", "Desenhe numa página antes de salvar")
+        put("toastDrawMarkupFirstSlide", "Desenhe num slide antes de salvar")
+        put("toastPrintUnavailable", "Impressão do sistema indisponível")
+        put("toastCouldNotOpenPrint", "Erro ao abrir impressão")
+        put("toastCouldNotPrepPdfPrint", "Erro ao preparar PDF para impressão")
+        put("toastCouldNotPrepDocPrint", "Erro ao preparar documento para impressão")
+        put("toastCouldNotPrepPresPrint", "Erro ao preparar slides para impressão")
+        put("toastCouldNotPrepPdfShare", "Erro ao preparar PDF para compartilhar")
+        put("toastCouldNotPrepDocShare", "Erro ao preparar documento para compartilhar")
+        put("toastCouldNotPrepPresShare", "Erro ao preparar slides para compartilhar")
+        put("toastNoSelectableTextPage", "Sem texto selecionável nesta página")
+        put("toastLargeFileReadOnly", "Arquivo grande aberto como somente leitura")
+        put("toastFilesOver4MbLocked", "Arquivos > 4 MB são somente leitura")
+        put("toastEditUnlocked", "Edição desbloqueada")
+        put("toastEditLocked", "Edição bloqueada")
+        put("toastExportFailed", "Erro ao exportar")
+        put("fmtPaste", "Colar ({1})")
+        put("fmtUsedOutOf", "{0} GB usados de {1} GB")
+        put("fmtFreeGb", "{0} GB livres")
+        put("fmtFreeOfGb", "{0} GB livres de {1} GB")
+        put("noRecentFilesFound", "Nenhum arquivo recente encontrado.")
+        put("fmtGbSlice", "GB, {0}")
+        put("fmtColsCount", "{0} col.")
+        put("fmtDaysShort", "{0} d")
+        put("fmtItemsCount", "{0} itens")
+        put("fmtItemsInBin", "{0} na lixeira")
+        put("fmtFilesOver", "Arquivos acima de {0}")
+        put("fmtSelectedCount", "{0} sel.")
+        put("fmtShortcutLimit", "{0} / 8 selecionados. Toque abaixo.")
+        put("fmtDoneCount", "Concluir ({0})")
+        put("fmtRecycleRetention", "Itens removidos para sempre após {0} dias.")
+        put("fmtDeletedAgo", "excluído {0}")
+        put("fmtFtpCreds", "Usuário {0}, senha {1}")
+        put("fmtZipSummary", "{0} itens, {1} compactados")
+        put("fmtExtractTo", "Extrair para {0}")
+        put("fmtToolLargeFiles", "Mais de {0}")
+        put("fmtBackTo", "← Voltar para {0}")
+        put("fmtPinFoldersTitle", "Fixar pastas ({0})")
+        put("fmtInFolder", "Em {0}")
+        put("fmtSelectedItemsZip", "{0} item(ns)")
+        put("fmtMoveToRecycleBinBody", "Mover {0} para a Lixeira?")
+        put("fmtUpdateTag", "v{0} → {1}{2}")
+        put("fmtNewTag", "Novo · {0}")
+        put("fmtDownloadingTag", "Baixando {0}...")
+        put("fmtUpdateAvailableTag", "Glimpse {0} disponível")
+        put("fmtLatestReleaseTag", "Você está na versão mais recente ({0})")
+        put("fmtInstalledVersion", "Instalado: v{0} (Build #{1})")
+        put("fmtApkSizeInstalled", "{0}Instalado: v{1}")
+        put("fmtBuildOnly", "Build #{0}")
+        put("fmtBuildDownloads", "Build {0} · {1} downloads")
+        put("fmtCacheStatus", "{0} em cache · limite 30 MB")
+        put("fmtInstallTag", "Instalar {0}")
+        put("fmtTracksCountTitle", "{0} faixas · {1}")
+        put("fmtTimeLeft", "{0} rest.")
+        put("fmtActiveRemaining", "Ativo: {0} restante")
+        put("fmtOffsetSeconds", "{0} segundos")
+        put("fmtLoadedSubtitle", "Carregada: {0}")
+        put("fmtMinutes", "{0} minutos")
+        put("fmtLyricsWordSync", "Incorporada / Palavras ({0} l.)")
+        put("fmtLyricsSynced", "{0} · Sinc. ({1} l.)")
+        put("fmtLyricsPlain", "{0} · Texto ({1} l.)")
+        put("fmtLyricsEmbedded", "Incorporada ({0} l.)")
+        put("fmtAspectRatio", "Proporção: {0}")
+        put("fmtBrightness", "Brilho: {0}%")
+        put("fmtVolume", "Volume: {0}%")
+        put("fmtHiddenFilesCount", "{0} ocultos")
+        put("fmtFromLoc", "De {0}")
+        put("fmtAddToWalletMove", "Mover {0} ao Cofre")
+        put("fmtAddToWalletCopy", "Copiar {0} ao Cofre")
+        put("fmtUnsavedChangesBody", "Salvar alterações em {0}?")
+        put("fmtCurrentSize", "Tamanho atual: {0}")
+        put("fmtMinAgo", "há {0} min")
+        put("fmtHourAgo", "há {0} h")
+        put("fmtDayAgo", "há {0} d")
+        put("fmtCopiedOne", "Copiado. Abra uma pasta e toque em Colar.")
+        put("fmtCopiedMany", "{0} copiados. Abra uma pasta e toque em Colar.")
+        put("fmtMoveOne", "Pronto para mover. Abra uma pasta e toque em Colar.")
+        put("fmtMoveMany", "{0} prontos para mover. Cole na pasta destino.")
+        put("fmtToastUpdateTag", "Atualização {0} disponível")
+        put("fmtToastRestoredOut", "{0} retirado do Cofre")
+        put("fmtToastCouldNotRestore", "Erro ao restaurar {0}")
+        put("fmtToastDeletedName", "{0} excluído")
+        put("fmtToastDownloadFailed", "Falha no download: {0}")
+        put("fmtToastCouldNotInstallApk", "Erro ao instalar {0}")
+        put("fmtToastFontSet", "Fonte: {0}")
+        put("fmtToastUnpinned", "{0} desafixado")
+        put("fmtToastPinned", "{0} fixado no Início")
+        put("fmtToastUnablePlay", "Erro ao reproduzir {0}")
+        put("fmtToastLyricsLoaded", "Letra carregada ({0} linhas)")
+        put("fmtToastMovedCount", "{0} movido(s)")
+        put("fmtToastPastedCount", "{0} colado(s)")
+        put("fmtToastCouldNotCreate", "Erro ao criar {0}")
+        put("fmtToastAlreadyExists", "'{0}' já existe")
+        put("fmtToastRenamedTo", "Renomeado para {0}")
+        put("fmtToastCreatedZip", "Criado {0}")
+        put("fmtToastExtracting", "Extraindo {0}...")
+        put("fmtToastExtractedTo", "Extraído para {0}")
+        put("fmtToastRestoredItem", "{0} restaurado")
+        put("fmtToastFtpError", "FTP: {0}")
+        put("fmtToastSaveFailed", "Erro ao salvar: {0}")
+        put("fmtToastSavedName", "{0} salvo")
+        put("fmtToastCopiedAllLines", "Texto copiado ({0} linhas)")
+        put("fmtToastHighlightEl", "{0} destacado")
+        put("fmtToastCompressionFailed", "Erro: {0}")
+        put("fmtToastExportFailed", "Erro ao exportar: {0}")
+        put("fmtToastViewMode", "Exibição: {0}")
+        put("openFullLyricsDesc", "Abrir letra completa")
+        put("prevTrackDesc", "Faixa anterior")
+        put("nextTrackDesc", "Próxima faixa")
+        put("playDesc", "Reproduzir")
+        put("pauseDesc", "Pausar")
+        put("pausedDesc", "Pausado")
+        put("queueTab", "Fila")
+        put("delayLyricsDesc", "Atrasar letra 0,1s")
+        put("advanceLyricsDesc", "Adiantar letra 0,1s")
+        put("unableToOpenPdf", "Não foi possível abrir o PDF")
+        put("unableToRenderPdf", "Não foi possível exibir este PDF.")
+        put("unableToOpenDoc", "Não foi possível abrir o documento")
+        put("unableToRenderDoc", "Não foi possível exibir este documento.")
+        put("unableToOpenPres", "Não foi possível abrir a apresentação")
+        put("unableToRenderPres", "Não foi possível exibir esta apresentação.")
+        put("prevSlideDesc", "Slide anterior")
+        put("nextSlideDesc", "Próximo slide")
+        put("saveAnnotatedPdfDesc", "Salvar PDF anotado")
+        put("saveMarkedPdfDesc", "Salvar PDF marcado")
+        put("clearSelectionDesc", "Limpar seleção")
+        put("textBoxLabel", "Caixa de texto")
+        put("shapeLabel", "Forma")
+        put("toastCopiedTable", "Tabela copiada")
+        put("toastCopiedText", "Texto copiado")
+        put("preparingImage", "Preparando imagem...")
+        put("savingImage", "Salvando imagem...")
+        put("savingAnnotatedPdf", "Salvando PDF anotado...")
+        put("compressingPdf", "Comprimindo PDF...")
+        put("preparingPdfPrint", "Preparando PDF para imprimir...")
+        put("preparingPagesPrint", "Preparando páginas para imprimir...")
+        put("preparingSlidesPrint", "Preparando slides para imprimir...")
+        put("preparingPdfShare", "Preparando PDF para compartilhar...")
+        put("preparingMarkedPdfShare", "Preparando PDF marcado...")
+        put("exportingToPdf", "Exportando para PDF...")
+        put("errGeneric", "erro")
+        put("errUnableReachGithub", "Não foi possível acessar o GitHub")
+        put("errFailedUpdateMetadata", "Falha ao atualizar metadados")
+        put("errNetworkError", "erro de rede")
+        put("errFailedShort", "falhou")
+        put("fmtPageNum", "Página {0}")
+        put("fmtSlideNum", "Slide {0}")
+        put("fmtSavedName", "{0} salvo")
+        put("fmtSavedSizeReduction", "{0} salvo ({1} -> {2}, -{3}%)")
+        put("fmtSavedWithSize", "{0} salvo ({1})")
+        put("fmtExportedName", "{0} exportado")
+        put("fmtSavingPageProgress", "Salvando página {0} / {1}...")
+        put("fmtCompressingPageProgress", "Comprimindo página {0} / {1}...")
+        put("fmtPreparingPageProgress", "Preparando página {0} / {1}...")
+        put("fmtPreparingSlideProgress", "Preparando slide {0} / {1}...")
+        put("fmtExportingToFormat", "Exportando para {0}...")
+        put("fmtExtractingPageProgress", "Extraindo página {0} / {1}...")
+        put("fmtExportingDocxProgress", "Exportando DOCX {0} / {1}...")
+        put("fmtBuildingSlideProgress", "Criando slide {0} / {1}...")
+        put("fmtExportingPageProgress", "Exportando página {0} / {1}...")
+        put("fmtExportingSlideProgress", "Exportando slide {0} / {1}...")
+        put("fmtToastWalletMovedCount", "{0} arquivo(s) movido(s) ao Cofre")
+        put("fmtToastWalletCopiedCount", "{0} arquivo(s) copiado(s) ao Cofre")
+        put("fmtToastDeletedCount", "{0} item(ns) excluído(s)")
+        put("fmtToastMovedRecycleBinCount", "{0} item(ns) enviado(s) à lixeira")
+    }
+}
+
+val PortugueseStrings: AppStrings by lazy { AppStrings(PortugueseMap, EnglishMap) }

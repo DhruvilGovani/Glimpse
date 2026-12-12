@@ -1,7 +1,5 @@
 package com.glimpse.files.data
 
-import android.app.AppOpsManager
-import android.app.usage.StorageStatsManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -26,9 +24,7 @@ import java.nio.charset.Charset
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.Process
 import android.os.StatFs
-import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.MediaStore.Files.FileColumns
@@ -98,7 +94,7 @@ class FileRepository(private val ctx: Context) {
 
     fun loadSettings(): AppSettings {
         val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
-        val langKey = prefs.getString("app_language", AppLanguage.Auto.key) ?: AppLanguage.Auto.key
+        val langKey = prefs.getString("app_language", AppLanguage.English.key) ?: AppLanguage.English.key
         val romKey = prefs.getString("romanize_mode", RomanizeMode.Off.key) ?: RomanizeMode.Off.key
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
@@ -587,21 +583,6 @@ class FileRepository(private val ctx: Context) {
         return tiers.firstOrNull { rawTotalBytes <= it && rawTotalBytes >= (it * 0.72).toLong() } ?: rawTotalBytes
     }
 
-    private fun hasUsageStatsPermission(): Boolean {
-        return try {
-            val appOps = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = if (Build.VERSION.SDK_INT >= 29) {
-                appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     private fun computeAppsBytes(): Long {
         val pm = ctx.packageManager
         val apps = try {
@@ -615,34 +596,20 @@ class FileRepository(private val ctx: Context) {
             emptyList()
         }
 
-        if (Build.VERSION.SDK_INT >= 26 && hasUsageStatsPermission()) {
-            try {
-                val ssm = ctx.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
-                val seenUids = HashSet<Int>()
-                var total = 0L
-                for (ai in apps) {
-                    if (!seenUids.add(ai.uid)) continue
-                    val stats = ssm.queryStatsForUid(StorageManager.UUID_DEFAULT, ai.uid)
-                    total += stats.appBytes + stats.dataBytes + stats.cacheBytes
-                }
-                if (total > 0L) return total
-            } catch (_: Exception) {}
-        }
-
-        var fallback = 0L
+        var total = 0L
         for (ai in apps) {
             try {
-                ai.sourceDir?.let { File(it).takeIf { f -> f.isFile }?.let { f -> fallback += f.length() } }
+                ai.sourceDir?.let { File(it).takeIf { f -> f.isFile }?.let { f -> total += f.length() } }
                 ai.splitSourceDirs?.forEach { p ->
-                    File(p).takeIf { f -> f.isFile }?.let { f -> fallback += f.length() }
+                    File(p).takeIf { f -> f.isFile }?.let { f -> total += f.length() }
                 }
             } catch (_: Exception) {}
         }
         val obbRoot = File(root, "Android/obb")
-        if (obbRoot.isDirectory) fallback += computeDirSize(obbRoot, 0)
+        if (obbRoot.isDirectory) total += computeDirSize(obbRoot, 0)
         val mediaRoot = File(root, "Android/media")
-        if (mediaRoot.isDirectory) fallback += computeDirSize(mediaRoot, 0)
-        return fallback
+        if (mediaRoot.isDirectory) total += computeDirSize(mediaRoot, 0)
+        return total
     }
 
     suspend fun getStorageInfo(): StorageInfo = withContext(Dispatchers.IO) {

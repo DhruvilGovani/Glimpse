@@ -107,7 +107,6 @@ import com.glimpse.files.data.ShizukuConnectionState
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
 import com.glimpse.files.data.formatLargeFileThreshold
-import com.glimpse.files.data.resolveSystemLanguage
 import kotlin.math.roundToInt
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -2933,7 +2932,6 @@ private fun AppLanguageBottomSheet(
             AppLanguage.entries.forEach { lang ->
                 val selected = currentLanguage == lang
                 val badge = when (lang) {
-                    AppLanguage.Auto -> "A"
                     AppLanguage.English -> "EN"
                     AppLanguage.Hindi -> "हि"
                     AppLanguage.Spanish -> "ES"
@@ -2941,16 +2939,8 @@ private fun AppLanguageBottomSheet(
                     AppLanguage.German -> "DE"
                     AppLanguage.Portuguese -> "PT"
                 }
-                val primaryLabel = if (lang == AppLanguage.Auto) {
-                    str.languageSystem
-                } else {
-                    lang.nativeLabel
-                }
-                val secondaryLabel = if (lang == AppLanguage.Auto) {
-                    resolveSystemLanguage().nativeLabel
-                } else {
-                    str.languageEnglishOrLocalizedName(lang)
-                }
+                val primaryLabel = lang.nativeLabel
+                val secondaryLabel = str.languageEnglishOrLocalizedName(lang)
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
