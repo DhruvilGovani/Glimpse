@@ -1992,15 +1992,15 @@ fun WebShareOverlayScreen(vm: GlimpseViewModel) {
                     } else {
                         null
                     }
-                    val scopeOptions = buildList {
-                        add("" to str.internalShort)
-                        add("Download" to "Download")
-                        add("DCIM" to "DCIM")
-                        add("Documents" to "Documents")
-                        add("Pictures" to "Pictures")
-                        if (curFolderRel != null && none { it.first == curFolderRel }) {
-                            add(curFolderRel to "${str.webShareCurrentFolder}: ${vm.currentPath.last()}")
-                        }
+                    val scopeOptions = mutableListOf(
+                        "" to str.internalShort,
+                        "Download" to "Download",
+                        "DCIM" to "DCIM",
+                        "Documents" to "Documents",
+                        "Pictures" to "Pictures"
+                    )
+                    if (curFolderRel != null && scopeOptions.none { it.first == curFolderRel }) {
+                        scopeOptions.add(curFolderRel to "${str.webShareCurrentFolder}: ${vm.currentPath.last()}")
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

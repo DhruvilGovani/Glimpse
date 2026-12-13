@@ -1134,7 +1134,7 @@ private fun WalletPinPadDialog(
                         .fillMaxWidth()
                         .height(26.dp)
                 ) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = errorMsg != null,
                         enter = fadeIn(tween(150)),
                         exit = fadeOut(tween(150))
