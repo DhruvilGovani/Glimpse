@@ -1380,6 +1380,8 @@ fun VideoPlayerOverlayScreen(
                                 textAlign = TextAlign.Center
                             )
                         }
+                        val startOverInteraction = remember { MutableInteractionSource() }
+                        val continueInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1387,10 +1389,11 @@ fun VideoPlayerOverlayScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .springPress(startOverInteraction, 0.92f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White.copy(alpha = 0.12f))
                                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
-                                    .springPress {
+                                    .clickable(interactionSource = startOverInteraction, indication = null) {
                                         resumePromptMs = null
                                         vm.clearVideoResumePosition(item)
                                         seekToMs(0L)
@@ -1427,9 +1430,10 @@ fun VideoPlayerOverlayScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .springPress(continueInteraction, 0.92f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(p.accent)
-                                    .springPress {
+                                    .clickable(interactionSource = continueInteraction, indication = null) {
                                         val target = resumePromptMs
                                         resumePromptMs = null
                                         if (target != null) {
