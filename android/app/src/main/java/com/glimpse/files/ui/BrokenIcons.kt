@@ -800,4 +800,12 @@ object BrokenIcons {
             "M 16.2 6.4 L 20.0 7.2 L 19.2 3.4"
         )
     }
+
+    val AmbientGlow: ImageVector by lazy {
+        brokenIcon(
+            "BrokenAmbientGlow",
+            "M 12.0 3.4 L 13.8 8.4 L 18.8 10.2 L 13.8 12.0 L 12.0 17.0 L 10.2 12.0 L 5.2 10.2 L 10.2 8.4 Z",
+            "M 18.2 15.2 L 19.0 17.2 L 21.0 18.0 L 19.0 18.8 L 18.2 20.8 L 17.4 18.8 L 15.4 18.0 L 17.4 17.2 Z"
+        )
+    }
 }

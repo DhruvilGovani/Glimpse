@@ -4,13 +4,20 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.LruCache
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -21,6 +28,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,6 +38,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +56,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -77,14 +89,20 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -101,7 +119,9 @@ import com.glimpse.files.data.VideoDetails
 import com.glimpse.files.data.VideoTrackOption
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -118,6 +138,81 @@ private enum class SettingsPopupPage {
     Main,
     Audio,
     Subtitles
+}
+
+private data class AmbientGlowPalette(
+    val topLeft: Color = Color.Black,
+    val topCenter: Color = Color.Black,
+    val topRight: Color = Color.Black,
+    val bottomLeft: Color = Color.Black,
+    val bottomCenter: Color = Color.Black,
+    val bottomRight: Color = Color.Black
+)
+
+private class SyncRetrieverHolder(val retriever: MediaMetadataRetriever) {
+    @Volatile var ready: Boolean = false
+    @Volatile var released: Boolean = false
+}
+
+private fun extractAmbientZoneColors(bitmap: Bitmap, pixelBuf: IntArray): AmbientGlowPalette {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0 || pixelBuf.size < w * h) return AmbientGlowPalette()
+    bitmap.getPixels(pixelBuf, 0, w, 0, 0, w, h)
+
+    fun sampleEdgeZone(xStart: Int, xEnd: Int, fromTop: Boolean): Color {
+        var rSum = 0f
+        var gSum = 0f
+        var bSum = 0f
+        var wSum = 0f
+        val hsv = FloatArray(3)
+        val yRange = if (fromTop) (0 until (h / 2)) else ((h - 1) downTo (h / 2))
+        var edgeBias = 1.45f
+        for (y in yRange) {
+            var rowLit = false
+            for (x in xStart..xEnd) {
+                val px = pixelBuf[y * w + x]
+                val r = android.graphics.Color.red(px)
+                val g = android.graphics.Color.green(px)
+                val b = android.graphics.Color.blue(px)
+                val maxCh = maxOf(r, g, b)
+                android.graphics.Color.RGBToHSV(r, g, b, hsv)
+                // De-emphasize baked-in black cinema bars along outer rows unless the whole frame is dark
+                val lumaWeight = if (maxCh > 20) (0.7f + hsv[1] * 1.4f + hsv[2] * 0.5f) else 0.08f
+                if (maxCh > 20) rowLit = true
+                val weight = lumaWeight * edgeBias
+                rSum += r * weight
+                gSum += g * weight
+                bSum += b * weight
+                wSum += weight
+            }
+            edgeBias = if (rowLit) (edgeBias * 0.72f).coerceAtLeast(0.45f) else 1.25f
+        }
+        if (wSum <= 0.001f) return Color.Black
+        val avgR = (rSum / wSum).roundToInt().coerceIn(0, 255)
+        val avgG = (gSum / wSum).roundToInt().coerceIn(0, 255)
+        val avgB = (bSum / wSum).roundToInt().coerceIn(0, 255)
+        android.graphics.Color.RGBToHSV(avgR, avgG, avgB, hsv)
+        if (hsv[2] < 0.05f) return Color.Black
+        hsv[1] = (hsv[1] * 1.30f).coerceIn(0f, 0.90f)
+        hsv[2] = (hsv[2] * 0.92f).coerceIn(0.14f, 0.72f)
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
+
+    val col1End = (w / 3).coerceAtLeast(1) - 1
+    val col2Start = col1End + 1
+    val col2End = ((w * 2) / 3).coerceAtLeast(col2Start + 1) - 1
+    val col3Start = col2End + 1
+    val col3End = (w - 1).coerceAtLeast(col3Start)
+
+    return AmbientGlowPalette(
+        topLeft = sampleEdgeZone(0, col1End, fromTop = true),
+        topCenter = sampleEdgeZone(col2Start, col2End, fromTop = true),
+        topRight = sampleEdgeZone(col3Start, col3End, fromTop = true),
+        bottomLeft = sampleEdgeZone(0, col1End, fromTop = false),
+        bottomCenter = sampleEdgeZone(col2Start, col2End, fromTop = false),
+        bottomRight = sampleEdgeZone(col3Start, col3End, fromTop = false)
+    )
 }
 
 @Composable
@@ -155,6 +250,121 @@ fun VideoPlayerOverlayScreen(
     var resumePromptMs by remember(activeItem.fullRelativePath) { mutableStateOf<Long?>(null) }
 
     val skipSeconds = vm.settings.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 }
+
+    // YouTube-style Ambient Mode state (active only in Fit mode)
+    var ambientPalette by remember(activeItem.fullRelativePath) { mutableStateOf(AmbientGlowPalette()) }
+    var ambientRefreshTick by remember { mutableIntStateOf(0) }
+    val isAmbientActive = vm.settings.videoAmbientMode && aspectMode == VideoAspectMode.Fit
+    val ambientAlpha by animateFloatAsState(
+        targetValue = if (isAmbientActive) 1f else 0f,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "ambientAlpha"
+    )
+    val animTopLeft by animateColorAsState(ambientPalette.topLeft, tween(740, easing = FastOutSlowInEasing), label = "atl")
+    val animTopCenter by animateColorAsState(ambientPalette.topCenter, tween(740, easing = FastOutSlowInEasing), label = "atc")
+    val animTopRight by animateColorAsState(ambientPalette.topRight, tween(740, easing = FastOutSlowInEasing), label = "atr")
+    val animBottomLeft by animateColorAsState(ambientPalette.bottomLeft, tween(740, easing = FastOutSlowInEasing), label = "abl")
+    val animBottomCenter by animateColorAsState(ambientPalette.bottomCenter, tween(740, easing = FastOutSlowInEasing), label = "abc")
+    val animBottomRight by animateColorAsState(ambientPalette.bottomRight, tween(740, easing = FastOutSlowInEasing), label = "abr")
+
+    // Seekbar drag thumbnail preview state (Fast Keyframe Only + bounded LRU cache)
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    var scrubPreviewMs by remember { mutableLongStateOf(0L) }
+    var scrubPreviewBitmap by remember(activeItem.fullRelativePath) { mutableStateOf<ImageBitmap?>(null) }
+
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val ambientWorker = remember { HandlerThread("GlimpseAmbientCopy").apply { start() } }
+    val ambientHandler = remember(ambientWorker) { Handler(ambientWorker.looper) }
+    val ambientBitmap = remember { Bitmap.createBitmap(24, 14, Bitmap.Config.ARGB_8888) }
+    val ambientPixels = remember { IntArray(24 * 14) }
+    var isAmbientDisposed by remember { mutableStateOf(false) }
+
+    DisposableEffect(ambientWorker) {
+        onDispose {
+            isAmbientDisposed = true
+            ambientHandler.post {
+                try { ambientBitmap.recycle() } catch (_: Throwable) {}
+            }
+            ambientWorker.quitSafely()
+        }
+    }
+
+    val thumbExecutor = remember { Executors.newSingleThreadExecutor() }
+    val thumbDispatcher = remember(thumbExecutor) { thumbExecutor.asCoroutineDispatcher() }
+    val thumbCache = remember(activeItem.fullRelativePath) { LruCache<Long, ImageBitmap>(36) }
+    var retrieverHolder by remember(activeItem.fullRelativePath) { mutableStateOf<SyncRetrieverHolder?>(null) }
+
+    DisposableEffect(activeItem.fullRelativePath, vm.settings.videoSeekPreview) {
+        if (!vm.settings.videoSeekPreview) {
+            retrieverHolder = null
+            onDispose {
+                thumbCache.evictAll()
+            }
+        } else {
+            val holder = SyncRetrieverHolder(MediaMetadataRetriever())
+            retrieverHolder = holder
+            try {
+                if (!thumbExecutor.isShutdown) {
+                    thumbExecutor.submit {
+                        if (holder.released) return@submit
+                        try {
+                            val f = vm.repo.resolveItemFile(activeItem)
+                            if (f.isFile) {
+                                holder.retriever.setDataSource(f.absolutePath)
+                                holder.ready = true
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+            } catch (_: Throwable) {}
+            onDispose {
+                if (retrieverHolder === holder) retrieverHolder = null
+                try {
+                    if (!thumbExecutor.isShutdown) {
+                        thumbExecutor.submit {
+                            holder.released = true
+                            try { holder.retriever.release() } catch (_: Throwable) {}
+                        }
+                    } else {
+                        holder.released = true
+                        try { holder.retriever.release() } catch (_: Throwable) {}
+                    }
+                } catch (_: Throwable) {}
+                thumbCache.evictAll()
+            }
+        }
+    }
+
+    DisposableEffect(thumbExecutor) {
+        onDispose {
+            try { thumbExecutor.shutdown() } catch (_: Throwable) {}
+        }
+    }
+
+    fun requestAmbientFrameSample() {
+        if (isAmbientDisposed || !isAmbientActive || ambientBitmap.isRecycled) return
+        val holder = surfaceHolderRef ?: return
+        val surface = holder.surface ?: return
+        if (!surface.isValid || videoWidth <= 0 || videoHeight <= 0) return
+        try {
+            PixelCopy.request(
+                surface,
+                ambientBitmap,
+                { result ->
+                    if (result == PixelCopy.SUCCESS && !isAmbientDisposed && !ambientBitmap.isRecycled) {
+                        val extracted = extractAmbientZoneColors(ambientBitmap, ambientPixels)
+                        mainHandler.post {
+                            if (!isAmbientDisposed) {
+                                ambientPalette = extracted
+                            }
+                        }
+                    }
+                },
+                ambientHandler
+            )
+        } catch (_: Throwable) {}
+    }
 
     var hudVisible by remember { mutableStateOf(true) }
     var isUiLocked by remember { mutableStateOf(false) }
@@ -289,14 +499,94 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    // Auto-hide HUD after 3.8s when playing & settings popup is closed
-    LaunchedEffect(hudVisible, isPlaying, showSettingsMenu, hudInteractionCounter, isUiLocked) {
+    // Auto-hide HUD after 3.8s when playing & settings popup is closed (paused while scrubbing)
+    LaunchedEffect(hudVisible, isPlaying, showSettingsMenu, hudInteractionCounter, isUiLocked, isScrubbing) {
         if (isUiLocked && showUnlockChip) {
             delay(2500L)
             showUnlockChip = false
-        } else if (hudVisible && isPlaying && !showSettingsMenu && !isUiLocked) {
+        } else if (hudVisible && isPlaying && !showSettingsMenu && !isUiLocked && !isScrubbing) {
             delay(3800L)
             hudVisible = false
+        }
+    }
+
+    // Periodic & seek-triggered Ambient Mode frame sampling (low-res 24x14 GPU PixelCopy)
+    LaunchedEffect(
+        mediaPlayerRef,
+        surfaceHolderRef,
+        isPlaying,
+        activeItem.fullRelativePath,
+        isAmbientActive,
+        ambientRefreshTick
+    ) {
+        if (!isAmbientActive) return@LaunchedEffect
+        delay(160L)
+        requestAmbientFrameSample()
+        while (isActive && isPlaying && isAmbientActive) {
+            delay(420L)
+            requestAmbientFrameSample()
+        }
+    }
+
+    // Fast Keyframe Only seekbar thumbnail preview decoder
+    LaunchedEffect(
+        activeItem.fullRelativePath,
+        isScrubbing,
+        scrubPreviewMs,
+        vm.settings.videoSeekPreview,
+        videoWidth,
+        videoHeight,
+        durationMs
+    ) {
+        if (!isScrubbing || !vm.settings.videoSeekPreview || durationMs <= 0L) return@LaunchedEffect
+        val stepMs = (durationMs / 120L).coerceIn(500L, 2000L)
+        val bucketKey = ((scrubPreviewMs.coerceIn(0L, durationMs) / stepMs) * stepMs)
+        val cached = thumbCache.get(bucketKey)
+        if (cached != null) {
+            scrubPreviewBitmap = cached
+            return@LaunchedEffect
+        }
+        delay(28L)
+        val holder = retrieverHolder ?: return@LaunchedEffect
+        val ratio = if (videoWidth > 0 && videoHeight > 0) {
+            (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.60f, 1.85f)
+        } else {
+            16f / 9f
+        }
+        val reqW = if (ratio >= 1f) 320 else (240f * ratio).roundToInt().coerceAtLeast(120)
+        val reqH = if (ratio >= 1f) (320f / ratio).roundToInt().coerceAtLeast(120) else 240
+        val decoded = withContext(thumbDispatcher) {
+            if (!isActive || holder.released || !holder.ready) return@withContext null
+            try {
+                val bmp = if (Build.VERSION.SDK_INT >= 27) {
+                    holder.retriever.getScaledFrameAtTime(
+                        bucketKey * 1000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        reqW,
+                        reqH
+                    )
+                } else {
+                    holder.retriever.getFrameAtTime(
+                        bucketKey * 1000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )?.let { full ->
+                        if (full.width > reqW || full.height > reqH) {
+                            val scaled = Bitmap.createScaledBitmap(full, reqW, reqH, true)
+                            if (scaled !== full) full.recycle()
+                            scaled
+                        } else {
+                            full
+                        }
+                    }
+                }
+                bmp?.asImageBitmap()
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (decoded != null && isActive) {
+            thumbCache.put(bucketKey, decoded)
+            scrubPreviewBitmap = decoded
         }
     }
 
@@ -323,6 +613,7 @@ fun VideoPlayerOverlayScreen(
                 mp.seekTo(clamped.toInt())
             }
             positionMs = clamped
+            ambientRefreshTick++
         } catch (_: Exception) {}
     }
 
@@ -708,6 +999,74 @@ fun VideoPlayerOverlayScreen(
             )
         }
 
+        // 1b. YouTube-Style Ambient Mode Edge Glow (strictly outside video bounds via ClipOp.Difference, Fit mode only)
+        if (ambientAlpha > 0.01f && videoWidth > 0 && videoHeight > 0) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val vidW = surfaceWidthDp.toPx().coerceAtLeast(1f)
+                val vidH = surfaceHeightDp.toPx().coerceAtLeast(1f)
+                val vidL = ((size.width - vidW) / 2f).coerceAtLeast(0f)
+                val vidT = ((size.height - vidH) / 2f).coerceAtLeast(0f)
+                val vidR = (vidL + vidW).coerceAtMost(size.width)
+                val vidB = (vidT + vidH).coerceAtMost(size.height)
+
+                val topBarH = vidT
+                val bottomBarH = (size.height - vidB).coerceAtLeast(0f)
+                val leftBarW = vidL
+                val rightBarW = (size.width - vidR).coerceAtLeast(0f)
+                val hasLetterboxBars = topBarH > 2f || bottomBarH > 2f
+                val hasPillarboxBars = leftBarW > 2f || rightBarW > 2f
+
+                fun drawAmbientPlume(color: Color, center: Offset, radius: Float) {
+                    if (radius <= 1f) return
+                    val maxCh = maxOf(color.red, color.green, color.blue)
+                    if (maxCh < 0.04f) return
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to color.copy(alpha = 0.62f * ambientAlpha),
+                            0.34f to color.copy(alpha = 0.34f * ambientAlpha),
+                            0.68f to color.copy(alpha = 0.11f * ambientAlpha),
+                            1.0f to Color.Transparent,
+                            center = center,
+                            radius = radius
+                        ),
+                        center = center,
+                        radius = radius
+                    )
+                }
+
+                if (hasLetterboxBars || hasPillarboxBars) {
+                    clipRect(
+                        left = vidL,
+                        top = vidT,
+                        right = vidR,
+                        bottom = vidB,
+                        clipOp = ClipOp.Difference
+                    ) {
+                        if (hasLetterboxBars) {
+                            val topR = maxOf(topBarH * 1.48f, size.width * 0.44f)
+                            val botR = maxOf(bottomBarH * 1.48f, size.width * 0.44f)
+                            drawAmbientPlume(animTopLeft, Offset(vidL + vidW * 0.18f, vidT), topR)
+                            drawAmbientPlume(animTopCenter, Offset(size.width * 0.50f, vidT), topR)
+                            drawAmbientPlume(animTopRight, Offset(vidR - vidW * 0.18f, vidT), topR)
+
+                            drawAmbientPlume(animBottomLeft, Offset(vidL + vidW * 0.18f, vidB), botR)
+                            drawAmbientPlume(animBottomCenter, Offset(size.width * 0.50f, vidB), botR)
+                            drawAmbientPlume(animBottomRight, Offset(vidR - vidW * 0.18f, vidB), botR)
+                        }
+                        if (hasPillarboxBars) {
+                            val sideLeftR = maxOf(leftBarW * 1.48f, size.height * 0.46f)
+                            val sideRightR = maxOf(rightBarW * 1.48f, size.height * 0.46f)
+                            drawAmbientPlume(animTopLeft, Offset(vidL, vidT + vidH * 0.24f), sideLeftR)
+                            drawAmbientPlume(animBottomLeft, Offset(vidL, vidB - vidH * 0.24f), sideLeftR)
+
+                            drawAmbientPlume(animTopRight, Offset(vidR, vidT + vidH * 0.24f), sideRightR)
+                            drawAmbientPlume(animBottomRight, Offset(vidR, vidB - vidH * 0.24f), sideRightR)
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. Gesture Layer: Single Tap (HUD toggle), Double Tap (±skipSec), Hold (2x speed), Vertical Drag (Brightness / Volume)
         var dragAccumulatorY by remember { mutableFloatStateOf(0f) }
         var isDraggingLeft by remember { mutableStateOf(true) }
@@ -843,7 +1202,7 @@ fun VideoPlayerOverlayScreen(
         )
 
         // 3. Live Subtitle Overlay (rendered cleanly above bottom scrubber)
-        if (currentSubtitleText.isNotEmpty()) {
+        if (currentSubtitleText.isNotEmpty() && !(isScrubbing && vm.settings.videoSeekPreview)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1223,6 +1582,18 @@ fun VideoPlayerOverlayScreen(
                     VideoProgressScrubber(
                         positionMs = positionMs,
                         durationMs = durationMs,
+                        onScrubChanged = { active, frac, previewMs ->
+                            isScrubbing = active
+                            scrubFraction = frac
+                            scrubPreviewMs = previewMs
+                            if (active && vm.settings.videoSeekPreview && durationMs > 0L) {
+                                val stepMs = (durationMs / 120L).coerceIn(500L, 2000L)
+                                val bucketKey = ((previewMs.coerceIn(0L, durationMs) / stepMs) * stepMs)
+                                thumbCache.get(bucketKey)?.let { cached ->
+                                    scrubPreviewBitmap = cached
+                                }
+                            }
+                        },
                         onSeek = { target ->
                             seekToMs(target)
                             hudInteractionCounter++
@@ -1306,6 +1677,88 @@ fun VideoPlayerOverlayScreen(
                                     hudInteractionCounter++
                                 }
                             )
+                        }
+                    }
+                }
+
+                // 7b. Seekbar Drag Preview Thumbnail Card (YouTube-style floating glass frame)
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 104.dp)
+                ) {
+                    val density = LocalDensity.current
+                    val previewRatio = if (videoWidth > 0 && videoHeight > 0) {
+                        (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.65f, 1.85f)
+                    } else {
+                        16f / 9f
+                    }
+                    val cardHeightDp = 90.dp
+                    val cardWidthDp = (90f * previewRatio).roundToInt().coerceIn(76, 166).dp
+                    val trackWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                    val cardWidthPx = with(density) { cardWidthDp.toPx() }
+                    val centerX = scrubFraction.coerceIn(0f, 1f) * trackWidthPx
+                    val offsetXPx = (centerX - cardWidthPx / 2f)
+                        .coerceIn(0f, (trackWidthPx - cardWidthPx).coerceAtLeast(0f))
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isScrubbing && vm.settings.videoSeekPreview && durationMs > 0L,
+                        enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.88f),
+                        exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.90f),
+                        modifier = Modifier.offset { IntOffset(offsetXPx.roundToInt(), 0) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(cardWidthDp)
+                                .height(cardHeightDp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF0E121A))
+                                .border(1.2.dp, Color(0x70FFFFFF), RoundedCornerShape(14.dp))
+                        ) {
+                            val bmp = scrubPreviewBitmap
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Icon(
+                                        imageVector = BrokenIcons.VideoFile,
+                                        contentDescription = null,
+                                        tint = Color(0x66FFFFFF),
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color(0xD8000000))
+                                        )
+                                    )
+                                    .padding(top = 12.dp, bottom = 5.dp, start = 6.dp, end = 6.dp)
+                            ) {
+                                Text(
+                                    text = formatVideoClock(scrubPreviewMs),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -1496,6 +1949,8 @@ fun VideoPlayerOverlayScreen(
                         subtitleLabel = currentSubtitleLabel,
                         repeatMode = repeatMode,
                         speed = playbackSpeed,
+                        ambientModeEnabled = vm.settings.videoAmbientMode,
+                        isFitMode = aspectMode == VideoAspectMode.Fit,
                         audioTracks = audioTracks,
                         selectedAudioTrackIndex = selectedAudioTrackIndex,
                         subtitleOptions = subtitleOptions,
@@ -1517,6 +1972,11 @@ fun VideoPlayerOverlayScreen(
                             val nextSpeed = speeds[(curIdx + 1) % speeds.size]
                             playbackSpeed = nextSpeed
                             mediaPlayerRef?.let { applySpeedToPlayer(it, nextSpeed) }
+                            hudInteractionCounter++
+                        },
+                        onToggleAmbientMode = {
+                            vm.updateSettings(vm.settings.copy(videoAmbientMode = !vm.settings.videoAmbientMode))
+                            ambientRefreshTick++
                             hudInteractionCounter++
                         },
                         onPlayAsAudio = {
@@ -1604,6 +2064,7 @@ private fun BottomHudIconButton(
 private fun VideoProgressScrubber(
     positionMs: Long,
     durationMs: Long,
+    onScrubChanged: (Boolean, Float, Long) -> Unit = { _, _, _ -> },
     onSeek: (Long) -> Unit
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
@@ -1628,18 +2089,25 @@ private fun VideoProgressScrubber(
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         isScrubbing = true
-                        scrubFraction = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val f = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        scrubFraction = f
+                        onScrubChanged(true, f, (f * safeDuration).toLong())
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        scrubFraction = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val f = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        scrubFraction = f
+                        onScrubChanged(true, f, (f * safeDuration).toLong())
                     },
                     onDragEnd = {
-                        onSeek((scrubFraction * safeDuration).toLong())
+                        val target = (scrubFraction * safeDuration).toLong()
+                        onSeek(target)
                         isScrubbing = false
+                        onScrubChanged(false, scrubFraction, target)
                     },
                     onDragCancel = {
                         isScrubbing = false
+                        onScrubChanged(false, scrubFraction, positionMs)
                     }
                 )
             }
@@ -1685,6 +2153,8 @@ private fun RightSideSettingsPopup(
     subtitleLabel: String,
     repeatMode: RepeatMode,
     speed: Float,
+    ambientModeEnabled: Boolean,
+    isFitMode: Boolean,
     audioTracks: List<VideoTrackOption>,
     selectedAudioTrackIndex: Int,
     subtitleOptions: List<SubtitleOption>,
@@ -1694,6 +2164,7 @@ private fun RightSideSettingsPopup(
     onBackToMain: () -> Unit,
     onCycleRepeat: () -> Unit,
     onCycleSpeed: () -> Unit,
+    onToggleAmbientMode: () -> Unit,
     onPlayAsAudio: () -> Unit,
     onSelectAudioTrack: (Int) -> Unit,
     onSelectSubtitle: (SubtitleOption) -> Unit,
@@ -1704,6 +2175,7 @@ private fun RightSideSettingsPopup(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .width(232.dp)
+            .heightIn(max = 360.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF01C2230), Color(0xEB12151D))))
             .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(18.dp))
@@ -1711,48 +2183,65 @@ private fun RightSideSettingsPopup(
     ) {
         when (page) {
             SettingsPopupPage.Main -> {
-                // 5 Chips: Audio, Subtitles, Speed, Repeat, Play as audio
-                SettingsPopupChip(
-                    icon = BrokenIcons.Audiotrack,
-                    title = str.audioMenuLabel,
-                    value = audioLabel,
-                    showChevron = true,
-                    onClick = onOpenAudioSubmenu
-                )
-                SettingsPopupChip(
-                    icon = BrokenIcons.Subtitles,
-                    title = str.subtitlesMenu,
-                    value = subtitleLabel,
-                    showChevron = true,
-                    onClick = onOpenSubtitlesSubmenu
-                )
-                SettingsPopupChip(
-                    icon = BrokenIcons.Speed,
-                    title = str.speedMenu,
-                    value = String.format("%.2gx", speed),
-                    highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
-                    accentColor = accentColor,
-                    onClick = onCycleSpeed
-                )
-                SettingsPopupChip(
-                    icon = if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
-                    title = str.repeatMenu,
-                    value = when (repeatMode) {
-                        RepeatMode.Off -> str.offLabel
-                        RepeatMode.One -> str.repeatOneShort
-                        RepeatMode.All -> str.repeatAllShort
-                    },
-                    highlighted = repeatMode != RepeatMode.Off,
-                    accentColor = accentColor,
-                    onClick = onCycleRepeat
-                )
-                SettingsPopupChip(
-                    icon = BrokenIcons.Headphones,
-                    title = str.playAsAudio,
-                    value = "",
-                    showChevron = true,
-                    onClick = onPlayAsAudio
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    // 6 Chips: Audio, Subtitles, Speed, Repeat, Ambient, Play as audio
+                    SettingsPopupChip(
+                        icon = BrokenIcons.Audiotrack,
+                        title = str.audioMenuLabel,
+                        value = audioLabel,
+                        showChevron = true,
+                        onClick = onOpenAudioSubmenu
+                    )
+                    SettingsPopupChip(
+                        icon = BrokenIcons.Subtitles,
+                        title = str.subtitlesMenu,
+                        value = subtitleLabel,
+                        showChevron = true,
+                        onClick = onOpenSubtitlesSubmenu
+                    )
+                    SettingsPopupChip(
+                        icon = BrokenIcons.Speed,
+                        title = str.speedMenu,
+                        value = String.format("%.2gx", speed),
+                        highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
+                        accentColor = accentColor,
+                        onClick = onCycleSpeed
+                    )
+                    SettingsPopupChip(
+                        icon = if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
+                        title = str.repeatMenu,
+                        value = when (repeatMode) {
+                            RepeatMode.Off -> str.offLabel
+                            RepeatMode.One -> str.repeatOneShort
+                            RepeatMode.All -> str.repeatAllShort
+                        },
+                        highlighted = repeatMode != RepeatMode.Off,
+                        accentColor = accentColor,
+                        onClick = onCycleRepeat
+                    )
+                    SettingsPopupChip(
+                        icon = BrokenIcons.AmbientGlow,
+                        title = str.videoAmbientMenu,
+                        value = when {
+                            !ambientModeEnabled -> str.offLabel
+                            isFitMode -> str.onLabel
+                            else -> str.videoAmbientFitOnly
+                        },
+                        highlighted = ambientModeEnabled && isFitMode,
+                        accentColor = accentColor,
+                        onClick = onToggleAmbientMode
+                    )
+                    SettingsPopupChip(
+                        icon = BrokenIcons.Headphones,
+                        title = str.playAsAudio,
+                        value = "",
+                        showChevron = true,
+                        onClick = onPlayAsAudio
+                    )
+                }
             }
 
             SettingsPopupPage.Audio -> {

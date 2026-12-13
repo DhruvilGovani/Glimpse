@@ -3056,6 +3056,20 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 Text(str.videoPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
 
                                 SwitchOptionRow(
+                                    title = str.videoAmbientModeTitle,
+                                    subtitle = str.videoAmbientModeSub,
+                                    checked = s.videoAmbientMode,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoAmbientMode = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.videoSeekPreviewTitle,
+                                    subtitle = str.videoSeekPreviewSub,
+                                    checked = s.videoSeekPreview,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoSeekPreview = it)) }
+                                )
+
+                                SwitchOptionRow(
                                     title = str.videoBrightnessVolumeTitle,
                                     subtitle = str.videoBrightnessVolumeSub,
                                     checked = s.videoBrightnessVolumeGestures,

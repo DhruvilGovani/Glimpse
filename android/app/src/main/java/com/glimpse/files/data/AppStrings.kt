@@ -871,6 +871,12 @@ class AppStrings(
     val fmtContinueFromTime: String get() = s("fmtContinueFromTime")
     val startOverLabel: String get() = s("startOverLabel")
     val continueLabel: String get() = s("continueLabel")
+    val videoAmbientModeTitle: String get() = s("videoAmbientModeTitle")
+    val videoAmbientModeSub: String get() = s("videoAmbientModeSub")
+    val videoAmbientMenu: String get() = s("videoAmbientMenu")
+    val videoAmbientFitOnly: String get() = s("videoAmbientFitOnly")
+    val videoSeekPreviewTitle: String get() = s("videoSeekPreviewTitle")
+    val videoSeekPreviewSub: String get() = s("videoSeekPreviewSub")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1943,6 +1949,12 @@ private val EnglishMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "Resume from {0}")
         put("startOverLabel", "Start over")
         put("continueLabel", "Continue")
+        put("videoAmbientModeTitle", "Ambient mode glow")
+        put("videoAmbientModeSub", "Soft YouTube-style color aura around letterbox bars in Fit mode")
+        put("videoAmbientMenu", "Ambient")
+        put("videoAmbientFitOnly", "Fit only")
+        put("videoSeekPreviewTitle", "Seek preview thumbnail")
+        put("videoSeekPreviewSub", "Show video frame preview above seekbar while dragging")
     }
 }
 
@@ -2758,6 +2770,12 @@ private val HindiMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "{0} से जारी रखें")
         put("startOverLabel", "शुरू से")
         put("continueLabel", "जारी रखें")
+        put("videoAmbientModeTitle", "एम्बिएंट मोड ग्लो")
+        put("videoAmbientModeSub", "फ़िट मोड में वीडियो किनारों पर सॉफ्ट यूट्यूब-जैसा कलर ग्लो")
+        put("videoAmbientMenu", "एम्बिएंट")
+        put("videoAmbientFitOnly", "केवल फ़िट")
+        put("videoSeekPreviewTitle", "सीक प्रीव्यू थंबनेल")
+        put("videoSeekPreviewSub", "सीकबार खींचते समय ऊपर वीडियो फ़्रेम प्रीव्यू दिखाएं")
     }
 }
 
@@ -3573,6 +3591,12 @@ private val SpanishMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "Reanudar desde {0}")
         put("startOverLabel", "Desde el inicio")
         put("continueLabel", "Continuar")
+        put("videoAmbientModeTitle", "Modo ambiente")
+        put("videoAmbientModeSub", "Halo de color suave alrededor de las barras negras en modo Ajustar")
+        put("videoAmbientMenu", "Ambiente")
+        put("videoAmbientFitOnly", "Solo Ajustar")
+        put("videoSeekPreviewTitle", "Miniatura al buscar")
+        put("videoSeekPreviewSub", "Mostrar miniatura del fotograma al arrastrar la barra")
     }
 }
 
@@ -4388,6 +4412,12 @@ private val FrenchMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "Reprendre à {0}")
         put("startOverLabel", "Recommencer")
         put("continueLabel", "Continuer")
+        put("videoAmbientModeTitle", "Mode Ambiant")
+        put("videoAmbientModeSub", "Halo de couleur doux autour des barres noires en mode Ajuster")
+        put("videoAmbientMenu", "Ambiant")
+        put("videoAmbientFitOnly", "Ajuster seul.")
+        put("videoSeekPreviewTitle", "Aperçu de recherche")
+        put("videoSeekPreviewSub", "Afficher l'aperçu vidéo au-dessus de la barre en glissant")
     }
 }
 
@@ -5203,6 +5233,12 @@ private val GermanMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "Fortsetzen ab {0}")
         put("startOverLabel", "Von vorn")
         put("continueLabel", "Fortsetzen")
+        put("videoAmbientModeTitle", "Ambient-Modus")
+        put("videoAmbientModeSub", "Sanftes Farbleuchten um die Balken im Einpassen-Modus")
+        put("videoAmbientMenu", "Ambient")
+        put("videoAmbientFitOnly", "Nur Einpass.")
+        put("videoSeekPreviewTitle", "Vorschaubild beim Spulen")
+        put("videoSeekPreviewSub", "Zeigt Videovorschau über der Zeitleiste beim Ziehen")
     }
 }
 
@@ -6018,6 +6054,12 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("fmtContinueFromTime", "Retomar de {0}")
         put("startOverLabel", "Recomeçar")
         put("continueLabel", "Continuar")
+        put("videoAmbientModeTitle", "Modo ambiente")
+        put("videoAmbientModeSub", "Brilho de cor suave ao redor das barras no modo Ajustar")
+        put("videoAmbientMenu", "Ambiente")
+        put("videoAmbientFitOnly", "Só Ajustar")
+        put("videoSeekPreviewTitle", "Miniatura ao avançar")
+        put("videoSeekPreviewSub", "Exibir miniatura do quadro acima da barra ao arrastar")
     }
 }
 

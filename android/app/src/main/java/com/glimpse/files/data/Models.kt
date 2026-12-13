@@ -254,6 +254,8 @@ data class AppSettings(
     val videoHold2xSpeed: Boolean = true,
     val showVideoCodec: Boolean = false,
     val videoSkipSeconds: Int = 10,
+    val videoAmbientMode: Boolean = true,
+    val videoSeekPreview: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val showHidden: Boolean = false,
     val sortMode: SortMode = SortMode.Newest,

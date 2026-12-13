@@ -182,6 +182,8 @@ class FileRepository(private val ctx: Context) {
             videoHold2xSpeed = prefs.getBoolean("video_hold_2x_speed", true),
             showVideoCodec = prefs.getBoolean("show_video_codec", false),
             videoSkipSeconds = prefs.getInt("video_skip_sec", 10).let { if (it in listOf(2, 5, 10, 20)) it else 10 },
+            videoAmbientMode = prefs.getBoolean("video_ambient_mode", true),
+            videoSeekPreview = prefs.getBoolean("video_seek_preview", true),
             hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -254,6 +256,8 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("video_hold_2x_speed", s.videoHold2xSpeed)
             .putBoolean("show_video_codec", s.showVideoCodec)
             .putInt("video_skip_sec", s.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 })
+            .putBoolean("video_ambient_mode", s.videoAmbientMode)
+            .putBoolean("video_seek_preview", s.videoSeekPreview)
             .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)
