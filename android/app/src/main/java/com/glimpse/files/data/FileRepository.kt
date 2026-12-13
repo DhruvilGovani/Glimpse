@@ -3180,6 +3180,50 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
+    fun getVideoResumePositionMs(item: FileItem): Long {
+        val raw = prefs.getString("video_resume_map", null) ?: return 0L
+        return try {
+            val obj = JSONObject(raw).optJSONObject(item.fullRelativePath) ?: return 0L
+            val pos = obj.optLong("pos", 0L)
+            val dur = obj.optLong("dur", 0L)
+            if (pos >= 5_000L && (dur <= 0L || pos < dur - 5_000L)) pos else 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    fun saveVideoResumePosition(item: FileItem, positionMs: Long, durationMs: Long) {
+        try {
+            val raw = prefs.getString("video_resume_map", null)
+            val rootObj = if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw)
+            val key = item.fullRelativePath
+            if (durationMs <= 15_000L || positionMs < 5_000L || positionMs >= durationMs - 5_000L) {
+                if (!rootObj.has(key)) return
+                rootObj.remove(key)
+            } else {
+                rootObj.put(
+                    key,
+                    JSONObject()
+                        .put("pos", positionMs)
+                        .put("dur", durationMs)
+                        .put("ts", System.currentTimeMillis())
+                )
+                if (rootObj.length() > 100) {
+                    val entries = ArrayList<Pair<String, Long>>()
+                    val keys = rootObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        entries.add(k to (rootObj.optJSONObject(k)?.optLong("ts", 0L) ?: 0L))
+                    }
+                    entries.sortedBy { it.second }
+                        .take(rootObj.length() - 100)
+                        .forEach { rootObj.remove(it.first) }
+                }
+            }
+            prefs.edit().putString("video_resume_map", rootObj.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
     companion object {
         private val KNOWN_TEXT_EXTS = setOf(
             "txt", "md", "markdown", "log", "csv", "tsv", "json", "json5", "jsonc", "jsonl", "ndjson",

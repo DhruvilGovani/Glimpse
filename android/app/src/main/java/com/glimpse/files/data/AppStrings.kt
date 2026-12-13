@@ -867,6 +867,10 @@ class AppStrings(
     val showVideoCodecSub: String get() = s("showVideoCodecSub")
     val videoSkipIntervalTitle: String get() = s("videoSkipIntervalTitle")
     val videoHold2xBadge: String get() = s("videoHold2xBadge")
+    val continueWatchingTitle: String get() = s("continueWatchingTitle")
+    val fmtContinueFromTime: String get() = s("fmtContinueFromTime")
+    val startOverLabel: String get() = s("startOverLabel")
+    val continueLabel: String get() = s("continueLabel")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1117,6 +1121,7 @@ class AppStrings(
     fun sharePct(pct: String): String = fmtSharePct.replace("{0}", pct)
     fun freePct(pct: String): String = fmtFreePct.replace("{0}", pct)
     fun toastWebShareError(msg: String): String = fmtToastWebShareError.replace("{0}", msg)
+    fun continueFromTime(clock: String): String = fmtContinueFromTime.replace("{0}", clock)
 }
 
 fun appStringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -1934,6 +1939,10 @@ private val EnglishMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "Display decoder badge and codec summary in the player header")
         put("videoSkipIntervalTitle", "Double-tap skip")
         put("videoHold2xBadge", "2x Speed >>")
+        put("continueWatchingTitle", "Continue watching?")
+        put("fmtContinueFromTime", "Resume from {0}")
+        put("startOverLabel", "Start over")
+        put("continueLabel", "Continue")
     }
 }
 
@@ -2745,6 +2754,10 @@ private val HindiMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "प्लेयर हेडर में डिकोडर बैज और कोडेक विवरण दिखाएं")
         put("videoSkipIntervalTitle", "डबल-टैप स्किप")
         put("videoHold2xBadge", "2x स्पीड >>")
+        put("continueWatchingTitle", "देखना जारी रखें?")
+        put("fmtContinueFromTime", "{0} से जारी रखें")
+        put("startOverLabel", "शुरू से")
+        put("continueLabel", "जारी रखें")
     }
 }
 
@@ -3556,6 +3569,10 @@ private val SpanishMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "Muestra la etiqueta del decodificador y el códec en el encabezado")
         put("videoSkipIntervalTitle", "Salto al tocar dos veces")
         put("videoHold2xBadge", "Velocidad 2x >>")
+        put("continueWatchingTitle", "¿Seguir viendo?")
+        put("fmtContinueFromTime", "Reanudar desde {0}")
+        put("startOverLabel", "Desde el inicio")
+        put("continueLabel", "Continuar")
     }
 }
 
@@ -4367,6 +4384,10 @@ private val FrenchMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "Affiche le badge décodeur et le codec dans l'en-tête")
         put("videoSkipIntervalTitle", "Saut double appui")
         put("videoHold2xBadge", "Vitesse 2x >>")
+        put("continueWatchingTitle", "Continuer à regarder ?")
+        put("fmtContinueFromTime", "Reprendre à {0}")
+        put("startOverLabel", "Recommencer")
+        put("continueLabel", "Continuer")
     }
 }
 
@@ -5178,6 +5199,10 @@ private val GermanMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "Decoder-Badge und Codec-Infos im Player-Header anzeigen")
         put("videoSkipIntervalTitle", "Doppeltipp-Sprung")
         put("videoHold2xBadge", "2x Tempo >>")
+        put("continueWatchingTitle", "Weiter ansehen?")
+        put("fmtContinueFromTime", "Fortsetzen ab {0}")
+        put("startOverLabel", "Von vorn")
+        put("continueLabel", "Fortsetzen")
     }
 }
 
@@ -5989,6 +6014,10 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("showVideoCodecSub", "Exibe o selo do decodificador e o resumo do codec no cabeçalho")
         put("videoSkipIntervalTitle", "Avanço/recuo duplo")
         put("videoHold2xBadge", "Velocidade 2x >>")
+        put("continueWatchingTitle", "Continuar assistindo?")
+        put("fmtContinueFromTime", "Retomar de {0}")
+        put("startOverLabel", "Recomeçar")
+        put("continueLabel", "Continuar")
     }
 }
 

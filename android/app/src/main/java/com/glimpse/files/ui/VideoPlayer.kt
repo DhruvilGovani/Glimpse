@@ -152,6 +152,7 @@ fun VideoPlayerOverlayScreen(
     var repeatMode by remember { mutableStateOf(RepeatMode.Off) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isHold2xActive by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
+    var resumePromptMs by remember(activeItem.fullRelativePath) { mutableStateOf<Long?>(null) }
 
     val skipSeconds = vm.settings.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 }
 
@@ -312,6 +313,7 @@ fun VideoPlayerOverlayScreen(
     }
 
     fun seekToMs(targetMs: Long) {
+        resumePromptMs = null
         val mp = mediaPlayerRef ?: return
         val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
         try {
@@ -331,6 +333,7 @@ fun VideoPlayerOverlayScreen(
                 mp.pause()
                 isPlaying = false
             } else {
+                resumePromptMs = null
                 mp.start()
                 isPlaying = true
             }
@@ -363,6 +366,8 @@ fun VideoPlayerOverlayScreen(
         val file = vm.repo.resolveItemFile(activeItem)
         var mp: MediaPlayer? = null
         var disposed = false
+        val handoffSeekMs = vm.consumePendingVideoHandoffSeek(activeItem)
+        val savedResumeMs = if (handoffSeekMs == null) vm.getVideoResumePositionMs(activeItem) else 0L
 
         val setupJob = scope.launch {
             if (!file.isFile) {
@@ -430,6 +435,7 @@ fun VideoPlayerOverlayScreen(
                                 playNextVideo()
                             }
                             RepeatMode.Off -> {
+                                vm.clearVideoResumePosition(activeItem)
                                 if (vm.videoQueueIndex + 1 < vm.videoQueue.size) {
                                     playNextVideo()
                                 } else {
@@ -515,8 +521,25 @@ fun VideoPlayerOverlayScreen(
                             embeddedSubtitles = discoveredSubs
 
                             applySpeedToPlayer(readyMp, playbackSpeed)
-                            readyMp.start()
-                            isPlaying = true
+                            val safeDur = durationMs.coerceAtLeast(readyMp.duration.toLong())
+                            when {
+                                handoffSeekMs != null && handoffSeekMs > 0L && (safeDur <= 0L || handoffSeekMs < safeDur) -> {
+                                    seekToMs(handoffSeekMs)
+                                    readyMp.start()
+                                    isPlaying = true
+                                }
+                                savedResumeMs >= 5_000L && (safeDur <= 15_000L || savedResumeMs < safeDur - 5_000L) -> {
+                                    resumePromptMs = savedResumeMs
+                                    try { readyMp.seekTo(0) } catch (_: Exception) {}
+                                    positionMs = 0L
+                                    isPlaying = false
+                                    hudVisible = true
+                                }
+                                else -> {
+                                    readyMp.start()
+                                    isPlaying = true
+                                }
+                            }
                         } catch (_: Exception) {
                             isPlaying = false
                             vm.showToast(str.toastUnablePlay(activeItem.name))
@@ -542,6 +565,19 @@ fun VideoPlayerOverlayScreen(
         onDispose {
             disposed = true
             setupJob.cancel()
+            if (resumePromptMs == null) {
+                val lastPos = try {
+                    mp?.currentPosition?.toLong()?.coerceAtLeast(positionMs) ?: positionMs
+                } catch (_: Exception) {
+                    positionMs
+                }
+                val lastDur = try {
+                    mp?.duration?.toLong()?.takeIf { it > 0L } ?: durationMs
+                } catch (_: Exception) {
+                    durationMs
+                }
+                vm.saveVideoResumePosition(activeItem, lastPos, lastDur)
+            }
             try { mp?.stop() } catch (_: Exception) {}
             try { mp?.release() } catch (_: Exception) {}
             if (mediaPlayerRef === mp) {
@@ -551,16 +587,23 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    // Progress ticker
-    LaunchedEffect(mediaPlayerRef, isPlaying) {
+    // Progress ticker + periodic resume checkpoint
+    LaunchedEffect(mediaPlayerRef, isPlaying, activeItem.fullRelativePath) {
+        var lastSavedTickMs = 0L
         while (isActive) {
             val mp = mediaPlayerRef
             if (mp != null) {
                 try {
                     if (mp.isPlaying) {
-                        positionMs = mp.currentPosition.toLong().coerceAtLeast(0L)
+                        val cur = mp.currentPosition.toLong().coerceAtLeast(0L)
+                        positionMs = cur
                         val dur = mp.duration.toLong()
                         if (dur > 0L) durationMs = dur
+                        val now = System.currentTimeMillis()
+                        if (resumePromptMs == null && now - lastSavedTickMs >= 3000L) {
+                            lastSavedTickMs = now
+                            vm.saveVideoResumePosition(activeItem, cur, durationMs)
+                        }
                     }
                 } catch (_: Exception) {}
             }
@@ -1214,12 +1257,12 @@ fun VideoPlayerOverlayScreen(
                             )
                         }
 
-                        // Bottom-Right Controls: Lock UI beside Screen Orientation + Fit/Crop/Stretch
+                        // Bottom-Right Controls: Lock UI, Video Mode (Fit/Crop/Stretch), Full Screen Orientation
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // 1. Lock UI button (shifted from top-right to beside Screen Orientation)
+                            // 1. Lock UI button
                             BottomHudIconButton(
                                 icon = BrokenIcons.LockOpen,
                                 contentDescription = str.lockUiDesc,
@@ -1231,7 +1274,22 @@ fun VideoPlayerOverlayScreen(
                                 }
                             )
 
-                            // 2. Screen Orientation toggle
+                            // 2. Video Mode toggle (Fit / Crop / Stretch)
+                            BottomHudIconButton(
+                                icon = BrokenIcons.FitScreen,
+                                contentDescription = str.aspectRatioDesc,
+                                onClick = {
+                                    aspectMode = when (aspectMode) {
+                                        VideoAspectMode.Fit -> VideoAspectMode.Crop
+                                        VideoAspectMode.Crop -> VideoAspectMode.Stretch
+                                        VideoAspectMode.Stretch -> VideoAspectMode.Fit
+                                    }
+                                    triggerCenterBadge(str.aspectLabel(aspectMode))
+                                    hudInteractionCounter++
+                                }
+                            )
+
+                            // 3. Full Screen Orientation toggle
                             BottomHudIconButton(
                                 icon = BrokenIcons.ScreenRotation,
                                 contentDescription = str.rotateScreenDesc,
@@ -1248,21 +1306,165 @@ fun VideoPlayerOverlayScreen(
                                     hudInteractionCounter++
                                 }
                             )
+                        }
+                    }
+                }
 
-                            // 3. Fit / Crop / Stretch toggle
-                            BottomHudIconButton(
-                                icon = BrokenIcons.FitScreen,
-                                contentDescription = str.aspectRatioDesc,
-                                onClick = {
-                                    aspectMode = when (aspectMode) {
-                                        VideoAspectMode.Fit -> VideoAspectMode.Crop
-                                        VideoAspectMode.Crop -> VideoAspectMode.Stretch
-                                        VideoAspectMode.Stretch -> VideoAspectMode.Fit
-                                    }
-                                    triggerCenterBadge(str.aspectLabel(aspectMode))
-                                    hudInteractionCounter++
-                                }
+                // 9. Continue Watching ("Continue from left") Glass Popup
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = resumePromptMs != null,
+                    enter = fadeIn(tween(180)) + scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f)
+                    ),
+                    exit = fadeOut(tween(130)) + scaleOut(
+                        targetScale = 0.92f,
+                        animationSpec = tween(130)
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 28.dp)
+                ) {
+                    val promptMs = resumePromptMs ?: 0L
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 320.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF0E121A).copy(alpha = 0.88f))
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = 0.08f)
+                                    )
+                                ),
+                                RoundedCornerShape(24.dp)
                             )
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(p.accent.copy(alpha = 0.22f))
+                                .border(1.dp, p.accent.copy(alpha = 0.50f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                BrokenIcons.History,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = str.continueWatchingTitle,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = str.continueFromTime(formatVideoClock(promptMs)),
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                    .springPress {
+                                        resumePromptMs = null
+                                        vm.clearVideoResumePosition(item)
+                                        seekToMs(0L)
+                                        mediaPlayerRef?.let { mp ->
+                                            try {
+                                                if (!mp.isPlaying) {
+                                                    mp.start()
+                                                    isPlaying = true
+                                                }
+                                            } catch (_: Exception) {}
+                                        }
+                                        hudInteractionCounter++
+                                    }
+                                    .padding(vertical = 11.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    BrokenIcons.Refresh,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = str.startOverLabel,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(p.accent)
+                                    .springPress {
+                                        val target = resumePromptMs
+                                        resumePromptMs = null
+                                        if (target != null) {
+                                            seekToMs(target)
+                                        }
+                                        mediaPlayerRef?.let { mp ->
+                                            try {
+                                                if (!mp.isPlaying) {
+                                                    mp.start()
+                                                    isPlaying = true
+                                                }
+                                            } catch (_: Exception) {}
+                                        }
+                                        hudInteractionCounter++
+                                    }
+                                    .padding(vertical = 11.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    BrokenIcons.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = str.continueLabel,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1319,6 +1521,7 @@ fun VideoPlayerOverlayScreen(
                             } catch (_: Exception) {
                                 positionMs
                             }
+                            vm.saveVideoResumePosition(activeItem, curPos, durationMs)
                             val trackIdx = selectedAudioTrackIndex
                             showSettingsMenu = false
                             val mpToStop = mediaPlayerRef
@@ -1504,7 +1707,7 @@ private fun RightSideSettingsPopup(
     ) {
         when (page) {
             SettingsPopupPage.Main -> {
-                // 5 Chips: Audio, Subtitles, Repeat, Speed, Play as audio
+                // 5 Chips: Audio, Subtitles, Speed, Repeat, Play as audio
                 SettingsPopupChip(
                     icon = BrokenIcons.Audiotrack,
                     title = str.audioMenuLabel,
@@ -1520,6 +1723,14 @@ private fun RightSideSettingsPopup(
                     onClick = onOpenSubtitlesSubmenu
                 )
                 SettingsPopupChip(
+                    icon = BrokenIcons.Speed,
+                    title = str.speedMenu,
+                    value = String.format("%.2gx", speed),
+                    highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
+                    accentColor = accentColor,
+                    onClick = onCycleSpeed
+                )
+                SettingsPopupChip(
                     icon = if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat,
                     title = str.repeatMenu,
                     value = when (repeatMode) {
@@ -1530,14 +1741,6 @@ private fun RightSideSettingsPopup(
                     highlighted = repeatMode != RepeatMode.Off,
                     accentColor = accentColor,
                     onClick = onCycleRepeat
-                )
-                SettingsPopupChip(
-                    icon = BrokenIcons.Speed,
-                    title = str.speedMenu,
-                    value = String.format("%.2gx", speed),
-                    highlighted = kotlin.math.abs(speed - 1.0f) > 0.02f,
-                    accentColor = accentColor,
-                    onClick = onCycleSpeed
                 )
                 SettingsPopupChip(
                     icon = BrokenIcons.Headphones,

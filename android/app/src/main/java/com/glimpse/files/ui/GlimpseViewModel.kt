@@ -207,6 +207,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     // Video player queue state
     var videoQueue by mutableStateOf<List<FileItem>>(emptyList())
     var videoQueueIndex by mutableStateOf(-1)
+    var isAudioFromVideo by mutableStateOf(false)
+    var pendingVideoHandoffSeek: Pair<String, Long>? = null
 
     // Toast message
     var toastMessage by mutableStateOf<String?>(null)
@@ -1068,6 +1070,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAudioPlayer(item: FileItem, siblingItems: List<FileItem>? = null) {
+        isAudioFromVideo = false
         val initialSiblings = siblingItems
             ?.filter { isAudioFile(it) }
             ?.takeIf { list -> list.any { it.fullRelativePath == item.fullRelativePath } }
@@ -1100,6 +1103,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         selectedAudioTrackIndex: Int = -1
     ) {
         bgPlayEnabled = true
+        isAudioFromVideo = true
         val queueSource = videoQueue.takeIf { list -> list.any { it.fullRelativePath == item.fullRelativePath } }
             ?: listOf(item)
         audioQueue = queueSource
@@ -1111,9 +1115,47 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun openMiniPlayerSource() {
+        val track = currentAudioTrack ?: return
+        if (isAudioFromVideo || isVideoFile(track)) {
+            val curPos = try {
+                mediaPlayer?.currentPosition?.toLong()?.coerceAtLeast(audioPositionMs) ?: audioPositionMs
+            } catch (_: Exception) {
+                audioPositionMs
+            }
+            pendingVideoHandoffSeek = track.fullRelativePath to curPos
+            stopAndReleaseAudio()
+            openVideoPlayer(track)
+        } else {
+            openOverlay(OverlayScreen.MusicPlayer(track))
+        }
+    }
+
+    fun getVideoResumePositionMs(item: FileItem): Long = repo.getVideoResumePositionMs(item)
+
+    fun saveVideoResumePosition(item: FileItem, positionMs: Long, durationMs: Long) {
+        repo.saveVideoResumePosition(item, positionMs, durationMs)
+    }
+
+    fun clearVideoResumePosition(item: FileItem) {
+        repo.saveVideoResumePosition(item, 0L, 0L)
+    }
+
+    fun consumePendingVideoHandoffSeek(item: FileItem): Long? {
+        val pending = pendingVideoHandoffSeek ?: return null
+        if (pending.first == item.fullRelativePath) {
+            pendingVideoHandoffSeek = null
+            return pending.second
+        }
+        return null
+    }
+
     fun playQueueIndex(index: Int) {
         if (index !in audioQueue.indices) return
         audioQueueIndex = index
+        if (!isVideoFile(audioQueue[index])) {
+            isAudioFromVideo = false
+        }
         playTrackInternal(audioQueue[index])
     }
 
@@ -1526,6 +1568,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {}
         mediaPlayer = null
         isAudioPlaying = false
+        isAudioFromVideo = false
         currentAudioTrack = null
         currentAudioDetails = null
         currentAudioArt = null

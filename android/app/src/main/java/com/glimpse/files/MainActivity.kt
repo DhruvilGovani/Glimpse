@@ -582,11 +582,7 @@ fun GlimpseAppRoot(
                             vm = vm,
                             isHoldingTitle = isHoldingMiniDisc,
                             onHoldingChange = { isHoldingMiniDisc = it },
-                            onOpenPlayer = {
-                                vm.currentAudioTrack?.let { tr ->
-                                    vm.openOverlay(OverlayScreen.MusicPlayer(tr))
-                                }
-                            }
+                            onOpenPlayer = { vm.openMiniPlayerSource() }
                         )
                     }
                 }
