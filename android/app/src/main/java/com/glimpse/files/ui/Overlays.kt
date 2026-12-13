@@ -3049,6 +3049,42 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
                             }
                         }
+
+                        // Video Player Settings Card
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Text(str.videoPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SwitchOptionRow(
+                                    title = str.videoBrightnessVolumeTitle,
+                                    subtitle = str.videoBrightnessVolumeSub,
+                                    checked = s.videoBrightnessVolumeGestures,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoBrightnessVolumeGestures = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.videoHold2xTitle,
+                                    subtitle = str.videoHold2xSub,
+                                    checked = s.videoHold2xSpeed,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoHold2xSpeed = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.showVideoCodecTitle,
+                                    subtitle = str.showVideoCodecSub,
+                                    checked = s.showVideoCodec,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showVideoCodec = it)) }
+                                )
+
+                                val skipOptions = listOf(2, 5, 10, 20)
+                                SegmentedOptionRow(
+                                    label = str.videoSkipIntervalTitle,
+                                    options = skipOptions.map { "${it}s" },
+                                    selectedIndex = skipOptions.indexOf(s.videoSkipSeconds).let { if (it >= 0) it else 2 },
+                                    onSelect = { idx -> vm.updateSettings(s.copy(videoSkipSeconds = skipOptions[idx])) }
+                                )
+                            }
+                        }
                     }
                 }
 

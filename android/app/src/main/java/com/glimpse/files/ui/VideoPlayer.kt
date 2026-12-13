@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,11 +74,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,6 +129,7 @@ fun VideoPlayerOverlayScreen(
     val m = LocalGlimpseMetrics.current
     val str = LocalAppStrings.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val scope = rememberCoroutineScope()
@@ -142,6 +151,9 @@ fun VideoPlayerOverlayScreen(
     var aspectMode by remember { mutableStateOf(VideoAspectMode.Fit) }
     var repeatMode by remember { mutableStateOf(RepeatMode.Off) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var isHold2xActive by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
+
+    val skipSeconds = vm.settings.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 }
 
     var hudVisible by remember { mutableStateOf(true) }
     var isUiLocked by remember { mutableStateOf(false) }
@@ -653,15 +665,60 @@ fun VideoPlayerOverlayScreen(
             )
         }
 
-        // 2. Gesture Layer: Single Tap (HUD toggle), Double Tap (±10s), Vertical Drag (Brightness / Volume)
+        // 2. Gesture Layer: Single Tap (HUD toggle), Double Tap (±skipSec), Hold (2x speed), Vertical Drag (Brightness / Volume)
         var dragAccumulatorY by remember { mutableFloatStateOf(0f) }
         var isDraggingLeft by remember { mutableStateOf(true) }
+
+        LaunchedEffect(isUiLocked, showSettingsMenu, vm.settings.videoHold2xSpeed, isPlaying) {
+            if (isHold2xActive && (isUiLocked || showSettingsMenu || !vm.settings.videoHold2xSpeed || !isPlaying)) {
+                isHold2xActive = false
+                mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+            }
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(isUiLocked, showSettingsMenu) {
+                .pointerInput(
+                    isUiLocked,
+                    showSettingsMenu,
+                    vm.settings.videoHold2xSpeed,
+                    skipSeconds,
+                    isPlaying
+                ) {
                     detectTapGestures(
+                        onPress = {
+                            val canHold2x = !isUiLocked && !showSettingsMenu && vm.settings.videoHold2xSpeed && isPlaying
+                            val holdJob = if (canHold2x) {
+                                scope.launch {
+                                    delay(360L)
+                                    val mp = mediaPlayerRef
+                                    if (mp != null && !isUiLocked && !showSettingsMenu && isPlaying) {
+                                        isHold2xActive = true
+                                        if (vm.settings.hapticsEnabled) {
+                                            try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
+                                        }
+                                        applySpeedToPlayer(mp, 2.0f)
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                holdJob?.cancel()
+                                if (isHold2xActive) {
+                                    isHold2xActive = false
+                                    mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+                                }
+                            }
+                        },
+                        onLongPress = if (!isUiLocked && !showSettingsMenu && vm.settings.videoHold2xSpeed) {
+                            { /* Consumed so lifting after 2x hold does not toggle HUD */ }
+                        } else {
+                            null
+                        },
                         onTap = {
                             if (isUiLocked) {
                                 showUnlockChip = !showUnlockChip
@@ -676,59 +733,70 @@ fun VideoPlayerOverlayScreen(
                         },
                         onDoubleTap = { offset ->
                             if (!isUiLocked) {
+                                val skipMs = skipSeconds * 1000L
                                 if (offset.x < size.width / 2f) {
-                                    seekToMs(positionMs - 10_000L)
-                                    triggerSeekBadge("-10s")
+                                    seekToMs(positionMs - skipMs)
+                                    triggerSeekBadge("-${skipSeconds}s")
                                 } else {
-                                    seekToMs(positionMs + 10_000L)
-                                    triggerSeekBadge("+10s")
+                                    seekToMs(positionMs + skipMs)
+                                    triggerSeekBadge("+${skipSeconds}s")
                                 }
                                 hudInteractionCounter++
                             }
                         }
                     )
                 }
-                .pointerInput(isUiLocked) {
-                    detectDragGestures(
-                        onDragStart = { startOffset ->
-                            dragAccumulatorY = 0f
-                            isDraggingLeft = startOffset.x < size.width / 2f
-                        },
-                        onDrag = { change, dragAmount ->
-                            if (isUiLocked) return@detectDragGestures
-                            change.consume()
-                            dragAccumulatorY += dragAmount.y
-                            val stepThreshold = size.height / 24f
-                            if (kotlin.math.abs(dragAccumulatorY) >= stepThreshold) {
-                                val steps = (dragAccumulatorY / stepThreshold).toInt()
-                                dragAccumulatorY -= steps * stepThreshold
-                                if (isDraggingLeft) {
-                                    // Left side: Brightness
-                                    val win = activity?.window
-                                    if (win != null) {
-                                        val lp = win.attributes
-                                        val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                                        val next = (cur - steps * 0.05f).coerceIn(0.05f, 1.0f)
-                                        lp.screenBrightness = next
-                                        win.attributes = lp
-                                        triggerCenterBadge(
-                                            str.brightnessPct((next * 100).roundToInt()),
-                                            BrokenIcons.BrightnessMedium
-                                        )
+                .then(
+                    if (vm.settings.videoBrightnessVolumeGestures) {
+                        Modifier.pointerInput(isUiLocked) {
+                            detectDragGestures(
+                                onDragStart = { startOffset ->
+                                    if (isHold2xActive) {
+                                        isHold2xActive = false
+                                        mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
                                     }
-                                } else {
-                                    // Right side: Media Volume
-                                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                    val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    val nextVol = (curVol - steps).coerceIn(0, maxVol)
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
-                                    val pct = ((nextVol.toFloat() / maxVol.toFloat()) * 100f).roundToInt()
-                                    triggerCenterBadge(str.volumePct(pct), BrokenIcons.VolumeUp)
+                                    dragAccumulatorY = 0f
+                                    isDraggingLeft = startOffset.x < size.width / 2f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    if (isUiLocked) return@detectDragGestures
+                                    change.consume()
+                                    dragAccumulatorY += dragAmount.y
+                                    val stepThreshold = size.height / 24f
+                                    if (kotlin.math.abs(dragAccumulatorY) >= stepThreshold) {
+                                        val steps = (dragAccumulatorY / stepThreshold).toInt()
+                                        dragAccumulatorY -= steps * stepThreshold
+                                        if (isDraggingLeft) {
+                                            // Left side: Brightness
+                                            val win = activity?.window
+                                            if (win != null) {
+                                                val lp = win.attributes
+                                                val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                                val next = (cur - steps * 0.05f).coerceIn(0.05f, 1.0f)
+                                                lp.screenBrightness = next
+                                                win.attributes = lp
+                                                triggerCenterBadge(
+                                                    str.brightnessPct((next * 100).roundToInt()),
+                                                    BrokenIcons.BrightnessMedium
+                                                )
+                                            }
+                                        } else {
+                                            // Right side: Media Volume
+                                            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                            val nextVol = (curVol - steps).coerceIn(0, maxVol)
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                            val pct = ((nextVol.toFloat() / maxVol.toFloat()) * 100f).roundToInt()
+                                            triggerCenterBadge(str.volumePct(pct), BrokenIcons.VolumeUp)
+                                        }
+                                    }
                                 }
-                            }
+                            )
                         }
-                    )
-                }
+                    } else {
+                        Modifier
+                    }
+                )
         )
 
         // 3. Live Subtitle Overlay (rendered cleanly above bottom scrubber)
@@ -758,7 +826,36 @@ fun VideoPlayerOverlayScreen(
             }
         }
 
-        // 4. Transient Center Feedback Pill (Brightness / Volume / Aspect / Track)
+        // 4. Hold-to-2x Speed Floating Pill
+        AnimatedVisibility(
+            visible = isHold2xActive,
+            enter = fadeIn() + scaleIn(initialScale = 0.90f),
+            exit = fadeOut() + scaleOut(targetScale = 0.90f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 18.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xD914171F))
+                    .border(1.dp, p.accent.copy(alpha = 0.72f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                Icon(BrokenIcons.Speed, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = str.videoHold2xBadge,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+
+        // 4b. Transient Center Feedback Pill (Brightness / Volume / Aspect / Track)
         AnimatedVisibility(
             visible = centerBadgeText != null,
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
@@ -809,12 +906,20 @@ fun VideoPlayerOverlayScreen(
                         .border(1.dp, Color(0x33FFFFFF), CircleShape)
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = if (label.startsWith("-")) BrokenIcons.Replay10 else BrokenIcons.Forward10,
-                        contentDescription = label,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    if (skipSeconds == 10) {
+                        Icon(
+                            imageVector = if (label.startsWith("-")) BrokenIcons.Replay10 else BrokenIcons.Forward10,
+                            contentDescription = label,
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    } else {
+                        DynamicSkipArrowIcon(
+                            seconds = skipSeconds,
+                            isForward = !label.startsWith("-"),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                     Text(
                         text = label,
                         fontSize = 12.sp,
@@ -921,33 +1026,35 @@ fun VideoPlayerOverlayScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0x6614171F))
-                                    .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                        if (vm.settings.showVideoCodec) {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0x6614171F))
+                                        .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = details?.decoderBadge ?: str.hwDecoderBadge,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
                                 Text(
-                                    text = details?.decoderBadge ?: str.hwDecoderBadge,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    text = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xCCFFFFFF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xCCFFFFFF),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
 
@@ -1653,6 +1760,66 @@ private fun PopupSelectionRow(
                 modifier = Modifier.size(16.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun DynamicSkipArrowIcon(
+    seconds: Int,
+    isForward: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 2.dp.toPx()
+            val pad = strokePx + 2.dp.toPx()
+            val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+            if (isForward) {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -55f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = Offset(pad, pad),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+                val tipX = size.width * 0.72f
+                val tipY = pad + 1.dp.toPx()
+                val path = Path().apply {
+                    moveTo(tipX, tipY)
+                    lineTo(tipX - 5.dp.toPx(), tipY - 3.dp.toPx())
+                    lineTo(tipX - 4.dp.toPx(), tipY + 4.dp.toPx())
+                    close()
+                }
+                drawPath(path = path, color = Color.White)
+            } else {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -125f,
+                    sweepAngle = -290f,
+                    useCenter = false,
+                    topLeft = Offset(pad, pad),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+                val tipX = size.width * 0.28f
+                val tipY = pad + 1.dp.toPx()
+                val path = Path().apply {
+                    moveTo(tipX, tipY)
+                    lineTo(tipX + 5.dp.toPx(), tipY - 3.dp.toPx())
+                    lineTo(tipX + 4.dp.toPx(), tipY + 4.dp.toPx())
+                    close()
+                }
+                drawPath(path = path, color = Color.White)
+            }
+        }
+        Text(
+            text = seconds.toString(),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White
+        )
     }
 }
 

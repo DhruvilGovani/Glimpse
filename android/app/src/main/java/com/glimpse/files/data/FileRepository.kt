@@ -178,6 +178,10 @@ class FileRepository(private val ctx: Context) {
             hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
             extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
             musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
+            videoBrightnessVolumeGestures = prefs.getBoolean("video_bv_gestures", false),
+            videoHold2xSpeed = prefs.getBoolean("video_hold_2x_speed", true),
+            showVideoCodec = prefs.getBoolean("show_video_codec", false),
+            videoSkipSeconds = prefs.getInt("video_skip_sec", 10).let { if (it in listOf(2, 5, 10, 20)) it else 10 },
             hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -246,6 +250,10 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
             .putBoolean("extract_subfolder", s.extractIntoSubfolder)
             .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
+            .putBoolean("video_bv_gestures", s.videoBrightnessVolumeGestures)
+            .putBoolean("video_hold_2x_speed", s.videoHold2xSpeed)
+            .putBoolean("show_video_codec", s.showVideoCodec)
+            .putInt("video_skip_sec", s.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 })
             .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)

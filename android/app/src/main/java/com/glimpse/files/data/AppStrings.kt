@@ -858,6 +858,15 @@ class AppStrings(
     val toastWebShareStopped: String get() = s("toastWebShareStopped")
     val toastWebShareCopied: String get() = s("toastWebShareCopied")
     val fmtToastWebShareError: String get() = s("fmtToastWebShareError")
+    val videoPlayerSettingsTitle: String get() = s("videoPlayerSettingsTitle")
+    val videoBrightnessVolumeTitle: String get() = s("videoBrightnessVolumeTitle")
+    val videoBrightnessVolumeSub: String get() = s("videoBrightnessVolumeSub")
+    val videoHold2xTitle: String get() = s("videoHold2xTitle")
+    val videoHold2xSub: String get() = s("videoHold2xSub")
+    val showVideoCodecTitle: String get() = s("showVideoCodecTitle")
+    val showVideoCodecSub: String get() = s("showVideoCodecSub")
+    val videoSkipIntervalTitle: String get() = s("videoSkipIntervalTitle")
+    val videoHold2xBadge: String get() = s("videoHold2xBadge")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1916,6 +1925,15 @@ private val EnglishMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "Web Share server stopped")
         put("toastWebShareCopied", "Web Share URL copied")
         put("fmtToastWebShareError", "Web Share error: {0}")
+        put("videoPlayerSettingsTitle", "Video Player")
+        put("videoBrightnessVolumeTitle", "Brightness & volume gestures")
+        put("videoBrightnessVolumeSub", "Swipe left/right screen edges vertically to adjust brightness and volume")
+        put("videoHold2xTitle", "Hold for 2x speed")
+        put("videoHold2xSub", "Press and hold video to temporarily play at 2x speed")
+        put("showVideoCodecTitle", "Show video codec info")
+        put("showVideoCodecSub", "Display decoder badge and codec summary in the player header")
+        put("videoSkipIntervalTitle", "Double-tap skip")
+        put("videoHold2xBadge", "2x Speed >>")
     }
 }
 
@@ -2718,6 +2736,15 @@ private val HindiMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "वेब शेयर सर्वर बंद हुआ")
         put("toastWebShareCopied", "वेब शेयर URL कॉपी हुआ")
         put("fmtToastWebShareError", "वेब शेयर त्रुटि: {0}")
+        put("videoPlayerSettingsTitle", "वीडियो प्लेयर")
+        put("videoBrightnessVolumeTitle", "ब्राइटनेस और वॉल्यूम जेस्चर")
+        put("videoBrightnessVolumeSub", "ब्राइटनेस और वॉल्यूम बदलने के लिए बाएं/दाएं हिस्से पर ऊपर-नीचे स्वाइप करें")
+        put("videoHold2xTitle", "2x स्पीड के लिए दबाए रखें")
+        put("videoHold2xSub", "अस्थायी रूप से 2x स्पीड पर चलाने के लिए वीडियो को दबाए रखें")
+        put("showVideoCodecTitle", "वीडियो कोडेक जानकारी दिखाएं")
+        put("showVideoCodecSub", "प्लेयर हेडर में डिकोडर बैज और कोडेक विवरण दिखाएं")
+        put("videoSkipIntervalTitle", "डबल-टैप स्किप")
+        put("videoHold2xBadge", "2x स्पीड >>")
     }
 }
 
@@ -3520,6 +3547,15 @@ private val SpanishMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "Servidor Web Share detenido")
         put("toastWebShareCopied", "URL de Web Share copiada")
         put("fmtToastWebShareError", "Error de Web Share: {0}")
+        put("videoPlayerSettingsTitle", "Reproductor de video")
+        put("videoBrightnessVolumeTitle", "Gestos de brillo y volumen")
+        put("videoBrightnessVolumeSub", "Desliza verticalmente a izquierda o derecha para ajustar brillo y volumen")
+        put("videoHold2xTitle", "Mantener para velocidad 2x")
+        put("videoHold2xSub", "Mantén pulsado el video para reproducir temporalmente a 2x")
+        put("showVideoCodecTitle", "Mostrar códec de video")
+        put("showVideoCodecSub", "Muestra la etiqueta del decodificador y el códec en el encabezado")
+        put("videoSkipIntervalTitle", "Salto al tocar dos veces")
+        put("videoHold2xBadge", "Velocidad 2x >>")
     }
 }
 
@@ -4322,6 +4358,15 @@ private val FrenchMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "Serveur Partage Web arrêté")
         put("toastWebShareCopied", "URL de Partage Web copiée")
         put("fmtToastWebShareError", "Erreur Partage Web : {0}")
+        put("videoPlayerSettingsTitle", "Lecteur vidéo")
+        put("videoBrightnessVolumeTitle", "Gestes luminosité & volume")
+        put("videoBrightnessVolumeSub", "Balayez verticalement à gauche ou à droite pour ajuster luminosité et volume")
+        put("videoHold2xTitle", "Maintenir pour vitesse 2x")
+        put("videoHold2xSub", "Appuyez longuement sur la vidéo pour lire temporairement en 2x")
+        put("showVideoCodecTitle", "Afficher le codec vidéo")
+        put("showVideoCodecSub", "Affiche le badge décodeur et le codec dans l'en-tête")
+        put("videoSkipIntervalTitle", "Saut double appui")
+        put("videoHold2xBadge", "Vitesse 2x >>")
     }
 }
 
@@ -5124,6 +5169,15 @@ private val GermanMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "Webfreigabe-Server gestoppt")
         put("toastWebShareCopied", "Webfreigabe-URL kopiert")
         put("fmtToastWebShareError", "Webfreigabe-Fehler: {0}")
+        put("videoPlayerSettingsTitle", "Videoplayer")
+        put("videoBrightnessVolumeTitle", "Helligkeits- & Lautstärkegesten")
+        put("videoBrightnessVolumeSub", "Links/rechts vertikal wischen für Helligkeit und Lautstärke")
+        put("videoHold2xTitle", "Halten für 2x-Tempo")
+        put("videoHold2xSub", "Video gedrückt halten für vorübergehende 2x-Wiedergabe")
+        put("showVideoCodecTitle", "Video-Codec anzeigen")
+        put("showVideoCodecSub", "Decoder-Badge und Codec-Infos im Player-Header anzeigen")
+        put("videoSkipIntervalTitle", "Doppeltipp-Sprung")
+        put("videoHold2xBadge", "2x Tempo >>")
     }
 }
 
@@ -5926,6 +5980,15 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("toastWebShareStopped", "Servidor Web Share parado")
         put("toastWebShareCopied", "URL do Web Share copiada")
         put("fmtToastWebShareError", "Erro no Web Share: {0}")
+        put("videoPlayerSettingsTitle", "Player de vídeo")
+        put("videoBrightnessVolumeTitle", "Gestos de brilho e volume")
+        put("videoBrightnessVolumeSub", "Deslize verticalmente nas laterais para ajustar brilho e volume")
+        put("videoHold2xTitle", "Segurar para velocidade 2x")
+        put("videoHold2xSub", "Pressione e segure o vídeo para reproduzir temporariamente em 2x")
+        put("showVideoCodecTitle", "Mostrar codec de vídeo")
+        put("showVideoCodecSub", "Exibe o selo do decodificador e o resumo do codec no cabeçalho")
+        put("videoSkipIntervalTitle", "Avanço/recuo duplo")
+        put("videoHold2xBadge", "Velocidade 2x >>")
     }
 }
 
