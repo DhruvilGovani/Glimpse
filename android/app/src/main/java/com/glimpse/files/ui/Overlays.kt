@@ -1,7 +1,6 @@
 package com.glimpse.files.ui
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -79,13 +79,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -110,6 +114,7 @@ import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.RomanizeMode
 import com.glimpse.files.data.ShizukuConnectionState
+import com.glimpse.files.data.StorageSlice
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
 import com.glimpse.files.data.formatLargeFileThreshold
@@ -123,6 +128,7 @@ fun OverlayShell(
     vm: GlimpseViewModel,
     isSelecting: Boolean = false,
     onSelectAll: (() -> Unit)? = null,
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
     onBack: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -188,6 +194,10 @@ fun OverlayShell(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (headerTrailing != null) {
+                    Spacer(Modifier.width(8.dp))
+                    headerTrailing()
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -431,143 +441,1023 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
     }
 }
 
+private data class StorageSliceUiMeta(
+    val icon: ImageVector,
+    val subtitle: String?,
+    val isExternalSettings: Boolean,
+    val onOpen: () -> Unit
+)
+
+private fun launchAndroidSettings(
+    ctx: Context,
+    vm: GlimpseViewModel,
+    primaryAction: String,
+    fallbackAction: String,
+    unavailableMessage: String
+) {
+    for (action in listOf(primaryAction, fallbackAction)) {
+        try {
+            ctx.startActivity(Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            return
+        } catch (_: Exception) {}
+    }
+    vm.showToast(unavailableMessage)
+}
+
+private fun resolveStorageSliceMeta(
+    sliceName: String,
+    vm: GlimpseViewModel,
+    ctx: Context,
+    str: AppStrings
+): StorageSliceUiMeta = when (sliceName) {
+    "Apps" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Android,
+        subtitle = str.androidAppSettingsSub,
+        isExternalSettings = true,
+        onOpen = {
+            launchAndroidSettings(
+                ctx = ctx,
+                vm = vm,
+                primaryAction = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+                fallbackAction = Settings.ACTION_APPLICATION_SETTINGS,
+                unavailableMessage = str.toastSettingsUnavailable
+            )
+        }
+    )
+    "Images" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Image,
+        subtitle = null,
+        isExternalSettings = false,
+        onOpen = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Images)) }
+    )
+    "Videos" -> StorageSliceUiMeta(
+        icon = BrokenIcons.VideoFile,
+        subtitle = null,
+        isExternalSettings = false,
+        onOpen = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Videos)) }
+    )
+    "Audio" -> StorageSliceUiMeta(
+        icon = BrokenIcons.AudioFile,
+        subtitle = null,
+        isExternalSettings = false,
+        onOpen = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Audio)) }
+    )
+    "Archives" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Archive,
+        subtitle = null,
+        isExternalSettings = false,
+        onOpen = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Archives)) }
+    )
+    "Documents" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Description,
+        subtitle = null,
+        isExternalSettings = false,
+        onOpen = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Documents)) }
+    )
+    "Other" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Folder,
+        subtitle = str.browseRootSub,
+        isExternalSettings = false,
+        onOpen = { vm.openPinnedFolder(emptyList()) }
+    )
+    "System" -> StorageSliceUiMeta(
+        icon = BrokenIcons.Build,
+        subtitle = str.androidStorageSettingsSub,
+        isExternalSettings = true,
+        onOpen = {
+            launchAndroidSettings(
+                ctx = ctx,
+                vm = vm,
+                primaryAction = Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
+                fallbackAction = Settings.ACTION_SETTINGS,
+                unavailableMessage = str.toastSettingsUnavailable
+            )
+        }
+    )
+    else -> StorageSliceUiMeta(
+        icon = BrokenIcons.Folder,
+        subtitle = str.browseRootSub,
+        isExternalSettings = false,
+        onOpen = { vm.openPinnedFolder(emptyList()) }
+    )
+}
+
+private fun formatSharePercent(bytes: Long, total: Long): String {
+    if (bytes <= 0L || total <= 0L) return "0"
+    val pct = (bytes.toDouble() / total.toDouble()) * 100.0
+    return if (pct < 1.0) "<1" else pct.roundToInt().toString()
+}
+
 @Composable
 fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
+    val ctx = LocalContext.current
     val info = vm.storageInfo
-    val slices = remember(info) {
-        info?.slices?.filter { it.bytes > 0L } ?: emptyList()
-    }
-    var selectedIndex by remember { mutableIntStateOf(-1) }
-    val totalBytes = slices.sumOf { it.bytes }.coerceAtLeast(1L)
+    val insights = vm.storageInsights
 
-    val sweepProgress by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessVeryLow),
-        label = "donutSweep"
-    )
+    val usedBytes = info?.usedBytes ?: 0L
+    val totalBytes = (info?.totalBytes ?: 1L).coerceAtLeast(1L)
+    val freeBytes = info?.freeBytes ?: 0L
+    val usedPctInt = ((usedBytes.toDouble() / totalBytes.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+    val freePctInt = (100 - usedPctInt).coerceIn(0, 100)
+
+    val orderedSlices = remember(info) {
+        info?.slices?.sortedByDescending { it.bytes } ?: emptyList()
+    }
+    val donutSlices = remember(orderedSlices) {
+        orderedSlices.filter { it.bytes > 0L }
+    }
+    val donutTotalBytes = remember(donutSlices) {
+        donutSlices.sumOf { it.bytes }.coerceAtLeast(1L)
+    }
+
+    var selectedSliceName by remember(info) { mutableStateOf<String?>(null) }
+    val activeSlice = remember(orderedSlices, selectedSliceName) {
+        orderedSlices.firstOrNull { it.name == selectedSliceName }
+    }
+    val activeSliceMeta = activeSlice?.let { resolveStorageSliceMeta(it.name, vm, ctx, str) }
+
+    val sweepAnim = remember { Animatable(0f) }
+    LaunchedEffect(info) {
+        sweepAnim.snapTo(0f)
+        sweepAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessVeryLow
+            )
+        )
+    }
+    val sweepProgress = sweepAnim.value
+
+    val refreshSpin = remember { Animatable(0f) }
+    LaunchedEffect(vm.isRefreshingStorage || vm.isLoadingStorageInsights) {
+        if (vm.isRefreshingStorage || vm.isLoadingStorageInsights) {
+            while (true) {
+                refreshSpin.animateTo(
+                    targetValue = refreshSpin.value + 360f,
+                    animationSpec = tween(durationMillis = 760, easing = LinearEasing)
+                )
+            }
+        } else {
+            refreshSpin.snapTo(refreshSpin.value % 360f)
+        }
+    }
 
     OverlayShell(
         title = str.storageAnalytics,
         vm = vm,
+        headerTrailing = {
+            val refreshInteraction = remember { MutableInteractionSource() }
+            GlassCard(
+                shape = CircleShape,
+                hasShadow = false,
+                modifier = Modifier
+                    .size(40.dp)
+                    .springPress(refreshInteraction, 0.85f)
+                    .clickable(
+                        interactionSource = refreshInteraction,
+                        indication = null,
+                        enabled = !vm.isRefreshingStorage
+                    ) { vm.refreshStorageValues() }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = BrokenIcons.Refresh,
+                        contentDescription = str.refreshStorageDesc,
+                        tint = p.ink,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer { rotationZ = refreshSpin.value }
+                    )
+                }
+            }
+        },
         onBack = { vm.popOverlay() }
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            // 1. Hero Capacity Card
+            GlassCard(
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(p.accentSoft)
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Storage,
+                                    contentDescription = null,
+                                    tint = p.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = str.internalStorage,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.ink
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0x1F17B88A))
+                                .border(1.dp, Color(0x5517B88A), CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = str.freePct(freePctInt.toString()),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF17B88A)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = formatBytes(usedBytes),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = p.ink
+                            )
+                            Text(
+                                text = "/ ${formatBytes(totalBytes)} ${str.usedSpaceLabel.lowercase()}",
+                                fontSize = 12.sp,
+                                color = p.muted
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = formatBytes(freeBytes),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF17B88A)
+                            )
+                            Text(
+                                text = str.freeSpaceLabel,
+                                fontSize = 11.sp,
+                                color = p.muted
+                            )
+                        }
+                    }
+
+                    // Segmented capacity bar matching donut colors
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(11.dp)
+                            .clip(CircleShape)
+                            .background(p.ink.copy(alpha = if (p.isDark) 0.10f else 0.08f))
+                    ) {
+                        val animatedUsedFraction = ((usedBytes.toDouble() / totalBytes.toDouble()).toFloat() * sweepProgress)
+                            .coerceIn(0f, 1f)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            donutSlices.forEach { slice ->
+                                val w = ((slice.bytes.toDouble() / donutTotalBytes.toDouble()).toFloat() * animatedUsedFraction)
+                                    .coerceIn(0f, 1f)
+                                if (w > 0.004f) {
+                                    val isDimmed = selectedSliceName != null && selectedSliceName != slice.name
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(w)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(Color(slice.colorHex).copy(alpha = if (isDimmed) 0.35f else 1f))
+                                    )
+                                }
+                            }
+                            val freeWeight = (1f - animatedUsedFraction).coerceAtLeast(0f)
+                            if (freeWeight > 0.004f) {
+                                Spacer(Modifier.weight(freeWeight))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Interactive Glowing Donut Card
+            GlassCard(
+                shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(238.dp * LocalGlimpseMetrics.current.scale)
+                    ) {
+                        val trackRingColor = p.ink.copy(alpha = if (p.isDark) 0.07f else 0.05f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(donutSlices, donutTotalBytes) {
+                                    detectTapGestures { offset ->
+                                        val cx = size.width / 2f
+                                        val cy = size.height / 2f
+                                        val dx = offset.x - cx
+                                        val dy = offset.y - cy
+                                        val dist = hypot(dx, dy)
+                                        val outerR = minOf(size.width, size.height) / 2f
+                                        val innerR = outerR * 0.44f
+                                        if (dist in innerR..outerR && donutSlices.isNotEmpty()) {
+                                            var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+                                            if (angle < 0f) angle += 360f
+                                            var acc = 0f
+                                            for (slice in donutSlices) {
+                                                val sweep = slice.bytes.toFloat() / donutTotalBytes.toFloat() * 360f
+                                                if (angle in acc..(acc + sweep)) {
+                                                    selectedSliceName = if (selectedSliceName == slice.name) null else slice.name
+                                                    break
+                                                }
+                                                acc += sweep
+                                            }
+                                        } else if (dist < innerR && selectedSliceName != null) {
+                                            selectedSliceName = null
+                                        }
+                                    }
+                                }
+                        ) {
+                            val baseStroke = 25.dp.toPx()
+                            val activeStroke = 32.dp.toPx()
+                            val padBase = activeStroke / 2f + 10.dp.toPx()
+                            val arcTopLeft = Offset(padBase, padBase)
+                            val arcSize = Size(size.width - padBase * 2f, size.height - padBase * 2f)
+
+                            drawArc(
+                                color = trackRingColor,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(width = baseStroke, cap = StrokeCap.Round)
+                            )
+
+                            var startAngle = -90f
+                            donutSlices.forEach { slice ->
+                                val rawSweep = (slice.bytes.toFloat() / donutTotalBytes.toFloat()) * 360f * sweepProgress
+                                if (rawSweep > 0.25f) {
+                                    val isPicked = selectedSliceName == slice.name
+                                    val alpha = if (selectedSliceName == null || isPicked) 1f else 0.36f
+                                    val strokeWidth = if (isPicked) activeStroke else baseStroke
+                                    val gapDeg = if (donutSlices.size > 1 && rawSweep > 8f) 3.2f else if (donutSlices.size > 1) 1.0f else 0f
+                                    val drawSweep = (rawSweep - gapDeg).coerceAtLeast(1.2f)
+                                    val arcStart = startAngle + gapDeg / 2f
+                                    val cap = if (drawSweep >= 10f) StrokeCap.Round else StrokeCap.Butt
+                                    val c = Color(slice.colorHex)
+
+                                    drawArc(
+                                        color = c.copy(alpha = if (isPicked) 0.34f else 0.14f * alpha),
+                                        startAngle = arcStart,
+                                        sweepAngle = drawSweep,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeWidth + (if (isPicked) 15.dp.toPx() else 8.dp.toPx()), cap = cap)
+                                    )
+                                    drawArc(
+                                        color = c.copy(alpha = alpha),
+                                        startAngle = arcStart,
+                                        sweepAngle = drawSweep,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeWidth, cap = cap)
+                                    )
+                                    if (isPicked) {
+                                        drawArc(
+                                            color = Color.White.copy(alpha = 0.34f),
+                                            startAngle = arcStart,
+                                            sweepAngle = drawSweep,
+                                            useCenter = false,
+                                            topLeft = arcTopLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = 3.dp.toPx(), cap = cap)
+                                        )
+                                    }
+                                }
+                                startAngle += rawSweep
+                            }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        ) {
+                            if (activeSlice != null && activeSliceMeta != null) {
+                                val sliceColor = Color(activeSlice.colorHex)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(sliceColor)
+                                    )
+                                    Text(
+                                        text = str.storageSliceLabel(activeSlice.name),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = formatBytes(activeSlice.bytes),
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = str.sharePct(formatSharePercent(activeSlice.bytes, totalBytes)),
+                                    fontSize = 11.sp,
+                                    color = p.muted
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                val openInteraction = remember { MutableInteractionSource() }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .springPress(openInteraction, 0.90f)
+                                        .clip(CircleShape)
+                                        .background(sliceColor.copy(alpha = 0.18f))
+                                        .border(1.dp, sliceColor.copy(alpha = 0.45f), CircleShape)
+                                        .clickable(interactionSource = openInteraction, indication = null) {
+                                            activeSliceMeta.onOpen()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = str.openLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sliceColor
+                                    )
+                                    Icon(
+                                        imageVector = if (activeSliceMeta.isExternalSettings) BrokenIcons.OpenInNew else BrokenIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = sliceColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = formatBytes(usedBytes),
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = str.totalUsedLabel,
+                                    fontSize = 12.sp,
+                                    color = p.muted
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .clip(CircleShape)
+                                        .background(p.accentSoft)
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "$usedPctInt%",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = p.accent
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = str.tapToInspectHint,
+                        fontSize = 11.sp,
+                        color = p.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // 3. Actionable Category Breakdown
+            AnalyticsSectionHeader(
+                title = str.categoryBreakdown,
+                badgeText = orderedSlices.size.toString()
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                orderedSlices.forEach { slice ->
+                    val meta = resolveStorageSliceMeta(slice.name, vm, ctx, str)
+                    StorageCategoryRowCard(
+                        slice = slice,
+                        label = str.storageSliceLabel(slice.name),
+                        meta = meta,
+                        sharePercentText = formatSharePercent(slice.bytes, totalBytes),
+                        progressFraction = ((slice.bytes.toFloat() / donutTotalBytes.toFloat()) * sweepProgress)
+                            .coerceIn(0f, 1f),
+                        selected = selectedSliceName == slice.name
+                    )
+                }
+            }
+
+            // 4. Quick Cleanup 2x2 Bento Grid
+            AnalyticsSectionHeader(title = str.quickCleanup)
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    QuickCleanupTile(
+                        title = str.catLargeFiles,
+                        valueText = if (insights.largeFilesCount > 0) formatBytes(insights.largeFilesBytes) else str.cleanEmptyLabel,
+                        subtitle = "${str.itemsCount(insights.largeFilesCount)} • ${formatLargeFileThreshold(vm.settings.largeFileMinMb)}+",
+                        icon = BrokenIcons.Storage,
+                        accentColor = Color(0xFFF0457F),
+                        onClick = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickCleanupTile(
+                        title = str.catApks,
+                        valueText = if (insights.apkCount > 0) formatBytes(insights.apkBytes) else str.cleanEmptyLabel,
+                        subtitle = str.itemsCount(insights.apkCount),
+                        icon = BrokenIcons.Android,
+                        accentColor = Color(0xFF7B61FF),
+                        onClick = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Apks)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val binCount = insights.trashCount.coerceAtLeast(vm.trashItems.size)
+                    QuickCleanupTile(
+                        title = str.recycleBin,
+                        valueText = if (binCount > 0) formatBytes(insights.trashBytes) else str.cleanEmptyLabel,
+                        subtitle = str.itemsCount(binCount),
+                        icon = BrokenIcons.Delete,
+                        accentColor = Color(0xFFE8590C),
+                        actionChipLabel = if (binCount > 0 && !vm.isTrashEmptying) str.emptyActionLabel else null,
+                        onActionChipClick = { vm.emptyTrash() },
+                        onClick = { vm.openOverlay(OverlayScreen.RecycleBin) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickCleanupTile(
+                        title = str.mediaCacheLabel,
+                        valueText = if (vm.thumbCacheBytes > 0L) formatBytes(vm.thumbCacheBytes) else str.cleanEmptyLabel,
+                        subtitle = if (vm.thumbCacheBytes > 0L) str.clearCache else str.cacheEmptyLimit,
+                        icon = BrokenIcons.Image,
+                        accentColor = Color(0xFF17B88A),
+                        onClick = { vm.clearThumbnailCache() },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 5. Top Heavy Files Preview Card
+            AnalyticsSectionHeader(
+                title = str.topHeavyFiles,
+                trailingLabel = str.openLabel,
+                onTrailingClick = { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles)) }
+            )
+
+            GlassCard(
+                shape = RoundedCornerShape(22.dp),
+                hasShadow = false,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (insights.topLargeFiles.isEmpty()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 22.dp, horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = str.noHeavyFilesYet,
+                            fontSize = 13.sp,
+                            color = p.muted
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        insights.topLargeFiles.forEachIndexed { idx, file ->
+                            HeavyFilePreviewRow(
+                                item = file,
+                                vm = vm,
+                                locationFallback = str.internalShort,
+                                onOpen = { vm.openOrToggle(file, insights.topLargeFiles) },
+                                onDelete = { vm.requestDeleteItems(listOf(file)) }
+                            )
+                            if (idx < insights.topLargeFiles.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp)
+                                        .height(1.dp)
+                                        .background(p.cardBorder.copy(alpha = 0.45f))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsSectionHeader(
+    title: String,
+    badgeText: String? = null,
+    trailingLabel: String? = null,
+    onTrailingClick: (() -> Unit)? = null
+) {
+    val p = LocalGlimpsePalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.ink
+            )
+            if (badgeText != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accentSoft)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.accent
+                    )
+                }
+            }
+        }
+        if (trailingLabel != null && onTrailingClick != null) {
+            val actionInteraction = remember { MutableInteractionSource() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .springPress(actionInteraction, 0.90f)
+                    .clip(CircleShape)
+                    .background(p.accentSoft)
+                    .clickable(interactionSource = actionInteraction, indication = null, onClick = onTrailingClick)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = trailingLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = p.accent
+                )
+                Icon(
+                    imageVector = BrokenIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = p.accent,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageCategoryRowCard(
+    slice: StorageSlice,
+    label: String,
+    meta: StorageSliceUiMeta,
+    sharePercentText: String,
+    progressFraction: Float,
+    selected: Boolean
+) {
+    val p = LocalGlimpsePalette.current
+    val sliceColor = Color(slice.colorHex)
+    val interaction = remember { MutableInteractionSource() }
+    GlassCard(
+        shape = RoundedCornerShape(20.dp),
+        selected = selected,
+        hasShadow = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .springPress(interaction, 0.97f)
+            .clickable(interactionSource = interaction, indication = null) { meta.onOpen() }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .size(240.dp * LocalGlimpseMetrics.current.scale)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(sliceColor.copy(alpha = 0.16f))
+                    .border(1.dp, sliceColor.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(slices) {
-                            detectTapGestures { offset ->
-                                val cx = size.width / 2f
-                                val cy = size.height / 2f
-                                val dx = offset.x - cx
-                                val dy = offset.y - cy
-                                val dist = hypot(dx, dy)
-                                val outerR = minOf(size.width, size.height) / 2f
-                                val innerR = outerR * 0.45f
-                                if (dist in innerR..outerR && slices.isNotEmpty()) {
-                                    var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
-                                    if (angle < 0f) angle += 360f
-                                    var acc = 0f
-                                    for (i in slices.indices) {
-                                        val sweep = slices[i].bytes.toFloat() / totalBytes.toFloat() * 360f
-                                        if (angle in acc..(acc + sweep)) {
-                                            selectedIndex = if (selectedIndex == i) -1 else i
-                                            break
-                                        }
-                                        acc += sweep
-                                    }
-                                }
-                            }
-                        }
-                ) {
-                    var startAngle = -90f
-                    slices.forEachIndexed { i, slice ->
-                        val sweep = (slice.bytes.toFloat() / totalBytes.toFloat()) * 360f * sweepProgress
-                        val isPicked = selectedIndex == i
-                        val strokeWidth = if (isPicked) 38.dp.toPx() else 28.dp.toPx()
-                        val alpha = if (selectedIndex < 0 || isPicked) 1f else 0.48f
-                        val pad = strokeWidth / 2f + 6.dp.toPx()
-                        drawArc(
-                            color = Color(slice.colorHex).copy(alpha = alpha),
-                            startAngle = startAngle,
-                            sweepAngle = (sweep - 2.2f).coerceAtLeast(1f),
-                            useCenter = false,
-                            topLeft = Offset(pad, pad),
-                            size = Size(size.width - pad * 2f, size.height - pad * 2f),
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                        )
-                        startAngle += sweep
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val activeSlice = slices.getOrNull(selectedIndex)
-                    val displayGb = (activeSlice?.bytes ?: totalBytes) / 1_000_000_000.0
-                    Text(
-                        text = String.format("%.1f", displayGb),
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = p.ink
-                    )
-                    Text(
-                        text = if (activeSlice != null) str.gbSlice(activeSlice.name) else str.gbUsedLabel,
-                        fontSize = 13.sp,
-                        color = p.muted
-                    )
-                }
+                Icon(
+                    imageVector = meta.icon,
+                    contentDescription = null,
+                    tint = sliceColor,
+                    modifier = Modifier.size(20.dp)
+                )
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            slices.forEachIndexed { i, slice ->
-                val isPicked = selectedIndex == i
-                val c = Color(slice.colorHex)
-                GlassCard(
-                    shape = RoundedCornerShape(18.dp),
-                    selected = isPicked,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clickable { selectedIndex = if (selectedIndex == i) -1 else i }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(c)
-                        )
-                        Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = str.storageSliceLabel(slice.name),
+                            text = label,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = p.ink,
-                            modifier = Modifier.weight(1f)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (meta.subtitle != null) {
+                            Text(
+                                text = meta.subtitle,
+                                fontSize = 11.sp,
+                                color = p.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = formatBytes(slice.bytes),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink
                         )
                         Text(
-                            text = String.format("%.1f GB", slice.bytes / 1_000_000_000.0),
-                            color = p.ink
+                            text = "$sharePercentText%",
+                            fontSize = 11.sp,
+                            color = p.muted
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(p.ink.copy(alpha = if (p.isDark) 0.10f else 0.08f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
+                            .clip(CircleShape)
+                            .background(sliceColor)
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = if (meta.isExternalSettings) BrokenIcons.OpenInNew else BrokenIcons.ChevronRight,
+                contentDescription = null,
+                tint = p.muted,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickCleanupTile(
+    title: String,
+    valueText: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    actionChipLabel: String? = null,
+    onActionChipClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val interaction = remember { MutableInteractionSource() }
+    GlassCard(
+        shape = RoundedCornerShape(20.dp),
+        hasShadow = false,
+        modifier = modifier
+            .springPress(interaction, 0.95f)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .border(1.dp, accentColor.copy(alpha = 0.34f), RoundedCornerShape(11.dp))
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                if (actionChipLabel != null && onActionChipClick != null) {
+                    val chipInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .springPress(chipInteraction, 0.88f)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.18f))
+                            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                            .clickable(interactionSource = chipInteraction, indication = null, onClick = onActionChipClick)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = actionChipLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
                         )
                     }
                 }
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = valueText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = p.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeavyFilePreviewRow(
+    item: FileItem,
+    vm: GlimpseViewModel,
+    locationFallback: String,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val rowInteraction = remember { MutableInteractionSource() }
+    val delInteraction = remember { MutableInteractionSource() }
+    val locationLabel = item.pathSegments.joinToString("/").ifEmpty { locationFallback }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .springPress(rowInteraction, 0.98f)
+            .clickable(interactionSource = rowInteraction, indication = null, onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+    ) {
+        FileThumbnailBadge(
+            item = item,
+            vm = vm,
+            modifier = Modifier.size(40.dp),
+            cornerRadius = 11.dp,
+            iconSize = 20.dp
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = item.name,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = p.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${formatBytes(item.size)} • $locationLabel",
+                fontSize = 11.sp,
+                color = p.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(34.dp)
+                .springPress(delInteraction, 0.85f)
+                .clip(CircleShape)
+                .background(Color(0x1AE5484D))
+                .border(1.dp, Color(0x40E5484D), CircleShape)
+                .clickable(interactionSource = delInteraction, indication = null, onClick = onDelete)
+        ) {
+            Icon(
+                imageVector = BrokenIcons.Delete,
+                contentDescription = null,
+                tint = Color(0xFFE5484D),
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

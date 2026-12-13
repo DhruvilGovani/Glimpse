@@ -678,6 +678,101 @@ class FileRepository(private val ctx: Context) {
         )
     }
 
+    private fun queryMediaStoreStats(
+        uri: Uri,
+        where: String,
+        args: Array<String>
+    ): Pair<Int, Long> {
+        var count = 0
+        var totalBytes = 0L
+        try {
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(FileColumns.DATA, FileColumns.SIZE),
+                where,
+                args,
+                null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val path = c.getString(0) ?: continue
+                    val fileObj = File(path)
+                    if (!fileObj.isFile || fileObj.name.startsWith(".")) continue
+                    count++
+                    totalBytes += fileObj.length().takeIf { it > 0L } ?: c.getLong(1)
+                }
+            }
+        } catch (_: Exception) {}
+        return count to totalBytes
+    }
+
+    suspend fun getStorageInsights(
+        minLargeMb: Int,
+        binRetentionDays: Int
+    ): StorageInsightsSummary = withContext(Dispatchers.IO) {
+        val rootPath = root.absolutePath.trimEnd('/') + "/"
+        val uri = MediaStore.Files.getContentUri("external")
+        val proj = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED)
+        val baseWhere = "${FileColumns.SIZE} > 0 AND ${FileColumns.DATA} LIKE ? AND ${FileColumns.DATA} NOT LIKE ? AND ${FileColumns.DATA} NOT LIKE ?"
+        val baseArgs = arrayOf(
+            "$rootPath%",
+            "${rootPath}Android/%",
+            "${rootPath}.glimpse_trash/%"
+        )
+
+        val topFiles = ArrayList<FileItem>(5)
+        try {
+            ctx.contentResolver.query(uri, proj, baseWhere, baseArgs, "${FileColumns.SIZE} DESC")?.use { c ->
+                while (c.moveToNext() && topFiles.size < 5) {
+                    val path = c.getString(0) ?: continue
+                    val fileObj = File(path)
+                    if (!fileObj.isFile) continue
+                    val rel = path.removePrefix(rootPath)
+                    val slashIdx = rel.lastIndexOf('/')
+                    val name = if (slashIdx >= 0) rel.substring(slashIdx + 1) else rel
+                    if (name.isEmpty() || name.startsWith(".")) continue
+                    val size = fileObj.length().takeIf { it > 0L } ?: c.getLong(1)
+                    if (size <= 0L) continue
+                    val modMs = fileObj.lastModified().takeIf { it > 0L } ?: (c.getLong(2) * 1000L)
+                    val parentSegs = if (slashIdx > 0) rel.substring(0, slashIdx).split('/') else emptyList()
+                    topFiles.add(
+                        FileItem(
+                            name = name,
+                            pathSegments = parentSegs,
+                            isDir = false,
+                            size = size,
+                            modifiedMs = modMs
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+
+        val minLargeBytes = minLargeMb.coerceIn(10, 4096).toLong() * 1_048_576L
+        val (largeCount, largeBytes) = queryMediaStoreStats(
+            uri = uri,
+            where = "$baseWhere AND ${FileColumns.SIZE} > $minLargeBytes",
+            args = baseArgs
+        )
+        val (apkCount, apkBytes) = queryMediaStoreStats(
+            uri = uri,
+            where = "$baseWhere AND (LOWER(${FileColumns.DATA}) LIKE '%.apk' OR LOWER(${FileColumns.DATA}) LIKE '%.apks' OR LOWER(${FileColumns.DATA}) LIKE '%.xapk')",
+            args = baseArgs
+        )
+
+        val trashList = listTrash(binRetentionDays)
+        val trashBytes = trashList.sumOf { it.size.coerceAtLeast(0L) }
+
+        StorageInsightsSummary(
+            largeFilesCount = largeCount,
+            largeFilesBytes = largeBytes,
+            apkCount = apkCount,
+            apkBytes = apkBytes,
+            trashCount = trashList.size,
+            trashBytes = trashBytes,
+            topLargeFiles = topFiles
+        )
+    }
+
     suspend fun listDirectory(
         segments: List<String>,
         showHidden: Boolean,

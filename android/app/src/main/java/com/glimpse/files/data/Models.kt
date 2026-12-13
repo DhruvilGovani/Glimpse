@@ -115,6 +115,16 @@ data class StorageInfo(
     val usedFraction: Float get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+data class StorageInsightsSummary(
+    val largeFilesCount: Int = 0,
+    val largeFilesBytes: Long = 0L,
+    val apkCount: Int = 0,
+    val apkBytes: Long = 0L,
+    val trashCount: Int = 0,
+    val trashBytes: Long = 0L,
+    val topLargeFiles: List<FileItem> = emptyList()
+)
+
 data class TrashItem(
     val id: String,
     val name: String,

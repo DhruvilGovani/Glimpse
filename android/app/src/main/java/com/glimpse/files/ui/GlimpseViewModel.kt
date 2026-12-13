@@ -49,6 +49,7 @@ import com.glimpse.files.data.ShizukuRootManager
 import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.SortMode
 import com.glimpse.files.data.StorageInfo
+import com.glimpse.files.data.StorageInsightsSummary
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.TrashItem
 import com.glimpse.files.data.WalletItem
@@ -97,6 +98,8 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var activeTab by mutableStateOf(settings.defaultTab) // 0 = Home, 1 = Browse
 
     var storageInfo by mutableStateOf<StorageInfo?>(null)
+    var storageInsights by mutableStateOf(StorageInsightsSummary())
+    var isLoadingStorageInsights by mutableStateOf(false)
     var recentFiles by mutableStateOf<List<FileItem>>(emptyList())
 
     // Browse state & preserved scroll states (survive preview open/exit and tab switches)
@@ -598,8 +601,26 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         isRefreshingStorage = true
         viewModelScope.launch {
             storageInfo = repo.getStorageInfo()
+            thumbCacheBytes = repo.getThumbCacheBytes()
+            val summary = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
+            storageInsights = summary
+            trashItems = repo.listTrash(settings.binRetentionDays)
             isRefreshingStorage = false
             showToast(strings.toastStorageRefreshed)
+        }
+    }
+
+    fun loadStorageInsights(refreshVolumes: Boolean = false) {
+        if (!hasAccess) return
+        viewModelScope.launch {
+            isLoadingStorageInsights = true
+            if (refreshVolumes) {
+                storageInfo = repo.getStorageInfo()
+            }
+            thumbCacheBytes = repo.getThumbCacheBytes()
+            storageInsights = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
+            trashItems = repo.listTrash(settings.binRetentionDays)
+            isLoadingStorageInsights = false
         }
     }
 
@@ -760,6 +781,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             OverlayScreen.MoreTools -> {
                 loadTrash()
             }
+            OverlayScreen.StorageAnalytics -> {
+                loadStorageInsights(refreshVolumes = storageInfo == null)
+            }
             is OverlayScreen.ZipInspector -> {
                 loadArchiveEntries(screen.item, password = null)
             }
@@ -780,6 +804,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             if (popped is OverlayScreen.PrivateWallet) {
                 walletSearchQuery = ""
                 walletItems = emptyList()
+            }
+            if (overlays.lastOrNull() == OverlayScreen.StorageAnalytics) {
+                loadStorageInsights(refreshVolumes = true)
             }
             return true
         }
@@ -1628,6 +1655,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             loadTrash()
+            if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
+                loadStorageInsights(refreshVolumes = true)
+            }
             showToast(strings.toastItemsDeleted(permanentDelete, items.size))
         }
     }
@@ -1861,6 +1891,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.emptyTrash()
             isTrashEmptying = false
+            if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
+                loadStorageInsights(refreshVolumes = true)
+            }
             showToast(strings.toastRecycleBinEmptied)
         }
     }
