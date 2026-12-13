@@ -53,6 +53,7 @@ import com.glimpse.files.data.StorageInsightsSummary
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.TrashItem
 import com.glimpse.files.data.WalletItem
+import com.glimpse.files.data.WebShareStats
 import com.glimpse.files.data.ZipEntryItem
 import java.io.File
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ sealed interface OverlayScreen {
     data object MoreTools : OverlayScreen
     data object RecycleBin : OverlayScreen
     data object FtpServer : OverlayScreen
+    data object WebShare : OverlayScreen
     data object Settings : OverlayScreen
     data class ZipInspector(val item: FileItem) : OverlayScreen
     data class ImagePreview(
@@ -157,6 +159,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     // FTP state
     var ftpRunning by mutableStateOf(false)
     var ftpIp by mutableStateOf(repo.getLocalIpAddress())
+
+    // HTTPS Web Share state
+    var webShareRunning by mutableStateOf(false)
+    var webShareStarting by mutableStateOf(false)
+    var webShareIp by mutableStateOf(repo.getLocalIpAddress())
+    var webShareStats by mutableStateOf(WebShareStats())
 
     // Multi-select & Clipboard
     val selectedKeys = mutableStateMapOf<String, FileItem>()
@@ -920,6 +928,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             HomeShortcutKey.More -> openOverlay(OverlayScreen.MoreTools)
             HomeShortcutKey.RecycleBin -> openOverlay(OverlayScreen.RecycleBin)
             HomeShortcutKey.FtpServer -> openOverlay(OverlayScreen.FtpServer)
+            HomeShortcutKey.WebShare -> openOverlay(OverlayScreen.WebShare)
             HomeShortcutKey.LargeFiles -> openOverlay(OverlayScreen.CategoryList(FileCategory.LargeFiles))
             HomeShortcutKey.ThisWeek -> openOverlay(OverlayScreen.CategoryList(FileCategory.ThisWeek))
             HomeShortcutKey.Compress -> zipDialogTarget = currentPath to emptyList()
@@ -1538,6 +1547,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         archiveJob?.cancel()
         ShizukuRootManager.cleanup()
         repo.stopFtpSync()
+        repo.stopWebShareSync()
         stopAndReleaseAudio()
         super.onCleared()
     }
@@ -1911,6 +1921,46 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 showToast(strings.toastFtpError(err.message ?: strings.errFailedShort))
             }
         }
+    }
+
+    // HTTPS Web Share Server
+    fun toggleWebShareServer(enable: Boolean, silentToast: Boolean = false) {
+        if (webShareStarting) return
+        webShareStarting = true
+        viewModelScope.launch {
+            val res = repo.toggleWebShare(
+                start = enable,
+                settings = settings,
+                onStatsChanged = { stats ->
+                    viewModelScope.launch { webShareStats = stats }
+                }
+            )
+            webShareStarting = false
+            res.onSuccess { ip ->
+                webShareRunning = enable
+                webShareIp = ip
+                if (!enable) webShareStats = WebShareStats()
+                if (!silentToast) {
+                    showToast(if (enable) strings.toastWebShareStarted else strings.toastWebShareStopped)
+                }
+            }.onFailure { err ->
+                webShareRunning = false
+                webShareStats = WebShareStats()
+                showToast(strings.toastWebShareError(err.message ?: strings.errFailedShort))
+            }
+        }
+    }
+
+    fun updateWebShareSettings(newSettings: AppSettings) {
+        updateSettings(newSettings)
+        if (webShareRunning) {
+            toggleWebShareServer(enable = true, silentToast = true)
+        }
+    }
+
+    fun regenerateWebSharePin() {
+        val nextPin = "%04d".format(java.security.SecureRandom().nextInt(9000) + 1000)
+        updateWebShareSettings(settings.copy(webSharePin = nextPin))
     }
 
     suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item, useShizuku = isShizukuActive)

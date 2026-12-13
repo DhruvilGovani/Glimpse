@@ -126,6 +126,7 @@ import com.glimpse.files.ui.SearchOverlayScreen
 import com.glimpse.files.ui.SettingsOverlayScreen
 import com.glimpse.files.ui.StorageAnalyticsOverlayScreen
 import com.glimpse.files.ui.VideoPlayerOverlayScreen
+import com.glimpse.files.ui.WebShareOverlayScreen
 import com.glimpse.files.ui.ZipInspectorOverlayScreen
 import kotlinx.coroutines.delay
 
@@ -472,6 +473,7 @@ fun GlimpseAppRoot(
                         OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
                         OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
                         OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)
+                        OverlayScreen.WebShare -> WebShareOverlayScreen(vm = vm)
                         OverlayScreen.Settings -> SettingsOverlayScreen(vm = vm)
                         is OverlayScreen.ZipInspector -> ZipInspectorOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.ImagePreview -> ImagePreviewOverlayScreen(

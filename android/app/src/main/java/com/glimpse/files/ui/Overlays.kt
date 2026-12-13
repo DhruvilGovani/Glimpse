@@ -79,6 +79,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -112,6 +114,7 @@ import com.glimpse.files.data.CornerStyle
 import com.glimpse.files.data.ExitBehavior
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
+import com.glimpse.files.data.ROOT_PATH_SENTINEL
 import com.glimpse.files.data.RomanizeMode
 import com.glimpse.files.data.ShizukuConnectionState
 import com.glimpse.files.data.StorageSlice
@@ -1489,6 +1492,12 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
             Color(0xFF17B88A)
         ) { vm.openOverlay(OverlayScreen.FtpServer) },
         ToolTileSpec(
+            str.webShareShort,
+            if (vm.webShareRunning) str.runningLabel else str.stoppedLabel,
+            BrokenIcons.Lock,
+            Color(0xFF0EA5E9)
+        ) { vm.openOverlay(OverlayScreen.WebShare) },
+        ToolTileSpec(
             str.catArchives,
             str.toolArchivesSub,
             BrokenIcons.Archive,
@@ -1704,7 +1713,7 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
             } else {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(top = 36.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(top = 36.dp)) {
                     Text(
                         str.ftpDisabledHint,
                         color = p.muted,
@@ -1713,6 +1722,562 @@ fun FtpServerOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+    }
+}
+
+private fun copyToClipboard(ctx: Context, label: String, text: String) {
+    try {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    } catch (_: Exception) {}
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WebShareOverlayScreen(vm: GlimpseViewModel) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    val ctx = LocalContext.current
+    val s = vm.settings
+    val stats = vm.webShareStats
+    val scheme = if (s.webShareHttps) "https" else "http"
+    val shareUrl = "$scheme://${vm.webShareIp}:${s.webSharePort}"
+
+    var portText by remember(s.webSharePort) { mutableStateOf(s.webSharePort.toString()) }
+    var pinText by remember(s.webSharePin) { mutableStateOf(s.webSharePin) }
+    val parsedPort = portText.toIntOrNull()
+    val portValid = parsedPort != null && parsedPort in 1024..65535
+    val portDirty = portValid && parsedPort != s.webSharePort
+    val cleanPin = pinText.trim()
+    val pinDirty = cleanPin.length >= 4 && cleanPin != s.webSharePin
+
+    OverlayShell(
+        title = str.webShare,
+        vm = vm,
+        headerTrailing = {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (s.webShareHttps) Color(0x2417B88A) else Color(0x24E8960F)
+                    )
+                    .border(
+                        1.dp,
+                        if (s.webShareHttps) Color(0x6617B88A) else Color(0x66E8960F),
+                        CircleShape
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (s.webShareHttps) "HTTPS" else "HTTP",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (s.webShareHttps) Color(0xFF17B88A) else Color(0xFFE8960F)
+                )
+            }
+        },
+        onBack = { vm.popOverlay() }
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp)
+        ) {
+            // 1. Hero Server Control & URL Card
+            GlassCard(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val badgeColor = if (vm.webShareRunning) Color(0xFF17B88A) else Color(0xFF0EA5E9)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(badgeColor.copy(alpha = 0.16f))
+                                .border(1.dp, badgeColor.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                        ) {
+                            Icon(
+                                imageVector = if (s.webShareHttps) BrokenIcons.Lock else BrokenIcons.Wifi,
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = str.webShareServerTitle,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.ink
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (vm.webShareRunning) Color(0xFF17B88A) else p.muted.copy(alpha = 0.55f))
+                                )
+                                Text(
+                                    text = if (vm.webShareRunning) str.webShareRunningDesc else str.webShareStoppedDesc,
+                                    fontSize = 12.sp,
+                                    color = p.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = vm.webShareRunning,
+                            enabled = !vm.webShareStarting,
+                            onCheckedChange = { vm.toggleWebShareServer(it) }
+                        )
+                    }
+
+                    if (vm.webShareRunning) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(p.accentSoft)
+                                .border(1.dp, p.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        ) {
+                            Text(
+                                text = shareUrl,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = p.ink,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = str.webShareWifiHint,
+                                fontSize = 11.5.sp,
+                                color = p.muted,
+                                textAlign = TextAlign.Center
+                            )
+                            if (s.webShareRequirePin) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .clip(CircleShape)
+                                        .background(p.cardFill)
+                                        .border(1.dp, p.cardBorder, CircleShape)
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${str.webSharePinLabel}: ${s.webSharePin}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = p.accent
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            WebShareActionPill(
+                                label = str.webShareCopyUrl,
+                                icon = BrokenIcons.ContentCopy,
+                                accentColor = p.accent,
+                                onClick = {
+                                    copyToClipboard(ctx, "Glimpse Web Share", shareUrl)
+                                    vm.showToast(str.toastWebShareCopied)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WebShareActionPill(
+                                label = str.webShareShareUrl,
+                                icon = BrokenIcons.Share,
+                                accentColor = Color(0xFF7B61FF),
+                                onClick = {
+                                    val body = if (s.webShareRequirePin) {
+                                        "$shareUrl\n${str.webSharePinLabel}: ${s.webSharePin}"
+                                    } else {
+                                        shareUrl
+                                    }
+                                    try {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, body)
+                                        }
+                                        ctx.startActivity(
+                                            Intent.createChooser(shareIntent, str.webShare)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {}
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WebShareActionPill(
+                                label = str.webShareOpenBrowser,
+                                icon = BrokenIcons.OpenInNew,
+                                accentColor = Color(0xFF17B88A),
+                                onClick = {
+                                    try {
+                                        ctx.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(shareUrl))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {}
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (s.webShareHttps && stats.certFingerprint.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0x16808080))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                Text(
+                                    text = "TLS SHA-256 · ${stats.certFingerprint}...",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = str.webShareSelfSignedNote,
+                                    fontSize = 11.sp,
+                                    color = p.muted
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0x16808080))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = str.webShareDisabledHint,
+                                fontSize = 12.sp,
+                                color = p.muted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Shared Folder Scope Selector
+            GlassCard(shape = RoundedCornerShape(22.dp), hasShadow = false, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                    Text(str.webShareFolderLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                    val curFolderRel = if (vm.currentPath.isNotEmpty() && vm.currentPath.firstOrNull() != ROOT_PATH_SENTINEL) {
+                        vm.currentPath.joinToString("/")
+                    } else {
+                        null
+                    }
+                    val scopeOptions = buildList {
+                        add("" to str.internalShort)
+                        add("Download" to "Download")
+                        add("DCIM" to "DCIM")
+                        add("Documents" to "Documents")
+                        add("Pictures" to "Pictures")
+                        if (curFolderRel != null && none { it.first == curFolderRel }) {
+                            add(curFolderRel to "${str.webShareCurrentFolder}: ${vm.currentPath.last()}")
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        scopeOptions.forEach { (rel, label) ->
+                            val picked = s.webShareRootRelPath == rel
+                            val chipInt = remember(rel) { MutableInteractionSource() }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .springPress(chipInt, 0.90f)
+                                    .clip(CircleShape)
+                                    .background(if (picked) p.accentSoft else Color(0x1E808080))
+                                    .border(1.dp, if (picked) p.accent else p.cardBorder, CircleShape)
+                                    .clickable(interactionSource = chipInt, indication = null) {
+                                        vm.updateWebShareSettings(s.copy(webShareRootRelPath = rel))
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Folder,
+                                    contentDescription = null,
+                                    tint = if (picked) p.accent else p.muted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (picked) p.accent else p.ink
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Security, Protocol & Access Controls
+            GlassCard(shape = RoundedCornerShape(22.dp), hasShadow = false, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                    Text(str.secPowerToolsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                    SwitchOptionRow(
+                        title = str.webShareHttpsTitle,
+                        subtitle = str.webShareHttpsSub,
+                        checked = s.webShareHttps,
+                        onCheckedChange = { vm.updateWebShareSettings(s.copy(webShareHttps = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = str.webShareRequirePinTitle,
+                        subtitle = str.webShareRequirePinSub,
+                        checked = s.webShareRequirePin,
+                        onCheckedChange = { vm.updateWebShareSettings(s.copy(webShareRequirePin = it)) }
+                    )
+
+                    if (s.webShareRequirePin) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = pinText,
+                                onValueChange = { v -> pinText = v.filter { !it.isWhitespace() }.take(12) },
+                                label = { Text(str.webSharePinLabel) },
+                                isError = cleanPin.isNotEmpty() && cleanPin.length < 4,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (pinDirty) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(p.accentSoft)
+                                        .border(1.dp, p.accent, RoundedCornerShape(12.dp))
+                                        .clickable { vm.updateWebShareSettings(s.copy(webSharePin = cleanPin)) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(str.applyLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x22808080))
+                                    .border(1.dp, p.cardBorder, RoundedCornerShape(12.dp))
+                                    .clickable { vm.regenerateWebSharePin() }
+                                    .padding(horizontal = 11.dp, vertical = 10.dp)
+                            ) {
+                                Text(str.webShareNewPin, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                            }
+                        }
+                    }
+
+                    SwitchOptionRow(
+                        title = str.webShareAllowUploadTitle,
+                        subtitle = str.webShareAllowUploadSub,
+                        checked = s.webShareAllowUpload,
+                        onCheckedChange = { vm.updateWebShareSettings(s.copy(webShareAllowUpload = it)) }
+                    )
+
+                    SwitchOptionRow(
+                        title = str.webShareAllowDeleteTitle,
+                        subtitle = str.webShareAllowDeleteSub,
+                        checked = s.webShareAllowDelete,
+                        onCheckedChange = { vm.updateWebShareSettings(s.copy(webShareAllowDelete = it)) }
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = portText,
+                            onValueChange = { v -> portText = v.filter { it.isDigit() }.take(5) },
+                            label = { Text(str.webSharePortLabel) },
+                            isError = portText.isNotEmpty() && !portValid,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (portDirty && parsedPort != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(p.accentSoft)
+                                    .border(1.dp, p.accent, RoundedCornerShape(12.dp))
+                                    .clickable { vm.updateWebShareSettings(s.copy(webSharePort = parsedPort)) }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Text(str.applyLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Live Transfer Telemetry & Activity
+            GlassCard(shape = RoundedCornerShape(22.dp), hasShadow = false, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                    Text(str.webShareActivity, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        WebShareStatTile(str.webShareRequests, stats.requests.toString(), p.accent, Modifier.weight(1f))
+                        WebShareStatTile(str.webShareDownloads, stats.downloads.toString(), Color(0xFF17B88A), Modifier.weight(1f))
+                        WebShareStatTile(str.webShareUploads, stats.uploads.toString(), Color(0xFF7B61FF), Modifier.weight(1f))
+                    }
+
+                    if (stats.logs.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                        ) {
+                            Text(str.webShareNoActivity, fontSize = 12.sp, color = p.muted)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            stats.logs.take(8).forEach { log ->
+                                val tagColor = when (log.method) {
+                                    "DL", "ZIP" -> Color(0xFF17B88A)
+                                    "UP", "DIR" -> Color(0xFF7B61FF)
+                                    "DEL" -> Color(0xFFE5484D)
+                                    "AUTH" -> Color(0xFFE8960F)
+                                    else -> p.accent
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0x16808080))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(tagColor.copy(alpha = 0.20f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = log.method,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = tagColor
+                                        )
+                                    }
+                                    Text(
+                                        text = log.detail,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = log.timeLabel,
+                                        fontSize = 10.5.sp,
+                                        color = p.muted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebShareActionPill(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .springPress(interaction, 0.90f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(accentColor.copy(alpha = 0.16f))
+            .border(1.dp, accentColor.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WebShareStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.10f))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .padding(vertical = 10.dp, horizontal = 6.dp)
+    ) {
+        Text(text = value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = p.ink)
+        Text(text = label, fontSize = 11.sp, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -2619,6 +3184,100 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     vm.openOverlay(OverlayScreen.PrivateWallet)
                                 }
                             )
+                        }
+
+                        // HTTPS Web Sharing Card right inside Power Tools
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            val webScheme = if (s.webShareHttps) "https" else "http"
+                            val webUrl = "$webScheme://${vm.webShareIp}:${s.webSharePort}"
+                            val wsCtx = LocalContext.current
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val badgeCol = if (vm.webShareRunning) Color(0xFF17B88A) else Color(0xFF0EA5E9)
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(badgeCol.copy(alpha = 0.16f))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (s.webShareHttps) BrokenIcons.Lock else BrokenIcons.Wifi,
+                                            contentDescription = null,
+                                            tint = badgeCol,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.webShare, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                                        Text(
+                                            text = if (vm.webShareRunning) webUrl else str.webShareStoppedDesc,
+                                            fontSize = 11.5.sp,
+                                            color = if (vm.webShareRunning) Color(0xFF17B88A) else p.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Switch(
+                                        checked = vm.webShareRunning,
+                                        enabled = !vm.webShareStarting,
+                                        onCheckedChange = { vm.toggleWebShareServer(it) }
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(p.accentSoft)
+                                            .border(1.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(15.dp))
+                                            .clickable { vm.openOverlay(OverlayScreen.WebShare) }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = BrokenIcons.Wifi,
+                                            contentDescription = null,
+                                            tint = p.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = str.webShareOpenMenuBtn,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = p.accent,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = BrokenIcons.ChevronRight,
+                                            contentDescription = null,
+                                            tint = p.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (vm.webShareRunning) {
+                                        GlassCircleButton(
+                                            icon = BrokenIcons.ContentCopy,
+                                            contentDescription = str.webShareCopyUrl,
+                                            size = 42.dp,
+                                            onClick = {
+                                                copyToClipboard(wsCtx, "Glimpse Web Share", webUrl)
+                                                vm.showToast(str.toastWebShareCopied)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         GlassCard(modifier = Modifier.fillMaxWidth()) {

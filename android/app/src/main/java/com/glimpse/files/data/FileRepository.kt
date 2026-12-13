@@ -66,6 +66,7 @@ class FileRepository(private val ctx: Context) {
     private val walletDir = File(ctx.filesDir, "private_wallet")
     private val prefs = ctx.getSharedPreferences("glimpse_prefs", Context.MODE_PRIVATE)
     private var ftpServer: FtpServer? = null
+    private val webShareServer = WebShareServer()
 
     private val thumbCache = object : LruCache<String, Bitmap>(22 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -141,6 +142,11 @@ class FileRepository(private val ctx: Context) {
                 .putFloat("glass_opacity", loadedOpacity)
                 .apply()
         }
+        val defaultWebPin = prefs.getString("web_share_pin", null)?.takeIf { it.isNotBlank() } ?: run {
+            val gen = "%04d".format(SecureRandom().nextInt(9000) + 1000)
+            prefs.edit().putString("web_share_pin", gen).apply()
+            gen
+        }
         return AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
             language = AppLanguage.fromKey(langKey),
@@ -187,6 +193,13 @@ class FileRepository(private val ctx: Context) {
             ftpPort = prefs.getInt("port", 2121),
             ftpUser = prefs.getString("user", "admin") ?: "admin",
             ftpPass = prefs.getString("pass", "files123") ?: "files123",
+            webSharePort = prefs.getInt("web_share_port", 8443).coerceIn(1024, 65535),
+            webShareHttps = prefs.getBoolean("web_share_https", true),
+            webShareRequirePin = prefs.getBoolean("web_share_require_pin", true),
+            webSharePin = defaultWebPin,
+            webShareAllowUpload = prefs.getBoolean("web_share_allow_upload", true),
+            webShareAllowDelete = prefs.getBoolean("web_share_allow_delete", false),
+            webShareRootRelPath = prefs.getString("web_share_root_rel", "") ?: "",
             extractDest = prefs.getString("ext", "Download/Extracted") ?: "Download/Extracted",
             pinnedFolders = pins
         )
@@ -248,6 +261,13 @@ class FileRepository(private val ctx: Context) {
             .putInt("port", s.ftpPort)
             .putString("user", s.ftpUser)
             .putString("pass", s.ftpPass)
+            .putInt("web_share_port", s.webSharePort.coerceIn(1024, 65535))
+            .putBoolean("web_share_https", s.webShareHttps)
+            .putBoolean("web_share_require_pin", s.webShareRequirePin)
+            .putString("web_share_pin", s.webSharePin)
+            .putBoolean("web_share_allow_upload", s.webShareAllowUpload)
+            .putBoolean("web_share_allow_delete", s.webShareAllowDelete)
+            .putString("web_share_root_rel", s.webShareRootRelPath)
             .putString("ext", s.extractDest)
             .putString("pinned_folders", arr.toString())
             .apply()
@@ -2749,6 +2769,49 @@ class FileRepository(private val ctx: Context) {
             ?.hostAddress ?: "0.0.0.0"
     } catch (_: Exception) {
         "0.0.0.0"
+    }
+
+    fun stopWebShareSync() {
+        webShareServer.stop()
+    }
+
+    suspend fun toggleWebShare(
+        start: Boolean,
+        settings: AppSettings,
+        onStatsChanged: (WebShareStats) -> Unit
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            webShareServer.stop()
+            val ip = getLocalIpAddress()
+            if (start) {
+                val rel = settings.webShareRootRelPath.trim('/')
+                val resolvedRoot = if (rel.isEmpty()) {
+                    root
+                } else {
+                    val candidate = File(root, rel)
+                    if (candidate.isDirectory && candidate.canonicalPath.startsWith(root.canonicalPath)) candidate else root
+                }
+                webShareServer.start(
+                    WebShareConfig(
+                        shareRoot = resolvedRoot,
+                        storageRoot = root,
+                        port = settings.webSharePort.coerceIn(1024, 65535),
+                        useHttps = settings.webShareHttps,
+                        requirePin = settings.webShareRequirePin,
+                        pin = settings.webSharePin,
+                        allowUpload = settings.webShareAllowUpload,
+                        allowDelete = settings.webShareAllowDelete,
+                        localIp = ip,
+                        onMediaChanged = { file -> notifyMediaStore(file) },
+                        onStatsChanged = onStatsChanged
+                    )
+                )
+            }
+            Result.success(ip)
+        } catch (t: Throwable) {
+            webShareServer.stop()
+            Result.failure(t)
+        }
     }
 
     fun stopFtpSync() {

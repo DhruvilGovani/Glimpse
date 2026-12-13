@@ -125,6 +125,21 @@ data class StorageInsightsSummary(
     val topLargeFiles: List<FileItem> = emptyList()
 )
 
+data class WebShareLogEntry(
+    val timeLabel: String,
+    val method: String,
+    val detail: String,
+    val clientIp: String
+)
+
+data class WebShareStats(
+    val requests: Int = 0,
+    val downloads: Int = 0,
+    val uploads: Int = 0,
+    val certFingerprint: String = "",
+    val logs: List<WebShareLogEntry> = emptyList()
+)
+
 data class TrashItem(
     val id: String,
     val name: String,
@@ -182,6 +197,7 @@ enum class HomeShortcutKey(val key: String, val defaultLabel: String) {
     More("more", "More"),
     RecycleBin("bin", "Recycle Bin"),
     FtpServer("ftp", "FTP server"),
+    WebShare("web_share", "Web Share"),
     LargeFiles("large", "Large files"),
     ThisWeek("week", "This week"),
     Compress("compress", "Compress"),
@@ -249,6 +265,13 @@ data class AppSettings(
     val ftpPort: Int = 2121,
     val ftpUser: String = "admin",
     val ftpPass: String = "files123",
+    val webSharePort: Int = 8443,
+    val webShareHttps: Boolean = true,
+    val webShareRequirePin: Boolean = true,
+    val webSharePin: String = "4829",
+    val webShareAllowUpload: Boolean = true,
+    val webShareAllowDelete: Boolean = false,
+    val webShareRootRelPath: String = "",
     val extractDest: String = "Download/Extracted",
     val pinnedFolders: List<List<String>> = listOf(
         listOf("Download"),

@@ -86,6 +86,7 @@ private fun shortcutSpecFor(key: HomeShortcutKey, str: AppStrings): ShortcutTile
     HomeShortcutKey.More -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.MoreHoriz, Color(0xFF6B7A90))
     HomeShortcutKey.RecycleBin -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Delete, Color(0xFFE8590C))
     HomeShortcutKey.FtpServer -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Wifi, Color(0xFF17B88A))
+    HomeShortcutKey.WebShare -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Lock, Color(0xFF0EA5E9))
     HomeShortcutKey.LargeFiles -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Storage, Color(0xFFF0457F))
     HomeShortcutKey.ThisWeek -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Schedule, Color(0xFF2A8CF0))
     HomeShortcutKey.Compress -> ShortcutTileSpec(key, str.shortcutLabel(key), BrokenIcons.Folder, Color(0xFF7B61FF))
@@ -690,6 +691,7 @@ private fun CustomizeShortcutsSheet(
                         HomeShortcutKey.LargeFiles -> str.filesOver(formatLargeFileThreshold(vm.settings.largeFileMinMb))
                         HomeShortcutKey.RecycleBin -> str.itemsInBin(vm.trashItems.size)
                         HomeShortcutKey.FtpServer -> if (vm.ftpRunning) str.ftpRunningDesc else str.wirelessWifiTransferSub
+                        HomeShortcutKey.WebShare -> if (vm.webShareRunning) str.webShareRunningDesc else str.webShareStoppedDesc
                         HomeShortcutKey.ThisWeek -> str.modifiedIn7DaysSub
                         HomeShortcutKey.Compress -> str.toolCompressSub
                         HomeShortcutKey.More -> str.allExtraToolsSub
