@@ -4295,6 +4295,7 @@ private fun AboutDetailRow(
     val p = LocalGlimpsePalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -4312,22 +4313,32 @@ private fun AboutDetailRow(
             text = label,
             fontSize = 13.sp,
             color = p.muted,
+            maxLines = 1,
+            softWrap = false
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
             modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = valueColor ?: p.ink
-        )
-        if (onClick != null) {
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = BrokenIcons.OpenInNew,
-                contentDescription = null,
-                tint = valueColor ?: p.accent,
-                modifier = Modifier.size(14.dp)
+        ) {
+            Text(
+                text = value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor ?: p.ink,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
+            if (onClick != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = BrokenIcons.OpenInNew,
+                    contentDescription = null,
+                    tint = valueColor ?: p.accent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
