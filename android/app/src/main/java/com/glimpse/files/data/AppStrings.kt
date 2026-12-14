@@ -877,6 +877,12 @@ class AppStrings(
     val videoAmbientFitOnly: String get() = s("videoAmbientFitOnly")
     val videoSeekPreviewTitle: String get() = s("videoSeekPreviewTitle")
     val videoSeekPreviewSub: String get() = s("videoSeekPreviewSub")
+    val restrictedStorageChip: String get() = s("restrictedStorageChip")
+    val restrictedStorageDialogTitle: String get() = s("restrictedStorageDialogTitle")
+    val restrictedStorageDialogBody: String get() = s("restrictedStorageDialogBody")
+    val restrictedStep1Btn: String get() = s("restrictedStep1Btn")
+    val restrictedStep2Btn: String get() = s("restrictedStep2Btn")
+    val fmtAppsWithCache: String get() = s("fmtAppsWithCache")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1128,6 +1134,7 @@ class AppStrings(
     fun freePct(pct: String): String = fmtFreePct.replace("{0}", pct)
     fun toastWebShareError(msg: String): String = fmtToastWebShareError.replace("{0}", msg)
     fun continueFromTime(clock: String): String = fmtContinueFromTime.replace("{0}", clock)
+    fun appsWithCacheSub(cacheStr: String): String = fmtAppsWithCache.replace("{0}", cacheStr)
 }
 
 fun appStringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -1955,6 +1962,12 @@ private val EnglishMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "Fit only")
         put("videoSeekPreviewTitle", "Seek preview thumbnail")
         put("videoSeekPreviewSub", "Show video frame preview above seekbar while dragging")
+        put("restrictedStorageChip", "Allow restricted settings for better storage calculation")
+        put("restrictedStorageDialogTitle", "Unlock Deep Storage Calculation")
+        put("restrictedStorageDialogBody", "Android merges app data, app cache, and unindexed files under System until Usage Access is allowed. On Android 13+, tap 'Allow restricted settings' in the App Info (⋮) menu first if the Usage Access switch is locked.")
+        put("restrictedStep1Btn", "1. Open App Info (Allow restricted)")
+        put("restrictedStep2Btn", "2. Enable Usage Access")
+        put("fmtAppsWithCache", "App Settings • {0} cache")
     }
 }
 
@@ -2776,6 +2789,12 @@ private val HindiMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "केवल फ़िट")
         put("videoSeekPreviewTitle", "सीक प्रीव्यू थंबनेल")
         put("videoSeekPreviewSub", "सीकबार खींचते समय ऊपर वीडियो फ़्रेम प्रीव्यू दिखाएं")
+        put("restrictedStorageChip", "बेहतर स्टोरेज गणना के लिए प्रतिबंधित सेटिंग्स की अनुमति दें")
+        put("restrictedStorageDialogTitle", "गहन स्टोरेज गणना अनलॉक करें")
+        put("restrictedStorageDialogBody", "जब तक Usage Access की अनुमति न हो, Android ऐप डेटा, ऐप कैश और अन्य फाइलों को System में मिला देता है। Android 13+ पर यदि टॉगल बंद दिखे, तो पहले App Info (⋮) मेनू में 'Allow restricted settings' चालू करें।")
+        put("restrictedStep1Btn", "1. App Info खोलें (प्रतिबंधित अनुमति)")
+        put("restrictedStep2Btn", "2. Usage Access चालू करें")
+        put("fmtAppsWithCache", "ऐप सेटिंग्स • {0} कैश")
     }
 }
 
@@ -3597,6 +3616,12 @@ private val SpanishMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "Solo Ajustar")
         put("videoSeekPreviewTitle", "Miniatura al buscar")
         put("videoSeekPreviewSub", "Mostrar miniatura del fotograma al arrastrar la barra")
+        put("restrictedStorageChip", "Permitir ajustes restringidos para un cálculo más preciso")
+        put("restrictedStorageDialogTitle", "Desbloquear cálculo detallado")
+        put("restrictedStorageDialogBody", "Android agrupa datos de apps, caché y archivos ocultos en Sistema hasta conceder Acceso de uso. En Android 13+, pulsa primero 'Permitir ajustes restringidos' en Información de la app (⋮) si está bloqueado.")
+        put("restrictedStep1Btn", "1. Abrir Info de la app")
+        put("restrictedStep2Btn", "2. Activar Acceso de uso")
+        put("fmtAppsWithCache", "Ajustes de apps • {0} caché")
     }
 }
 
@@ -4418,6 +4443,12 @@ private val FrenchMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "Ajuster seul.")
         put("videoSeekPreviewTitle", "Aperçu de recherche")
         put("videoSeekPreviewSub", "Afficher l'aperçu vidéo au-dessus de la barre en glissant")
+        put("restrictedStorageChip", "Autoriser les paramètres restreints pour un calcul précis")
+        put("restrictedStorageDialogTitle", "Débloquer l'analyse complète")
+        put("restrictedStorageDialogBody", "Android regroupe les données d'applications, le cache et les fichiers non indexés sous Système tant que l'accès aux données d'utilisation est refusé. Sur Android 13+, activez d'abord « Autoriser les paramètres restreints » dans Infos appli (⋮).")
+        put("restrictedStep1Btn", "1. Ouvrir Infos de l'appli")
+        put("restrictedStep2Btn", "2. Activer l'accès aux données")
+        put("fmtAppsWithCache", "Paramètres applis • {0} cache")
     }
 }
 
@@ -5239,6 +5270,12 @@ private val GermanMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "Nur Einpass.")
         put("videoSeekPreviewTitle", "Vorschaubild beim Spulen")
         put("videoSeekPreviewSub", "Zeigt Videovorschau über der Zeitleiste beim Ziehen")
+        put("restrictedStorageChip", "Eingeschränkte Einstellungen für bessere Speicherberechnung erlauben")
+        put("restrictedStorageDialogTitle", "Präzise Speicheranalyse freischalten")
+        put("restrictedStorageDialogBody", "Android fasst App-Daten, Cache und nicht indizierte Dateien unter System zusammen, bis der Nutzungszugriff erteilt wird. Ab Android 13 zuerst im App-Info-Menü (⋮) 'Eingeschränkte Einstellungen zulassen' aktivieren.")
+        put("restrictedStep1Btn", "1. App-Info öffnen (Einschränkungen)")
+        put("restrictedStep2Btn", "2. Nutzungszugriff aktivieren")
+        put("fmtAppsWithCache", "App-Einstellungen • {0} Cache")
     }
 }
 
@@ -6060,6 +6097,12 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("videoAmbientFitOnly", "Só Ajustar")
         put("videoSeekPreviewTitle", "Miniatura ao avançar")
         put("videoSeekPreviewSub", "Exibir miniatura do quadro acima da barra ao arrastar")
+        put("restrictedStorageChip", "Permitir configurações restritas para cálculo melhor")
+        put("restrictedStorageDialogTitle", "Desbloquear cálculo avançado")
+        put("restrictedStorageDialogBody", "O Android agrupa dados de apps, cache e arquivos não indexados em Sistema até conceder Acesso de uso. No Android 13+, toque primeiro em 'Permitir configurações restritas' em Informações do app (⋮) se estiver bloqueado.")
+        put("restrictedStep1Btn", "1. Abrir Info do app")
+        put("restrictedStep2Btn", "2. Ativar Acesso de uso")
+        put("fmtAppsWithCache", "Config. de apps • {0} cache")
     }
 }
 

@@ -94,6 +94,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     val repo = FileRepository(app)
 
     var hasAccess by mutableStateOf(repo.hasAllFilesAccess())
+    var hasUsageStatsAccess by mutableStateOf(repo.hasUsageStatsPermission())
     var settings by mutableStateOf(repo.loadSettings())
     val strings: AppStrings get() = appStringsFor(settings.language)
     var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
@@ -585,11 +586,22 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun recheckAccess() {
         val granted = repo.hasAllFilesAccess()
+        val usageGranted = repo.hasUsageStatsPermission()
+        val usageNewlyGranted = usageGranted && !hasUsageStatsAccess
+        hasUsageStatsAccess = usageGranted
         if (granted && !hasAccess) {
             hasAccess = true
             refreshAll()
         } else {
             hasAccess = granted
+            if (usageNewlyGranted && granted) {
+                viewModelScope.launch {
+                    storageInfo = repo.getStorageInfo()
+                }
+                if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
+                    loadStorageInsights(refreshVolumes = false)
+                }
+            }
         }
     }
 

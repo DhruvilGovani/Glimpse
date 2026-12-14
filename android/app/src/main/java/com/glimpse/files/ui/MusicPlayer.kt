@@ -140,6 +140,12 @@ internal data class AlbumPlayerPalette(
     val cardTint: Color
 )
 
+private data class AlbumHuePeak(
+    val hue: Float,
+    val sat: Float,
+    val value: Float
+)
+
 private fun hueDistance(h1: Float, h2: Float): Float {
     val diff = kotlin.math.abs(((h1 - h2) % 360f + 360f) % 360f)
     return if (diff > 180f) 360f - diff else diff
@@ -149,30 +155,25 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
         val h = ((fallbackHue % 360f) + 360f) % 360f
         return AlbumPlayerPalette(
-            baseBg = Color.hsv(h, 0.34f, 0.13f),
-            meshColor1 = Color.hsv(h, 0.58f, 0.34f),
-            meshColor2 = Color.hsv((h + 42f) % 360f, 0.54f, 0.30f),
-            meshColor3 = Color.hsv((h + 315f) % 360f, 0.52f, 0.28f),
-            meshColor4 = Color.hsv((h + 185f) % 360f, 0.45f, 0.25f),
-            playButtonFill = Color.hsv(h, 0.14f, 0.91f),
-            playButtonIcon = Color(0xFF181A17),
-            skipButtonTint = Color.hsv(h, 0.10f, 0.88f),
-            accentDot = Color.hsv(h, 0.82f, 0.95f),
-            cardTint = Color.White.copy(alpha = 0.14f)
+            baseBg = Color.hsv(h, 0.42f, 0.08f),
+            meshColor1 = Color.hsv((h + 344f) % 360f, 0.80f, 0.36f),
+            meshColor2 = Color.hsv(h, 0.88f, 0.66f),
+            meshColor3 = Color.hsv((h + 24f) % 360f, 0.84f, 0.52f),
+            meshColor4 = Color.hsv((h + 210f) % 360f, 0.66f, 0.38f),
+            playButtonFill = Color.hsv(h, 0.14f, 0.92f),
+            playButtonIcon = Color(0xFF151618),
+            skipButtonTint = Color.hsv(h, 0.08f, 0.90f),
+            accentDot = Color.hsv(h, 0.88f, 0.96f),
+            cardTint = Color.White.copy(alpha = 0.13f)
         )
     }
 
     val w = bitmap.width
     val h = bitmap.height
-    val stepX = (w / 24).coerceAtLeast(1)
-    val stepY = (h / 24).coerceAtLeast(1)
+    val stepX = (w / 28).coerceAtLeast(1)
+    val stepY = (h / 28).coerceAtLeast(1)
 
-    // Accumulate 4 spatial quadrants + vibrant hue buckets for a true multi-color mesh
-    val quadR = DoubleArray(4)
-    val quadG = DoubleArray(4)
-    val quadB = DoubleArray(4)
-    val quadW = DoubleArray(4)
-
+    // Accumulate weighted vibrant hue buckets so desaturated B&W halves don't turn colors muddy
     var sumR = 0.0
     var sumG = 0.0
     var sumB = 0.0
@@ -181,6 +182,7 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     val bucketScore = DoubleArray(12)
     val bucketHueSum = DoubleArray(12)
     val bucketSatSum = DoubleArray(12)
+    val bucketValSum = DoubleArray(12)
     val bucketWeight = DoubleArray(12)
 
     var bestSatR = 0.0
@@ -191,42 +193,36 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     val hsv = FloatArray(3)
     var y = 0
     while (y < h) {
-        val isBottom = y >= h / 2
-        val weight = if (y > h * 0.55f) 2.2 else 1.0
+        val posWeight = if (y > h * 0.45f) 1.5 else 1.0
         var x = 0
         while (x < w) {
-            val isRight = x >= w / 2
-            val qIdx = (if (isBottom) 2 else 0) + (if (isRight) 1 else 0)
-
             val px = bitmap.getPixel(x, y)
             val r = ((px shr 16) and 0xFF) / 255.0
             val g = ((px shr 8) and 0xFF) / 255.0
             val b = (px and 0xFF) / 255.0
 
-            quadR[qIdx] += r
-            quadG[qIdx] += g
-            quadB[qIdx] += b
-            quadW[qIdx] += 1.0
-
-            sumR += r * weight
-            sumG += g * weight
-            sumB += b * weight
-            totalWeight += weight
+            sumR += r * posWeight
+            sumG += g * posWeight
+            sumB += b * posWeight
+            totalWeight += posWeight
 
             android.graphics.Color.colorToHSV(px, hsv)
-            val satScore = hsv[1].toDouble() * (1.0 - kotlin.math.abs(hsv[2] - 0.50))
+            val satScore = hsv[1].toDouble() * (1.0 - kotlin.math.abs(hsv[2] - 0.54))
             if (satScore > bestSatScore) {
                 bestSatScore = satScore
                 bestSatR = r
                 bestSatG = g
                 bestSatB = b
             }
-            if (hsv[1] > 0.14f && hsv[2] > 0.12f) {
+            // Only let genuinely chromatic pixels drive the glow buckets
+            if (hsv[1] > 0.22f && hsv[2] > 0.15f) {
                 val bIdx = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
-                val wBucket = hsv[1].toDouble() * hsv[2].toDouble()
+                val satSq = hsv[1].toDouble() * hsv[1].toDouble()
+                val wBucket = satSq * (0.45 + hsv[2].toDouble()) * posWeight
                 bucketScore[bIdx] += wBucket
                 bucketHueSum[bIdx] += hsv[0].toDouble() * wBucket
                 bucketSatSum[bIdx] += hsv[1].toDouble() * wBucket
+                bucketValSum[bIdx] += hsv[2].toDouble() * wBucket
                 bucketWeight[bIdx] += wBucket
             }
             x += stepX
@@ -234,9 +230,9 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
         y += stepY
     }
 
-    val avgR = if (totalWeight > 0) (sumR / totalWeight).toFloat() else 0.35f
-    val avgG = if (totalWeight > 0) (sumG / totalWeight).toFloat() else 0.34f
-    val avgB = if (totalWeight > 0) (sumB / totalWeight).toFloat() else 0.30f
+    val avgR = if (totalWeight > 0) (sumR / totalWeight).toFloat() else 0.22f
+    val avgG = if (totalWeight > 0) (sumG / totalWeight).toFloat() else 0.20f
+    val avgB = if (totalWeight > 0) (sumB / totalWeight).toFloat() else 0.18f
 
     val avgHsv = FloatArray(3)
     android.graphics.Color.RGBToHSV(
@@ -249,53 +245,80 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     val domHue = avgHsv[0]
     val domSat = avgHsv[1]
 
-    // Convert each quadrant into a deep, rich mesh tone
-    fun quadrantMeshColor(q: Int, valBoost: Float, hueShiftFallback: Float): Color {
-        val qw = quadW[q].coerceAtLeast(1.0)
-        val qHsv = FloatArray(3)
-        android.graphics.Color.RGBToHSV(
-            ((quadR[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
-            ((quadG[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
-            ((quadB[q] / qw) * 255.0).roundToInt().coerceIn(0, 255),
-            qHsv
-        )
-        val hVal = if (qHsv[1] > 0.08f) qHsv[0] else (domHue + hueShiftFallback + 360f) % 360f
-        val sVal = (qHsv[1] * 0.78f + 0.14f).coerceIn(0.18f, 0.68f)
-        return Color.hsv(hVal, sVal, valBoost)
-    }
-
-    // Pick top distinct vibrant hues from cover buckets to enrich the color mesh
+    // Pick top distinct vibrant hues preserving true chromatic saturation instead of gray-diluted avg
     val rankedBuckets = (0 until 12)
         .filter { bucketWeight[it] > 0.0 }
         .sortedByDescending { bucketScore[it] }
 
-    val pickedHues = ArrayList<Float>()
+    val peaks = ArrayList<AlbumHuePeak>()
     for (bIdx in rankedBuckets) {
-        val hCand = (bucketHueSum[bIdx] / bucketWeight[bIdx]).toFloat()
-        if (pickedHues.none { hueDistance(it, hCand) < 32f }) {
-            pickedHues.add(hCand)
-            if (pickedHues.size >= 3) break
+        val wB = bucketWeight[bIdx]
+        val hCand = (bucketHueSum[bIdx] / wB).toFloat()
+        val sCand = (bucketSatSum[bIdx] / wB).toFloat()
+        val vCand = (bucketValSum[bIdx] / wB).toFloat()
+        if (peaks.none { hueDistance(it.hue, hCand) < 28f }) {
+            peaks.add(AlbumHuePeak(hCand, sCand, vCand))
+            if (peaks.size >= 3) break
         }
     }
 
-    val qTopLeft = quadrantMeshColor(0, 0.34f, 0f)
-    val qTopRight = quadrantMeshColor(1, 0.32f, 38f)
-    val qBotLeft = if (pickedHues.isNotEmpty()) {
-        Color.hsv(pickedHues[0], (domSat * 0.72f + 0.24f).coerceIn(0.26f, 0.68f), 0.34f)
+    val p0 = peaks.getOrNull(0)
+    val p1 = peaks.getOrNull(1)
+    val p2 = peaks.getOrNull(2)
+
+    val anchorHue = p0?.hue ?: domHue
+    val isMonochrome = p0 == null && domSat < 0.14f
+
+    // Deep smoky obsidian/espresso base that lets foreground controls and luminous glows pop
+    val baseBg = if (isMonochrome) {
+        Color.hsv(anchorHue, 0.06f, 0.07f)
     } else {
-        quadrantMeshColor(2, 0.32f, 325f)
-    }
-    val qBotRight = if (pickedHues.size >= 2) {
-        Color.hsv(pickedHues[1], (domSat * 0.68f + 0.22f).coerceIn(0.24f, 0.64f), 0.31f)
-    } else {
-        quadrantMeshColor(3, 0.29f, 175f)
+        Color.hsv(anchorHue, ((p0?.sat ?: domSat) * 0.52f).coerceIn(0.22f, 0.48f), 0.078f)
     }
 
-    val baseBg = Color.hsv(domHue, (domSat * 0.45f).coerceIn(0.10f, 0.36f), 0.13f)
+    // Glowing luminous mesh stops matching the target look:
+    // mesh2 = brightest signature corner glow (bottom-right)
+    // mesh3 = secondary rich vibrant glow (mid-left)
+    // mesh1 = deep ember under-tone (bottom-left)
+    // mesh4 = balanced accent glow (mid-right)
+    val mesh1 = if (isMonochrome) {
+        Color.hsv(anchorHue, 0.08f, 0.24f)
+    } else {
+        val h1 = ((anchorHue - 12f + 360f) % 360f)
+        val s1 = ((p0?.sat ?: domSat) * 1.12f).coerceIn(0.70f, 0.95f)
+        Color.hsv(h1, s1, 0.36f)
+    }
 
-    // Soft light organic pebble fill matching the cover's dominant color
-    val playFill = Color.hsv(domHue, (domSat * 0.24f).coerceIn(0.05f, 0.20f), 0.90f)
-    val skipTint = Color.hsv(domHue, (domSat * 0.14f).coerceIn(0.03f, 0.14f), 0.88f)
+    val mesh2 = if (isMonochrome) {
+        Color.hsv(anchorHue, 0.10f, 0.36f)
+    } else {
+        val h2 = p0?.hue ?: anchorHue
+        val s2 = ((p0?.sat ?: domSat) * 1.18f).coerceIn(0.74f, 0.96f)
+        val v2 = (0.52f + ((p0?.value ?: 0.5f) * 0.20f)).coerceIn(0.58f, 0.72f)
+        Color.hsv(h2, s2, v2)
+    }
+
+    val mesh3 = if (isMonochrome) {
+        Color.hsv(anchorHue, 0.09f, 0.30f)
+    } else if (p1 != null) {
+        Color.hsv(p1.hue, (p1.sat * 1.15f).coerceIn(0.68f, 0.94f), 0.52f)
+    } else {
+        val h3 = ((anchorHue + 18f) % 360f)
+        Color.hsv(h3, ((p0?.sat ?: domSat) * 1.12f).coerceIn(0.70f, 0.92f), 0.48f)
+    }
+
+    val mesh4 = if (isMonochrome) {
+        Color.hsv((anchorHue + 30f) % 360f, 0.08f, 0.26f)
+    } else if (p2 != null) {
+        Color.hsv(p2.hue, (p2.sat * 1.10f).coerceIn(0.60f, 0.90f), 0.42f)
+    } else if (p1 != null) {
+        Color.hsv(((p1.hue + 20f) % 360f), (p1.sat * 1.05f).coerceIn(0.58f, 0.88f), 0.38f)
+    } else {
+        Color.hsv(((anchorHue + 32f) % 360f), 0.64f, 0.36f)
+    }
+
+    val playFill = Color.hsv(anchorHue, (domSat * 0.22f).coerceIn(0.05f, 0.18f), 0.92f)
+    val skipTint = Color.hsv(anchorHue, (domSat * 0.12f).coerceIn(0.03f, 0.12f), 0.90f)
     val accentColor = if (bestSatScore > 0.15) {
         Color(
             red = bestSatR.toFloat().coerceIn(0f, 1f),
@@ -303,17 +326,17 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
             blue = bestSatB.toFloat().coerceIn(0f, 1f)
         )
     } else {
-        Color.hsv(domHue, 0.78f, 0.92f)
+        Color.hsv(anchorHue, 0.82f, 0.94f)
     }
 
     return AlbumPlayerPalette(
         baseBg = baseBg,
-        meshColor1 = qTopLeft,
-        meshColor2 = qTopRight,
-        meshColor3 = qBotLeft,
-        meshColor4 = qBotRight,
+        meshColor1 = mesh1,
+        meshColor2 = mesh2,
+        meshColor3 = mesh3,
+        meshColor4 = mesh4,
         playButtonFill = playFill,
-        playButtonIcon = Color(0xFF181A17),
+        playButtonIcon = Color(0xFF151618),
         skipButtonTint = skipTint,
         accentDot = accentColor,
         cardTint = Color.White.copy(alpha = 0.13f)
@@ -468,59 +491,69 @@ fun MusicPlayerOverlayScreen(
                 .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
                 .background(baseBg)
         ) {
-        // Multi-node Album Color Mesh background (visible below cover & across lyrics/queue)
+        // Deep smoky backdrop + luminous chromatic glow blobs (rich contrast below cover & in lyrics/queue)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width.coerceAtLeast(1f)
             val h = size.height.coerceAtLeast(1f)
             val maxDim = maxOf(w, h)
 
             drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(mesh1.copy(alpha = 0.55f), baseBg, mesh4.copy(alpha = 0.50f)),
-                    start = Offset.Zero,
-                    end = Offset(w, h)
+                brush = Brush.verticalGradient(
+                    0.0f to baseBg,
+                    0.46f to baseBg,
+                    1.0f to Color(0xFF0B0A0C)
                 ),
                 size = size
             )
-            // Mesh Node 1: Mid-Left (right below cover fade-out)
+            // Mid-Left Warm/Chromatic Bloom (right below cover fade-out)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(mesh3.copy(alpha = 0.88f), Color.Transparent),
-                    center = Offset(w * 0.14f, h * 0.54f),
-                    radius = maxDim * 0.56f
+                    0.0f to mesh3.copy(alpha = 0.62f),
+                    0.38f to mesh3.copy(alpha = 0.28f),
+                    0.74f to mesh3.copy(alpha = 0.06f),
+                    1.0f to Color.Transparent,
+                    center = Offset(w * 0.10f, h * 0.64f),
+                    radius = maxDim * 0.50f
                 ),
-                radius = maxDim * 0.56f,
-                center = Offset(w * 0.14f, h * 0.54f)
+                radius = maxDim * 0.50f,
+                center = Offset(w * 0.10f, h * 0.64f)
             )
-            // Mesh Node 2: Mid-Right (right below cover fade-out)
+            // Mid-Right Subtle Accent Depth
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(mesh4.copy(alpha = 0.85f), Color.Transparent),
-                    center = Offset(w * 0.88f, h * 0.58f),
+                    0.0f to mesh4.copy(alpha = 0.44f),
+                    0.42f to mesh4.copy(alpha = 0.16f),
+                    1.0f to Color.Transparent,
+                    center = Offset(w * 0.92f, h * 0.58f),
+                    radius = maxDim * 0.45f
+                ),
+                radius = maxDim * 0.45f,
+                center = Offset(w * 0.92f, h * 0.58f)
+            )
+            // Bottom-Left Deep Rich Undertone
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to mesh1.copy(alpha = 0.56f),
+                    0.44f to mesh1.copy(alpha = 0.22f),
+                    1.0f to Color.Transparent,
+                    center = Offset(w * 0.18f, h * 0.94f),
+                    radius = maxDim * 0.48f
+                ),
+                radius = maxDim * 0.48f,
+                center = Offset(w * 0.18f, h * 0.94f)
+            )
+            // Bottom-Right Primary Luminous Glow Hotspot
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to mesh2.copy(alpha = 0.82f),
+                    0.35f to mesh2.copy(alpha = 0.42f),
+                    0.70f to mesh2.copy(alpha = 0.12f),
+                    1.0f to Color.Transparent,
+                    center = Offset(w * 0.84f, h * 0.93f),
                     radius = maxDim * 0.54f
                 ),
                 radius = maxDim * 0.54f,
-                center = Offset(w * 0.88f, h * 0.58f)
-            )
-            // Mesh Node 3: Bottom-Left
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(mesh1.copy(alpha = 0.80f), Color.Transparent),
-                    center = Offset(w * 0.22f, h * 0.90f),
-                    radius = maxDim * 0.52f
-                ),
-                radius = maxDim * 0.52f,
-                center = Offset(w * 0.22f, h * 0.90f)
-            )
-            // Mesh Node 4: Bottom-Right
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(mesh2.copy(alpha = 0.78f), Color.Transparent),
-                    center = Offset(w * 0.84f, h * 0.88f),
-                    radius = maxDim * 0.52f
-                ),
-                radius = maxDim * 0.52f,
-                center = Offset(w * 0.84f, h * 0.88f)
+                center = Offset(w * 0.84f, h * 0.93f)
             )
         }
         // Upper Content Area: Cover View (0) vs Lyrics View (1) vs Queue View (2)
@@ -936,8 +969,9 @@ private fun NowPlayingCoverSection(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 0.0f to Color.Black,
-                                0.65f to Color.Black,
-                                0.89f to Color(0x66000000),
+                                0.58f to Color.Black,
+                                0.84f to Color(0x78000000),
+                                0.95f to Color(0x18000000),
                                 1.0f to Color.Transparent
                             ),
                             blendMode = BlendMode.DstIn

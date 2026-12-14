@@ -109,7 +109,9 @@ data class StorageSlice(
 data class StorageInfo(
     val totalBytes: Long,
     val usedBytes: Long,
-    val slices: List<StorageSlice>
+    val slices: List<StorageSlice>,
+    val appCacheBytes: Long = 0L,
+    val hasRestrictedStorageAccess: Boolean = false
 ) {
     val freeBytes: Long get() = (totalBytes - usedBytes).coerceAtLeast(0L)
     val usedFraction: Float get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f

@@ -311,6 +311,7 @@ fun CategoryOverlayScreen(
                 }
             }
         }
+
     }
 }
 
@@ -441,6 +442,7 @@ fun SearchOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+
     }
 }
 
@@ -475,7 +477,13 @@ private fun resolveStorageSliceMeta(
 ): StorageSliceUiMeta = when (sliceName) {
     "Apps" -> StorageSliceUiMeta(
         icon = BrokenIcons.Android,
-        subtitle = str.androidAppSettingsSub,
+        subtitle = vm.storageInfo?.let { st ->
+            if (st.hasRestrictedStorageAccess && st.appCacheBytes > 0L) {
+                str.appsWithCacheSub(formatBytes(st.appCacheBytes))
+            } else {
+                str.androidAppSettingsSub
+            }
+        } ?: str.androidAppSettingsSub,
         isExternalSettings = true,
         onOpen = {
             launchAndroidSettings(
@@ -576,10 +584,17 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
     }
 
     var selectedSliceName by remember(info) { mutableStateOf<String?>(null) }
+    var showRestrictedGuideDialog by remember { mutableStateOf(false) }
     val activeSlice = remember(orderedSlices, selectedSliceName) {
         orderedSlices.firstOrNull { it.name == selectedSliceName }
     }
     val activeSliceMeta = activeSlice?.let { resolveStorageSliceMeta(it.name, vm, ctx, str) }
+
+    LaunchedEffect(vm.hasUsageStatsAccess) {
+        if (vm.hasUsageStatsAccess) {
+            showRestrictedGuideDialog = false
+        }
+    }
 
     val sweepAnim = remember { Animatable(0f) }
     LaunchedEffect(info) {
@@ -988,6 +1003,62 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
 
+            // 2b. Restricted Storage Calculation Chip (disappears once Usage Access is granted)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !vm.hasUsageStatsAccess
+            ) {
+                val restrictedInteraction = remember { MutableInteractionSource() }
+                GlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    hasShadow = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .springPress(restrictedInteraction, 0.97f)
+                        .clickable(interactionSource = restrictedInteraction, indication = null) {
+                            showRestrictedGuideDialog = true
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(p.accentSoft.copy(alpha = 0.42f))
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(p.accent.copy(alpha = 0.16f))
+                                .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.LockOpen,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = str.restrictedStorageChip,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.ink,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = BrokenIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = p.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             // 3. Actionable Category Breakdown
             AnalyticsSectionHeader(
                 title = str.categoryBreakdown,
@@ -1112,6 +1183,141 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
             }
+        }
+
+        if (showRestrictedGuideDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showRestrictedGuideDialog = false },
+                containerColor = p.overlayBg,
+                modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
+                titleContentColor = p.ink,
+                textContentColor = p.ink,
+                title = {
+                    Text(
+                        text = str.restrictedStorageDialogTitle,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.ink
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = str.restrictedStorageDialogBody,
+                            fontSize = 13.sp,
+                            color = p.muted,
+                            lineHeight = 18.sp
+                        )
+                        val step1Interaction = remember { MutableInteractionSource() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .springPress(step1Interaction, 0.96f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.accentSoft)
+                                .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .clickable(interactionSource = step1Interaction, indication = null) {
+                                    try {
+                                        ctx.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.parse("package:${ctx.packageName}")
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                    } catch (_: Exception) {
+                                        launchAndroidSettings(
+                                            ctx = ctx,
+                                            vm = vm,
+                                            primaryAction = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+                                            fallbackAction = Settings.ACTION_APPLICATION_SETTINGS,
+                                            unavailableMessage = str.toastSettingsUnavailable
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp)
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.Settings,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = str.restrictedStep1Btn,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.ink,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = BrokenIcons.OpenInNew,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        val step2Interaction = remember { MutableInteractionSource() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .springPress(step2Interaction, 0.96f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.accent)
+                                .clickable(interactionSource = step2Interaction, indication = null) {
+                                    var launched = false
+                                    try {
+                                        ctx.startActivity(
+                                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                                                data = Uri.parse("package:${ctx.packageName}")
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                        launched = true
+                                    } catch (_: Exception) {}
+                                    if (!launched) {
+                                        launchAndroidSettings(
+                                            ctx = ctx,
+                                            vm = vm,
+                                            primaryAction = Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                                            fallbackAction = Settings.ACTION_SECURITY_SETTINGS,
+                                            unavailableMessage = str.toastSettingsUnavailable
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp)
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.LockOpen,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = str.restrictedStep2Btn,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = BrokenIcons.OpenInNew,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showRestrictedGuideDialog = false }) {
+                        Text(str.close, color = p.muted, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            )
         }
     }
 }
@@ -1551,6 +1757,7 @@ fun MoreToolsOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+
     }
 }
 
@@ -1660,6 +1867,7 @@ fun RecycleBinOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+
     }
 }
 
@@ -2218,6 +2426,7 @@ fun WebShareOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+
     }
 }
 
@@ -4409,6 +4618,7 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                 }
             }
         }
+
     }
 }
 
@@ -4619,6 +4829,7 @@ fun ImagePreviewOverlayScreen(
                 }
             }
         }
+
     }
 }
 

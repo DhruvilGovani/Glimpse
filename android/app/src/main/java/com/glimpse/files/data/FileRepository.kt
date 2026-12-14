@@ -1,9 +1,13 @@
 package com.glimpse.files.data
 
+import android.app.AppOpsManager
+import android.app.usage.StorageStatsManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Process
+import android.os.storage.StorageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -87,6 +91,29 @@ class FileRepository(private val ctx: Context) {
             Environment.isExternalStorageManager()
         } else {
             ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun hasUsageStatsPermission(): Boolean {
+        return try {
+            val appOps = ctx.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+            val mode = if (Build.VERSION.SDK_INT >= 29) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    ctx.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    ctx.packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -630,7 +657,7 @@ class FileRepository(private val ctx: Context) {
         return tiers.firstOrNull { rawTotalBytes <= it && rawTotalBytes >= (it * 0.72).toLong() } ?: rawTotalBytes
     }
 
-    private fun computeAppsBytes(): Long {
+    private fun computeDetailedAppsAndCacheBytes(useRestrictedStats: Boolean): Pair<Long, Long> {
         val pm = ctx.packageManager
         val apps = try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -641,6 +668,29 @@ class FileRepository(private val ctx: Context) {
             }
         } catch (_: Exception) {
             emptyList()
+        }
+
+        if (useRestrictedStats) {
+            try {
+                val ssm = ctx.getSystemService(Context.STORAGE_STATS_SERVICE) as? StorageStatsManager
+                if (ssm != null) {
+                    val seenUids = HashSet<Int>(apps.size.coerceAtLeast(16))
+                    var totalAppsAndData = 0L
+                    var totalCache = 0L
+                    for (ai in apps) {
+                        if (!seenUids.add(ai.uid)) continue
+                        try {
+                            val stats = ssm.queryStatsForUid(StorageManager.UUID_DEFAULT, ai.uid)
+                            // Note: Android StorageStats.dataBytes includes cacheBytes
+                            totalAppsAndData += (stats.appBytes + stats.dataBytes).coerceAtLeast(0L)
+                            totalCache += stats.cacheBytes.coerceAtLeast(0L)
+                        } catch (_: Throwable) {}
+                    }
+                    if (totalAppsAndData > 0L) {
+                        return totalAppsAndData to totalCache
+                    }
+                }
+            } catch (_: Throwable) {}
         }
 
         var total = 0L
@@ -656,15 +706,23 @@ class FileRepository(private val ctx: Context) {
         if (obbRoot.isDirectory) total += computeDirSize(obbRoot, 0)
         val mediaRoot = File(root, "Android/media")
         if (mediaRoot.isDirectory) total += computeDirSize(mediaRoot, 0)
-        return total
+        return total to 0L
     }
 
     suspend fun getStorageInfo(): StorageInfo = withContext(Dispatchers.IO) {
         val st = StatFs(root.path)
         val total = advertisedCapacity(st.totalBytes)
         val used = maxOf(0L, total - st.availableBytes)
+        val restrictedAllowed = hasUsageStatsPermission()
 
         var img = 0L; var vid = 0L; var aud = 0L; var arc = 0L; var doc = 0L; var oth = 0L
+        val mediaStoreSeen = if (restrictedAllowed) HashSet<Long>(4096) else null
+
+        val imgExts = setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "dng", "raw", "svg", "avif")
+        val vidExts = setOf("mp4", "mkv", "avi", "mov", "webm", "3gp", "m4v", "flv", "ts", "wmv")
+        val audExts = setOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "opus", "wma", "alac", "aiff")
+        val docExts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "odt", "ods", "odp", "epub", "json", "xml")
+
         try {
             ctx.contentResolver.query(
                 MediaStore.Files.getContentUri("external"),
@@ -676,20 +734,62 @@ class FileRepository(private val ctx: Context) {
                     val t = c.getInt(1)
                     val m = c.getString(2) ?: ""
                     val path = c.getString(3) ?: ""
+                    if (mediaStoreSeen != null && path.isNotEmpty()) {
+                        mediaStoreSeen.add((path.hashCode().toLong() shl 32) or (s and 0xFFFFFFFFL))
+                    }
                     val ext = path.substringAfterLast('.', "").lowercase()
                     when {
                         t == FileColumns.MEDIA_TYPE_IMAGE -> img += s
                         t == FileColumns.MEDIA_TYPE_VIDEO -> vid += s
-                        t == FileColumns.MEDIA_TYPE_AUDIO || m.startsWith("audio/") || ext in setOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "opus") -> aud += s
+                        t == FileColumns.MEDIA_TYPE_AUDIO || m.startsWith("audio/") || ext in audExts -> aud += s
                         m.contains("zip") || m.contains("rar") || m.contains("7z") || m.contains("tar") || ext in ArchiveEngine.SUPPORTED_ARCHIVE_EXTS -> arc += s
-                        m.contains("pdf") || m.contains("word") || m.contains("sheet") || m.contains("presentation") || m.startsWith("text/") || ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv") -> doc += s
+                        m.contains("pdf") || m.contains("word") || m.contains("sheet") || m.contains("presentation") || m.startsWith("text/") || ext in docExts -> doc += s
                         else -> oth += s
                     }
                 }
             }
         } catch (_: Exception) {}
 
-        val rawApps = computeAppsBytes()
+        // When restricted storage / Usage Access is allowed, sweep unindexed (.nomedia, hidden, recycle bin) files
+        // outside Android/data & Android/obb (which are already counted by StorageStatsManager) so System shows true OS size
+        if (restrictedAllowed && mediaStoreSeen != null) {
+            fun scanUnindexed(dir: File, depth: Int) {
+                if (depth > 10) return
+                val kids = dir.listFiles() ?: return
+                for (f in kids) {
+                    val name = f.name
+                    if (f.isDirectory) {
+                        if (depth == 0 && name.equals("Android", ignoreCase = true)) {
+                            // Android/data and Android/obb belong to StorageStatsManager; scan only Android/media for unindexed files
+                            val mediaSub = File(f, "media")
+                            if (mediaSub.isDirectory) scanUnindexed(mediaSub, depth + 2)
+                            continue
+                        }
+                        scanUnindexed(f, depth + 1)
+                    } else if (f.isFile) {
+                        val len = f.length()
+                        if (len <= 0L) continue
+                        val sig = (f.absolutePath.hashCode().toLong() shl 32) or (len and 0xFFFFFFFFL)
+                        if (mediaStoreSeen.add(sig)) {
+                            val ext = name.substringAfterLast('.', "").lowercase()
+                            when {
+                                ext in imgExts -> img += len
+                                ext in vidExts -> vid += len
+                                ext in audExts -> aud += len
+                                ext in ArchiveEngine.SUPPORTED_ARCHIVE_EXTS || ext in setOf("tar", "gz", "bz2", "xz") -> arc += len
+                                ext in docExts -> doc += len
+                                else -> oth += len
+                            }
+                        }
+                    }
+                }
+            }
+            try {
+                scanUnindexed(root, 0)
+            } catch (_: Exception) {}
+        }
+
+        val (rawApps, appCacheBytes) = computeDetailedAppsAndCacheBytes(restrictedAllowed)
         val maxApps = maxOf(0L, used - img - vid - aud - arc - doc - oth)
         val apps = minOf(rawApps, maxApps)
         val sys = maxOf(0L, used - apps - img - vid - aud - arc - doc - oth)
@@ -706,7 +806,9 @@ class FileRepository(private val ctx: Context) {
                 StorageSlice("Documents", doc, 0xFFB57BFF),
                 StorageSlice("Other", oth, 0xFF3EC6FF),
                 StorageSlice("System", sys, 0xFF8A94A8)
-            )
+            ),
+            appCacheBytes = appCacheBytes,
+            hasRestrictedStorageAccess = restrictedAllowed
         )
     }
 
