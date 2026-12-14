@@ -373,7 +373,8 @@ fun PptViewerOverlayScreen(
     var isOpening by remember(item.fullRelativePath) { mutableStateOf(true) }
 
     var viewMode by remember { mutableStateOf(PptViewMode.Continuous) }
-    var currentSlide by remember(item.fullRelativePath) { mutableIntStateOf(0) }
+    val savedResume = remember(item.fullRelativePath) { vm.getDocResumePosition(item) }
+    var currentSlide by remember(item.fullRelativePath) { mutableIntStateOf(savedResume.first) }
     var hudVisible by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
@@ -415,7 +416,10 @@ fun PptViewerOverlayScreen(
     // Export / Print / Save progress pill
     var processingLabel by remember { mutableStateOf<String?>(null) }
 
-    val continuousListState = rememberLazyListState()
+    val continuousListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedResume.first,
+        initialFirstVisibleItemScrollOffset = savedResume.second
+    )
     val viewerBackdrop = rememberLiquidBackdropState()
     BindLiquidBackdropScroll(continuousListState, viewerBackdrop)
 
@@ -431,17 +435,38 @@ fun PptViewerOverlayScreen(
         activeFile = readableFile
         val res = PptRenderEngine.open(readableFile)
         res.onSuccess { eng ->
+            val maxSlide = (eng.slideCount - 1).coerceAtLeast(0)
+            val restoredSlide = savedResume.first.coerceIn(0, maxSlide)
             engine = eng
-            currentSlide = 0
+            currentSlide = restoredSlide
             isOpening = false
+            if (savedResume.first > maxSlide) {
+                try { continuousListState.scrollToItem(restoredSlide) } catch (_: Exception) {}
+            }
         }.onFailure { err ->
             loadError = err.message ?: str.unableToOpenPres
             isOpening = false
         }
     }
 
+    fun persistPptPosition() {
+        val eng = engine ?: return
+        if (isOpening || eng.slideCount <= 0) return
+        val maxSlide = eng.slideCount - 1
+        if (viewMode == PptViewMode.Continuous) {
+            vm.saveDocResumePosition(
+                item,
+                continuousListState.firstVisibleItemIndex.coerceIn(0, maxSlide),
+                continuousListState.firstVisibleItemScrollOffset
+            )
+        } else {
+            vm.saveDocResumePosition(item, currentSlide.coerceIn(0, maxSlide), 0)
+        }
+    }
+
     DisposableEffect(item.fullRelativePath) {
         onDispose {
+            persistPptPosition()
             engine?.close()
             engine = null
         }
@@ -451,11 +476,20 @@ fun PptViewerOverlayScreen(
     val visibleFirstSlide by remember {
         derivedStateOf { continuousListState.firstVisibleItemIndex }
     }
-    LaunchedEffect(visibleFirstSlide, viewMode, engine) {
+    val visibleFirstOffset by remember {
+        derivedStateOf { continuousListState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(visibleFirstSlide, viewMode, engine, isOpening) {
         val eng = engine ?: return@LaunchedEffect
-        if (viewMode == PptViewMode.Continuous && visibleFirstSlide in 0 until eng.slideCount) {
+        if (!isOpening && viewMode == PptViewMode.Continuous && visibleFirstSlide in 0 until eng.slideCount) {
             currentSlide = visibleFirstSlide
         }
+    }
+    LaunchedEffect(item.fullRelativePath, currentSlide, visibleFirstSlide, visibleFirstOffset, viewMode, engine, isOpening) {
+        val eng = engine ?: return@LaunchedEffect
+        if (isOpening || eng.slideCount <= 0) return@LaunchedEffect
+        delay(350L)
+        persistPptPosition()
     }
 
     // Sync scroll when toggling Continuous <-> Single

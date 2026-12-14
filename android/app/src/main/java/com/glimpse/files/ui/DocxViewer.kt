@@ -378,7 +378,8 @@ fun DocxViewerOverlayScreen(
     var isOpening by remember(item.fullRelativePath) { mutableStateOf(true) }
 
     var viewMode by remember { mutableStateOf(DocxViewMode.Continuous) }
-    var currentPage by remember(item.fullRelativePath) { mutableIntStateOf(0) }
+    val savedResume = remember(item.fullRelativePath) { vm.getDocResumePosition(item) }
+    var currentPage by remember(item.fullRelativePath) { mutableIntStateOf(savedResume.first) }
     var hudVisible by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
@@ -419,7 +420,10 @@ fun DocxViewerOverlayScreen(
     // Export / Print / Save progress pill
     var processingLabel by remember { mutableStateOf<String?>(null) }
 
-    val continuousListState = rememberLazyListState()
+    val continuousListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedResume.first,
+        initialFirstVisibleItemScrollOffset = savedResume.second
+    )
     val viewerBackdrop = rememberLiquidBackdropState()
     BindLiquidBackdropScroll(continuousListState, viewerBackdrop)
 
@@ -435,17 +439,38 @@ fun DocxViewerOverlayScreen(
         activeFile = readableFile
         val res = DocxRenderEngine.open(readableFile)
         res.onSuccess { eng ->
+            val maxPage = (eng.pageCount - 1).coerceAtLeast(0)
+            val restoredPage = savedResume.first.coerceIn(0, maxPage)
             engine = eng
-            currentPage = 0
+            currentPage = restoredPage
             isOpening = false
+            if (savedResume.first > maxPage) {
+                try { continuousListState.scrollToItem(restoredPage) } catch (_: Exception) {}
+            }
         }.onFailure { err ->
             loadError = err.message ?: str.unableToOpenDoc
             isOpening = false
         }
     }
 
+    fun persistDocxPosition() {
+        val eng = engine ?: return
+        if (isOpening || eng.pageCount <= 0) return
+        val maxPage = eng.pageCount - 1
+        if (viewMode == DocxViewMode.Continuous) {
+            vm.saveDocResumePosition(
+                item,
+                continuousListState.firstVisibleItemIndex.coerceIn(0, maxPage),
+                continuousListState.firstVisibleItemScrollOffset
+            )
+        } else {
+            vm.saveDocResumePosition(item, currentPage.coerceIn(0, maxPage), 0)
+        }
+    }
+
     DisposableEffect(item.fullRelativePath) {
         onDispose {
+            persistDocxPosition()
             engine?.close()
             engine = null
         }
@@ -455,11 +480,20 @@ fun DocxViewerOverlayScreen(
     val visibleFirstPage by remember {
         derivedStateOf { continuousListState.firstVisibleItemIndex }
     }
-    LaunchedEffect(visibleFirstPage, viewMode, engine) {
+    val visibleFirstOffset by remember {
+        derivedStateOf { continuousListState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(visibleFirstPage, viewMode, engine, isOpening) {
         val eng = engine ?: return@LaunchedEffect
-        if (viewMode == DocxViewMode.Continuous && visibleFirstPage in 0 until eng.pageCount) {
+        if (!isOpening && viewMode == DocxViewMode.Continuous && visibleFirstPage in 0 until eng.pageCount) {
             currentPage = visibleFirstPage
         }
+    }
+    LaunchedEffect(item.fullRelativePath, currentPage, visibleFirstPage, visibleFirstOffset, viewMode, engine, isOpening) {
+        val eng = engine ?: return@LaunchedEffect
+        if (isOpening || eng.pageCount <= 0) return@LaunchedEffect
+        delay(350L)
+        persistDocxPosition()
     }
 
     // Sync scroll when toggling Continuous <-> Single

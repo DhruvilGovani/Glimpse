@@ -3413,6 +3413,50 @@ class FileRepository(private val ctx: Context) {
         } catch (_: Exception) {}
     }
 
+    fun getDocResumePosition(item: FileItem): Pair<Int, Int> {
+        val raw = prefs.getString("doc_resume_map", null) ?: return 0 to 0
+        return try {
+            val obj = JSONObject(raw).optJSONObject(item.fullRelativePath) ?: return 0 to 0
+            obj.optInt("idx", 0).coerceAtLeast(0) to obj.optInt("offset", 0).coerceAtLeast(0)
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    fun saveDocResumePosition(item: FileItem, index: Int, scrollOffset: Int = 0) {
+        try {
+            val raw = prefs.getString("doc_resume_map", null)
+            val rootObj = if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw)
+            val key = item.fullRelativePath
+            val safeIdx = index.coerceAtLeast(0)
+            val safeOffset = scrollOffset.coerceAtLeast(0)
+            if (safeIdx == 0 && safeOffset <= 24) {
+                if (!rootObj.has(key)) return
+                rootObj.remove(key)
+            } else {
+                rootObj.put(
+                    key,
+                    JSONObject()
+                        .put("idx", safeIdx)
+                        .put("offset", safeOffset)
+                        .put("ts", System.currentTimeMillis())
+                )
+                if (rootObj.length() > 120) {
+                    val entries = ArrayList<Pair<String, Long>>()
+                    val keys = rootObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        entries.add(k to (rootObj.optJSONObject(k)?.optLong("ts", 0L) ?: 0L))
+                    }
+                    entries.sortedBy { it.second }
+                        .take(rootObj.length() - 120)
+                        .forEach { rootObj.remove(it.first) }
+                }
+            }
+            prefs.edit().putString("doc_resume_map", rootObj.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
     companion object {
         private val KNOWN_TEXT_EXTS = setOf(
             "txt", "md", "markdown", "log", "csv", "tsv", "json", "json5", "jsonc", "jsonl", "ndjson",

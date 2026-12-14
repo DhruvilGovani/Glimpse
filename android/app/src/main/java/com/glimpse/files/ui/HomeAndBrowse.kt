@@ -146,7 +146,7 @@ fun HomeTabContent(
         val topPad = 4.dp
         val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val navPillH = 58.dp * m.scale
-        val bottomNavReserve = navBarInset + navPillH + 24.dp
+        val bottomNavReserve = navBarInset + navPillH + 26.dp
 
         // Reserve full 4-section proportions so hiding Recent or Pinned Folders leaves empty space instead of stretching Storage or Categories
         val totalSectionGaps = fixedSectionGap * 3
@@ -160,7 +160,8 @@ fun HomeTabContent(
             (shortcutsInnerGap * rowCount) +
             ((circleToLabelGap + labelLineH) * rowCount)
 
-        val recentFixedOverhead = 20.dp + 8.dp
+        val recentPagerVerticalPad = if (vm.settings.recentCarouselCoverFlow && vm.recentFiles.isNotEmpty()) 6.dp else 0.dp
+        val recentFixedOverhead = 20.dp + 8.dp + (recentPagerVerticalPad * 2)
 
         val usableH = (maxHeight - topPad - bottomNavReserve).coerceAtLeast(300.dp)
         val flexH = (usableH - totalSectionGaps - shortcutsFixedOverhead - recentFixedOverhead).coerceAtLeast(180.dp)
@@ -457,21 +458,26 @@ fun HomeTabContent(
                             val cardWidth = (maxWidth * 0.50f).coerceIn(156.dp, 200.dp)
                             val horizontalPad = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
                             val cardWidthPx = with(densityState) { cardWidth.toPx() }
-                            val arcDropPx = with(densityState) { 8.dp.toPx() }
-                            val pagerState = rememberPagerState(initialPage = 0, pageCount = { vm.recentFiles.size })
+                            val arcDropPx = with(densityState) { 6.dp.toPx() }
+                            val totalPages = vm.recentFiles.size + 1
+                            val pagerState = rememberPagerState(initialPage = 1, pageCount = { totalPages })
 
                             HorizontalPager(
                                 state = pagerState,
                                 pageSize = PageSize.Fixed(cardWidth),
                                 pageSpacing = 0.dp,
                                 beyondBoundsPageCount = 2,
-                                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 10.dp),
-                                key = { idx -> vm.recentFiles.getOrNull(idx)?.fullRelativePath ?: idx },
+                                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = recentPagerVerticalPad),
+                                key = { idx ->
+                                    if (idx == 0) "__recents_entry__"
+                                    else vm.recentFiles.getOrNull(idx - 1)?.fullRelativePath ?: idx
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(recentCardH + 20.dp)
+                                    .height(recentCardH + (recentPagerVerticalPad * 2))
                             ) { page ->
-                                val item = vm.recentFiles.getOrNull(page) ?: return@HorizontalPager
+                                val isRecentsEntry = page == 0
+                                val item = if (isRecentsEntry) null else vm.recentFiles.getOrNull(page - 1) ?: return@HorizontalPager
                                 val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                     .coerceIn(-2.2f, 2.2f)
                                 val absOffset = kotlin.math.abs(pageOffset)
@@ -482,7 +488,8 @@ fun HomeTabContent(
                                 val isCentered = absOffset < 0.35f
                                 val rimAlpha = ((focus - 0.20f) / 0.80f).coerceIn(0f, 1f)
                                 val cardShape = RoundedCornerShape(22.dp)
-                                val cardInteraction = remember(item.fullRelativePath) { MutableInteractionSource() }
+                                val cardKey = item?.fullRelativePath ?: "__recents_entry__"
+                                val cardInteraction = remember(cardKey) { MutableInteractionSource() }
 
                                 GlassCard(
                                     shape = cardShape,
@@ -497,7 +504,7 @@ fun HomeTabContent(
                                             alpha = cardAlpha
                                             translationX = pageOffset * (cardWidthPx * 0.26f)
                                             translationY = absOffset * arcDropPx
-                                            rotationZ = -pageOffset * 6f
+                                            rotationZ = -pageOffset * 5f
                                             rotationY = pageOffset * 13f
                                             cameraDistance = 12f * densityState.density
                                         }
@@ -525,22 +532,77 @@ fun HomeTabContent(
                                             interactionSource = cardInteraction,
                                             indication = null,
                                             onClick = {
-                                                if (isCentered) {
-                                                    vm.openOrToggle(item, vm.recentFiles)
+                                                if (isRecentsEntry) {
+                                                    vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent))
+                                                } else if (isCentered) {
+                                                    item?.let { vm.openOrToggle(it, vm.recentFiles) }
                                                 } else {
                                                     scope.launch { pagerState.animateScrollToPage(page) }
                                                 }
                                             },
-                                            onLongClick = { vm.actionTarget = item }
+                                            onLongClick = {
+                                                if (!isRecentsEntry) {
+                                                    item?.let { vm.actionTarget = it }
+                                                }
+                                            }
                                         )
                                 ) {
-                                    RecentFileCardContent(
-                                        item = item,
-                                        vm = vm,
-                                        thumbSize = recentThumbSize,
-                                        iconSize = recentIconSize,
-                                        elemScale = elemScale
-                                    )
+                                    if (isRecentsEntry) {
+                                        Column(
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(13.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(recentThumbSize)
+                                                    .clip(RoundedCornerShape(15.dp))
+                                                    .background(Color(0xFF38BDF8).copy(alpha = if (p.isDark) 0.22f else 0.16f))
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = Color(0xFF38BDF8).copy(alpha = 0.42f),
+                                                        shape = RoundedCornerShape(15.dp)
+                                                    )
+                                            ) {
+                                                Icon(
+                                                    imageVector = BrokenIcons.History,
+                                                    contentDescription = str.recentsCardLabel,
+                                                    tint = Color(0xFF38BDF8),
+                                                    modifier = Modifier.size(recentIconSize)
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = str.recentsCardLabel,
+                                                    fontSize = (14.5f * elemScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = p.ink,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Icon(
+                                                    imageVector = BrokenIcons.ChevronRight,
+                                                    contentDescription = null,
+                                                    tint = p.accent,
+                                                    modifier = Modifier.size(16.dp * elemScale)
+                                                )
+                                            }
+                                        }
+                                    } else if (item != null) {
+                                        RecentFileCardContent(
+                                            item = item,
+                                            vm = vm,
+                                            thumbSize = recentThumbSize,
+                                            iconSize = recentIconSize,
+                                            elemScale = elemScale
+                                        )
+                                    }
                                 }
                             }
                         }

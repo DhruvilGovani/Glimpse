@@ -1229,6 +1229,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveVideoResumePosition(item, 0L, 0L)
     }
 
+    fun getDocResumePosition(item: FileItem): Pair<Int, Int> = repo.getDocResumePosition(item)
+
+    fun saveDocResumePosition(item: FileItem, index: Int, scrollOffset: Int = 0) {
+        repo.saveDocResumePosition(item, index, scrollOffset)
+    }
+
     fun consumePendingVideoHandoffSeek(item: FileItem): Long? {
         val pending = pendingVideoHandoffSeek ?: return null
         if (pending.first == item.fullRelativePath) {

@@ -891,6 +891,7 @@ class AppStrings(
     val recentCarouselStyleTitle: String get() = s("recentCarouselStyleTitle")
     val recentStyleCoverFlow: String get() = s("recentStyleCoverFlow")
     val recentStyleSideBySide: String get() = s("recentStyleSideBySide")
+    val recentsCardLabel: String get() = s("recentsCardLabel")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1984,6 +1985,7 @@ private val EnglishMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "Recent carousel style")
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Side-by-side")
+        put("recentsCardLabel", "Recents")
     }
 }
 
@@ -2819,6 +2821,7 @@ private val HindiMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "रीसेंट कैरोसेल शैली")
         put("recentStyleCoverFlow", "कवर-फ़्लो")
         put("recentStyleSideBySide", "साइड-बाय-साइड")
+        put("recentsCardLabel", "रीसेंट्स")
     }
 }
 
@@ -3654,6 +3657,7 @@ private val SpanishMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "Estilo del carrusel reciente")
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Lado a lado")
+        put("recentsCardLabel", "Recientes")
     }
 }
 
@@ -4489,6 +4493,7 @@ private val FrenchMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "Style du carrousel récent")
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Côte à côte")
+        put("recentsCardLabel", "Récents")
     }
 }
 
@@ -5324,6 +5329,7 @@ private val GermanMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "Stil des Zuletzt-Karussells")
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Nebeneinander")
+        put("recentsCardLabel", "Zuletzt")
     }
 }
 
@@ -6159,6 +6165,7 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("recentCarouselStyleTitle", "Estilo do carrossel recente")
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Lado a lado")
+        put("recentsCardLabel", "Recentes")
     }
 }
 

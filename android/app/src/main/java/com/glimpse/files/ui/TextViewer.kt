@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -152,7 +153,11 @@ fun TextViewerOverlayScreen(
     var activeHitIndex by remember(item.fullRelativePath) { mutableIntStateOf(-1) }
     val searchFocusRequester = remember { FocusRequester() }
 
-    val readListState = rememberLazyListState()
+    val savedResume = remember(item.fullRelativePath) { vm.getDocResumePosition(item) }
+    val readListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedResume.first,
+        initialFirstVisibleItemScrollOffset = savedResume.second
+    )
     val readHorizScroll = rememberScrollState()
     val editVertScroll = rememberScrollState()
     val editHorizScroll = rememberScrollState()
@@ -181,6 +186,38 @@ fun TextViewerOverlayScreen(
     }
     val totalLines = lines.size
     val hasUnsavedChanges = currentText != savedText
+
+    fun persistTextPosition() {
+        if (isLoading || loadError != null || totalLines <= 0) return
+        val maxLine = (totalLines - 1).coerceAtLeast(0)
+        if (editLocked) {
+            vm.saveDocResumePosition(
+                item,
+                readListState.firstVisibleItemIndex.coerceIn(0, maxLine),
+                readListState.firstVisibleItemScrollOffset
+            )
+        } else {
+            val lineHeightPx = with(density) { 21.dp.toPx() }.coerceAtLeast(1f)
+            val estLine = (editVertScroll.value / lineHeightPx).toInt().coerceIn(0, maxLine)
+            vm.saveDocResumePosition(item, estLine, 0)
+        }
+    }
+
+    val visibleReadLine by remember { derivedStateOf { readListState.firstVisibleItemIndex } }
+    val visibleReadOffset by remember { derivedStateOf { readListState.firstVisibleItemScrollOffset } }
+    LaunchedEffect(isLoading, item.fullRelativePath) {
+        if (!isLoading && loadError == null && totalLines > 0 && savedResume.first >= totalLines) {
+            try { readListState.scrollToItem((totalLines - 1).coerceAtLeast(0)) } catch (_: Exception) {}
+        }
+    }
+    LaunchedEffect(item.fullRelativePath, visibleReadLine, visibleReadOffset, editVertScroll.value, editLocked, isLoading) {
+        if (isLoading || loadError != null || totalLines <= 0) return@LaunchedEffect
+        delay(350L)
+        persistTextPosition()
+    }
+    DisposableEffect(item.fullRelativePath) {
+        onDispose { persistTextPosition() }
+    }
 
     val maxLineChars by remember(lines) {
         derivedStateOf {

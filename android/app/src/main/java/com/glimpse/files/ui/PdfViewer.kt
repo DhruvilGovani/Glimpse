@@ -1266,7 +1266,8 @@ fun PdfViewerOverlayScreen(
     var isOpening by remember(item.fullRelativePath) { mutableStateOf(true) }
 
     var viewMode by remember { mutableStateOf(PdfViewMode.Continuous) }
-    var currentPage by remember(item.fullRelativePath) { mutableIntStateOf(0) }
+    val savedResume = remember(item.fullRelativePath) { vm.getDocResumePosition(item) }
+    var currentPage by remember(item.fullRelativePath) { mutableIntStateOf(savedResume.first) }
     var hudVisible by remember { mutableStateOf(true) }
     var showSettingsMenu by remember { mutableStateOf(false) }
     var settingsPage by remember { mutableStateOf(PdfSettingsPage.Main) }
@@ -1310,7 +1311,10 @@ fun PdfViewerOverlayScreen(
     // Processing / Export / Compress status overlay
     var processingLabel by remember { mutableStateOf<String?>(null) }
 
-    val continuousListState = rememberLazyListState()
+    val continuousListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedResume.first,
+        initialFirstVisibleItemScrollOffset = savedResume.second
+    )
     val viewerBackdrop = rememberLiquidBackdropState()
     BindLiquidBackdropScroll(continuousListState, viewerBackdrop)
 
@@ -1326,18 +1330,39 @@ fun PdfViewerOverlayScreen(
         activeFile = readableFile
         val res = PdfRenderEngine.open(readableFile)
         res.onSuccess { eng ->
+            val maxPage = (eng.pageCount - 1).coerceAtLeast(0)
+            val restoredPage = savedResume.first.coerceIn(0, maxPage)
             engine = eng
             textEngine = PdfTextEngine(context.applicationContext, readableFile)
-            currentPage = 0
+            currentPage = restoredPage
             isOpening = false
+            if (savedResume.first > maxPage) {
+                try { continuousListState.scrollToItem(restoredPage) } catch (_: Exception) {}
+            }
         }.onFailure { err ->
             loadError = err.message ?: str.unableToOpenPdf
             isOpening = false
         }
     }
 
+    fun persistPdfPosition() {
+        val eng = engine ?: return
+        if (isOpening || eng.pageCount <= 0) return
+        val maxPage = eng.pageCount - 1
+        if (viewMode == PdfViewMode.Continuous) {
+            vm.saveDocResumePosition(
+                item,
+                continuousListState.firstVisibleItemIndex.coerceIn(0, maxPage),
+                continuousListState.firstVisibleItemScrollOffset
+            )
+        } else {
+            vm.saveDocResumePosition(item, currentPage.coerceIn(0, maxPage), 0)
+        }
+    }
+
     DisposableEffect(item.fullRelativePath) {
         onDispose {
+            persistPdfPosition()
             engine?.close()
             engine = null
             textEngine?.close()
@@ -1349,11 +1374,20 @@ fun PdfViewerOverlayScreen(
     val visibleFirstPage by remember {
         derivedStateOf { continuousListState.firstVisibleItemIndex }
     }
-    LaunchedEffect(visibleFirstPage, viewMode, engine) {
+    val visibleFirstOffset by remember {
+        derivedStateOf { continuousListState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(visibleFirstPage, viewMode, engine, isOpening) {
         val eng = engine ?: return@LaunchedEffect
-        if (viewMode == PdfViewMode.Continuous && visibleFirstPage in 0 until eng.pageCount) {
+        if (!isOpening && viewMode == PdfViewMode.Continuous && visibleFirstPage in 0 until eng.pageCount) {
             currentPage = visibleFirstPage
         }
+    }
+    LaunchedEffect(item.fullRelativePath, currentPage, visibleFirstPage, visibleFirstOffset, viewMode, engine, isOpening) {
+        val eng = engine ?: return@LaunchedEffect
+        if (isOpening || eng.pageCount <= 0) return@LaunchedEffect
+        delay(350L)
+        persistPdfPosition()
     }
 
     // Sync scroll position when switching Continuous <-> Single page
