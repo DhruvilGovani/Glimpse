@@ -888,6 +888,9 @@ class AppStrings(
     val ftpServerSettingsTitle: String get() = s("ftpServerSettingsTitle")
     val extractingShort: String get() = s("extractingShort")
     val compressingShort: String get() = s("compressingShort")
+    val recentCarouselStyleTitle: String get() = s("recentCarouselStyleTitle")
+    val recentStyleCoverFlow: String get() = s("recentStyleCoverFlow")
+    val recentStyleSideBySide: String get() = s("recentStyleSideBySide")
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1978,6 +1981,9 @@ private val EnglishMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "FTP Server Settings")
         put("extractingShort", "Extracting")
         put("compressingShort", "Compressing")
+        put("recentCarouselStyleTitle", "Recent carousel style")
+        put("recentStyleCoverFlow", "Cover-Flow")
+        put("recentStyleSideBySide", "Side-by-side")
     }
 }
 
@@ -2810,6 +2816,9 @@ private val HindiMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "FTP सर्वर सेटिंग्स")
         put("extractingShort", "एक्सट्रैक्ट हो रहा है")
         put("compressingShort", "कम्प्रेस हो रहा है")
+        put("recentCarouselStyleTitle", "रीसेंट कैरोसेल शैली")
+        put("recentStyleCoverFlow", "कवर-फ़्लो")
+        put("recentStyleSideBySide", "साइड-बाय-साइड")
     }
 }
 
@@ -3642,6 +3651,9 @@ private val SpanishMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "Ajustes del servidor FTP")
         put("extractingShort", "Extrayendo")
         put("compressingShort", "Comprimiendo")
+        put("recentCarouselStyleTitle", "Estilo del carrusel reciente")
+        put("recentStyleCoverFlow", "Cover-Flow")
+        put("recentStyleSideBySide", "Lado a lado")
     }
 }
 
@@ -4474,6 +4486,9 @@ private val FrenchMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "Paramètres serveur FTP")
         put("extractingShort", "Extraction")
         put("compressingShort", "Compression")
+        put("recentCarouselStyleTitle", "Style du carrousel récent")
+        put("recentStyleCoverFlow", "Cover-Flow")
+        put("recentStyleSideBySide", "Côte à côte")
     }
 }
 
@@ -5306,6 +5321,9 @@ private val GermanMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "FTP-Server-Einstellungen")
         put("extractingShort", "Entpacken")
         put("compressingShort", "Komprimieren")
+        put("recentCarouselStyleTitle", "Stil des Zuletzt-Karussells")
+        put("recentStyleCoverFlow", "Cover-Flow")
+        put("recentStyleSideBySide", "Nebeneinander")
     }
 }
 
@@ -6138,6 +6156,9 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("ftpServerSettingsTitle", "Config. do servidor FTP")
         put("extractingShort", "Extraindo")
         put("compressingShort", "Compactando")
+        put("recentCarouselStyleTitle", "Estilo do carrossel recente")
+        put("recentStyleCoverFlow", "Cover-Flow")
+        put("recentStyleSideBySide", "Lado a lado")
     }
 }
 

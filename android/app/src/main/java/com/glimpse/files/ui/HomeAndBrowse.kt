@@ -35,6 +35,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,12 +59,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
@@ -439,6 +448,102 @@ fun HomeTabContent(
                                 Text(str.noRecentFilesFound, color = p.muted, fontSize = 13.sp)
                             }
                         }
+                    } else if (vm.settings.recentCarouselCoverFlow) {
+                        val recentThumbSize = recentCardH * 0.36f
+                        val recentIconSize = recentThumbSize * 0.52f
+                        val densityState = LocalDensity.current
+                        val scope = rememberCoroutineScope()
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val cardWidth = (maxWidth * 0.50f).coerceIn(156.dp, 200.dp)
+                            val horizontalPad = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
+                            val cardWidthPx = with(densityState) { cardWidth.toPx() }
+                            val arcDropPx = with(densityState) { 8.dp.toPx() }
+                            val pagerState = rememberPagerState(initialPage = 0, pageCount = { vm.recentFiles.size })
+
+                            HorizontalPager(
+                                state = pagerState,
+                                pageSize = PageSize.Fixed(cardWidth),
+                                pageSpacing = 0.dp,
+                                beyondBoundsPageCount = 2,
+                                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 10.dp),
+                                key = { idx -> vm.recentFiles.getOrNull(idx)?.fullRelativePath ?: idx },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(recentCardH + 20.dp)
+                            ) { page ->
+                                val item = vm.recentFiles.getOrNull(page) ?: return@HorizontalPager
+                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(-2.2f, 2.2f)
+                                val absOffset = kotlin.math.abs(pageOffset)
+                                val focus = (1f - absOffset).coerceIn(0f, 1f)
+                                val cardScale = 1f - (absOffset.coerceAtMost(1.6f) * 0.14f)
+                                val cardAlpha = (1f - absOffset * 0.28f).coerceIn(0.42f, 1f)
+                                val cardZ = if (absOffset < 0.5f) 2f - absOffset else 1f - (absOffset * 0.2f)
+                                val isCentered = absOffset < 0.35f
+                                val rimAlpha = ((focus - 0.20f) / 0.80f).coerceIn(0f, 1f)
+                                val cardShape = RoundedCornerShape(22.dp)
+                                val cardInteraction = remember(item.fullRelativePath) { MutableInteractionSource() }
+
+                                GlassCard(
+                                    shape = cardShape,
+                                    selected = false,
+                                    highDetailDispersion = false,
+                                    hasShadow = false,
+                                    modifier = Modifier
+                                        .zIndex(cardZ)
+                                        .graphicsLayer {
+                                            scaleX = cardScale
+                                            scaleY = cardScale
+                                            alpha = cardAlpha
+                                            translationX = pageOffset * (cardWidthPx * 0.26f)
+                                            translationY = absOffset * arcDropPx
+                                            rotationZ = -pageOffset * 6f
+                                            rotationY = pageOffset * 13f
+                                            cameraDistance = 12f * densityState.density
+                                        }
+                                        .width(cardWidth)
+                                        .height(recentCardH)
+                                        .springPress(cardInteraction, 0.93f)
+                                        .then(
+                                            if (rimAlpha > 0.02f) {
+                                                Modifier.border(
+                                                    width = (1.5f * rimAlpha).dp,
+                                                    brush = Brush.linearGradient(
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.82f * rimAlpha),
+                                                            p.accent.copy(alpha = 0.48f * rimAlpha),
+                                                            Color.White.copy(alpha = 0.28f * rimAlpha)
+                                                        )
+                                                    ),
+                                                    shape = cardShape
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .combinedClickable(
+                                            interactionSource = cardInteraction,
+                                            indication = null,
+                                            onClick = {
+                                                if (isCentered) {
+                                                    vm.openOrToggle(item, vm.recentFiles)
+                                                } else {
+                                                    scope.launch { pagerState.animateScrollToPage(page) }
+                                                }
+                                            },
+                                            onLongClick = { vm.actionTarget = item }
+                                        )
+                                ) {
+                                    RecentFileCardContent(
+                                        item = item,
+                                        vm = vm,
+                                        thumbSize = recentThumbSize,
+                                        iconSize = recentIconSize,
+                                        elemScale = elemScale
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         val recentThumbSize = recentCardH * 0.36f
                         val recentIconSize = recentThumbSize * 0.52f
@@ -466,38 +571,13 @@ fun HomeTabContent(
                                                 onLongClick = { vm.actionTarget = item }
                                             )
                                     ) {
-                                        Column(
-                                            verticalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(13.dp)
-                                        ) {
-                                            FileThumbnailBadge(
-                                                item = item,
-                                                vm = vm,
-                                                modifier = Modifier.size(recentThumbSize),
-                                                cornerRadius = 15.dp,
-                                                iconSize = recentIconSize
-                                            )
-                                            Column(modifier = Modifier.fillMaxWidth()) {
-                                                Text(
-                                                    text = item.displayName(p.showFileExtensions),
-                                                    fontSize = (13.5f * elemScale).sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = p.ink,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Spacer(Modifier.height(2.dp))
-                                                Text(
-                                                    text = "${str.relativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
-                                                    fontSize = (11.5f * elemScale).sp,
-                                                    color = p.muted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
+                                        RecentFileCardContent(
+                                            item = item,
+                                            vm = vm,
+                                            thumbSize = recentThumbSize,
+                                            iconSize = recentIconSize,
+                                            elemScale = elemScale
+                                        )
                                     }
                                 }
                             }
@@ -1202,5 +1282,49 @@ private fun NavActionBtn(
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(20.dp))
         Text(text = label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun RecentFileCardContent(
+    item: FileItem,
+    vm: GlimpseViewModel,
+    thumbSize: Dp,
+    iconSize: Dp,
+    elemScale: Float
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    Column(
+        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(13.dp)
+    ) {
+        FileThumbnailBadge(
+            item = item,
+            vm = vm,
+            modifier = Modifier.size(thumbSize),
+            cornerRadius = 15.dp,
+            iconSize = iconSize
+        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = item.displayName(p.showFileExtensions),
+                fontSize = (13.5f * elemScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = p.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${str.relativeTime(item.modifiedMs)} · ${formatBytes(item.size)}",
+                fontSize = (11.5f * elemScale).sp,
+                color = p.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

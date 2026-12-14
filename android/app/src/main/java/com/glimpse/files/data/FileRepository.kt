@@ -204,6 +204,7 @@ class FileRepository(private val ctx: Context) {
             compactRows = prefs.getBoolean("compact_rows", false),
             showPinnedBar = prefs.getBoolean("show_pinned", true),
             showRecentCarousel = prefs.getBoolean("show_recent", true),
+            recentCarouselCoverFlow = prefs.getBoolean("recent_cover_flow", true),
             showFolderItemCount = prefs.getBoolean("show_folder_count", true),
             showModifiedDates = prefs.getBoolean("show_mod_dates", true),
             computeFolderSizes = prefs.getBoolean("calc_dir_sizes", true),
@@ -292,6 +293,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("compact_rows", s.compactRows)
             .putBoolean("show_pinned", s.showPinnedBar)
             .putBoolean("show_recent", s.showRecentCarousel)
+            .putBoolean("recent_cover_flow", s.recentCarouselCoverFlow)
             .putBoolean("show_folder_count", s.showFolderItemCount)
             .putBoolean("show_mod_dates", s.showModifiedDates)
             .putBoolean("calc_dir_sizes", s.computeFolderSizes)

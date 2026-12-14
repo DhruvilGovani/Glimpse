@@ -3114,6 +3114,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
                                 )
 
+                                if (s.showRecentCarousel) {
+                                    SegmentedOptionRow(
+                                        label = str.recentCarouselStyleTitle,
+                                        options = listOf(str.recentStyleCoverFlow, str.recentStyleSideBySide),
+                                        selectedIndex = if (s.recentCarouselCoverFlow) 0 else 1,
+                                        onSelect = { idx ->
+                                            vm.updateSettings(s.copy(recentCarouselCoverFlow = (idx == 0)))
+                                        }
+                                    )
+                                }
+
                                 SwitchOptionRow(
                                     title = str.homePinnedBar,
                                     checked = s.showPinnedBar,

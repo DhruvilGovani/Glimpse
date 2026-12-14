@@ -240,6 +240,7 @@ data class AppSettings(
     val compactRows: Boolean = false,
     val showPinnedBar: Boolean = true,
     val showRecentCarousel: Boolean = true,
+    val recentCarouselCoverFlow: Boolean = true,
     val showFolderItemCount: Boolean = true,
     val showModifiedDates: Boolean = true,
     val computeFolderSizes: Boolean = true,
