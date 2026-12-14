@@ -1047,6 +1047,7 @@ fun BrowseTabContent(
 fun FloatingLiquidNavPill(
     activeTab: Int,
     isSelecting: Boolean,
+    compactNav: Boolean = false,
     onSelectTab: (Int) -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
@@ -1058,8 +1059,9 @@ fun FloatingLiquidNavPill(
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
     val str = LocalAppStrings.current
+    val basePillW = if (isSelecting) 340.dp else if (compactNav) 184.dp else 224.dp
     val pillWidth by animateDpAsState(
-        targetValue = (if (isSelecting) 340.dp else 224.dp) * m.wScale,
+        targetValue = basePillW * m.wScale,
         animationSpec = spring(
             dampingRatio = 0.46f,
             stiffness = 520f

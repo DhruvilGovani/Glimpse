@@ -111,6 +111,8 @@ import com.glimpse.files.ui.WallpaperRootBounds
 import com.glimpse.files.ui.captureLiquidBackdrop
 import com.glimpse.files.ui.rememberLiquidBackdropState
 import com.glimpse.files.ui.rememberLiquidSheetPortalState
+import com.glimpse.files.ui.MiniArchiveProgressDisc
+import com.glimpse.files.ui.MiniArchiveStatusBadge
 import com.glimpse.files.ui.MiniMusicPlayerDisc
 import com.glimpse.files.ui.MiniMusicTitleBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
@@ -298,7 +300,8 @@ fun GlimpseAppRoot(
 
     val showNavPill = vm.hasAccess && (topOverlay == null || isSelecting)
     val showMiniDisc = vm.bgPlayEnabled && vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
-    val hasSceneConsumers = showNavPill || showMiniDisc || vm.toastMessage != null || sheetPortalState.entries.isNotEmpty()
+    val showArchiveDisc = vm.archiveProgress != null && vm.isArchiveBackgrounded && !isSelecting
+    val hasSceneConsumers = showNavPill || showMiniDisc || showArchiveDisc || vm.toastMessage != null || sheetPortalState.entries.isNotEmpty()
 
     CompositionLocalProvider(
         LocalWallpaperRootBounds provides rootWallBounds,
@@ -510,15 +513,19 @@ fun GlimpseAppRoot(
             }
         }
 
-        // Floating Liquid-Glass Nav Pill + Circular Background Mini-Player Disc
+        // Floating Liquid-Glass Nav Pill + Circular Background Mini-Player Disc(s)
         var isHoldingMiniDisc by remember { mutableStateOf(false) }
+        var isHoldingArchiveDisc by remember { mutableStateOf(false) }
 
         if (!showMiniDisc && isHoldingMiniDisc) {
             isHoldingMiniDisc = false
         }
+        if (!showArchiveDisc && isHoldingArchiveDisc) {
+            isHoldingArchiveDisc = false
+        }
 
         AnimatedVisibility(
-            visible = showNavPill || showMiniDisc,
+            visible = showNavPill || showMiniDisc || showArchiveDisc,
             enter = fadeIn(tween(150)) + slideInVertically(spring(dampingRatio = 0.56f, stiffness = 480f)) { it },
             exit = fadeOut(tween(140)) + slideOutVertically(tween(150)) { it },
             modifier = Modifier
@@ -533,19 +540,24 @@ fun GlimpseAppRoot(
             ) {
                 val density = LocalDensity.current
                 val discSizeDp = 58.dp * m.scale
-                val gapDp = 12.dp
-                val pillWidthDp = 224.dp * m.wScale
-                val discLeftDp = remember(maxWidth, showNavPill, discSizeDp, pillWidthDp) {
-                    if (showNavPill) {
-                        val rowW = pillWidthDp + gapDp + discSizeDp
-                        ((maxWidth - rowW) / 2f + pillWidthDp + gapDp).coerceAtLeast(0.dp)
-                    } else {
-                        ((maxWidth - discSizeDp) / 2f).coerceAtLeast(0.dp)
-                    }
+                val compactBothDiscs = showMiniDisc && showArchiveDisc && showNavPill
+                val gapDp = if (compactBothDiscs) 8.dp else 12.dp
+                val pillWidthDp = (if (compactBothDiscs) 184.dp else 224.dp) * m.wScale
+                val discCount = (if (showMiniDisc) 1 else 0) + (if (showArchiveDisc) 1 else 0)
+                val targetDiscIndex = when {
+                    isHoldingArchiveDisc -> discCount - 1
+                    else -> 0
                 }
-                val titleMaxW = (discLeftDp - gapDp).coerceAtLeast(96.dp)
-                val badgeWidthDp = minOf(pillWidthDp, titleMaxW)
-                val badgeOffsetX = with(density) { (discLeftDp - gapDp - badgeWidthDp).coerceAtLeast(0.dp).roundToPx() }
+                val firstDiscLeftDp = remember(maxWidth, showNavPill, discSizeDp, pillWidthDp, discCount, gapDp, targetDiscIndex) {
+                    val navW = if (showNavPill) pillWidthDp + gapDp else 0.dp
+                    val discsW = if (discCount > 0) discSizeDp * discCount + gapDp * (discCount - 1) else 0.dp
+                    val rowW = navW + discsW
+                    val baseStart = ((maxWidth - rowW) / 2f + navW).coerceAtLeast(0.dp)
+                    (baseStart + (discSizeDp + gapDp) * targetDiscIndex).coerceAtLeast(0.dp)
+                }
+                val titleMaxW = (firstDiscLeftDp - gapDp).coerceAtLeast(96.dp)
+                val badgeWidthDp = minOf(224.dp * m.wScale, titleMaxW)
+                val badgeOffsetX = with(density) { (firstDiscLeftDp - gapDp - badgeWidthDp).coerceAtLeast(0.dp).roundToPx() }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(gapDp, Alignment.CenterHorizontally),
@@ -563,6 +575,7 @@ fun GlimpseAppRoot(
                         FloatingLiquidNavPill(
                             activeTab = vm.activeTab,
                             isSelecting = isSelecting,
+                            compactNav = compactBothDiscs,
                             onSelectTab = { tab ->
                                 vm.clearSelection()
                                 vm.activeTab = tab
@@ -601,11 +614,27 @@ fun GlimpseAppRoot(
                             onOpenPlayer = { vm.openMiniPlayerSource() }
                         )
                     }
+
+                    AnimatedVisibility(
+                        visible = showArchiveDisc,
+                        enter = fadeIn(tween(140)) +
+                            scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f)) +
+                            expandHorizontally(spring(dampingRatio = 0.50f, stiffness = 500f), expandFrom = Alignment.Start),
+                        exit = fadeOut(tween(120)) +
+                            scaleOut(targetScale = 0.65f, animationSpec = tween(130)) +
+                            shrinkHorizontally(tween(140), shrinkTowards = Alignment.Start)
+                    ) {
+                        MiniArchiveProgressDisc(
+                            vm = vm,
+                            onHoldingChange = { isHoldingArchiveDisc = it },
+                            onOpenProgress = { vm.reopenArchiveProgress() }
+                        )
+                    }
                 }
 
-                // Song title pill anchored strictly left of the disc without shifting the Row's layout
+                // Hold badge anchored strictly left of whichever disc is held without shifting layout
                 AnimatedVisibility(
-                    visible = showMiniDisc && isHoldingMiniDisc,
+                    visible = (showMiniDisc && isHoldingMiniDisc) || (showArchiveDisc && isHoldingArchiveDisc),
                     enter = fadeIn(tween(120)) +
                         scaleIn(initialScale = 0.76f, animationSpec = spring(dampingRatio = 0.46f, stiffness = 560f)) +
                         slideInHorizontally(spring(dampingRatio = 0.52f, stiffness = 540f)) { it / 3 },
@@ -616,10 +645,17 @@ fun GlimpseAppRoot(
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(badgeOffsetX, 0) }
                 ) {
-                    MiniMusicTitleBadge(
-                        vm = vm,
-                        modifier = Modifier.width(badgeWidthDp)
-                    )
+                    if (showArchiveDisc && isHoldingArchiveDisc) {
+                        MiniArchiveStatusBadge(
+                            vm = vm,
+                            modifier = Modifier.width(badgeWidthDp)
+                        )
+                    } else {
+                        MiniMusicTitleBadge(
+                            vm = vm,
+                            modifier = Modifier.width(badgeWidthDp)
+                        )
+                    }
                 }
             }
         }
@@ -733,10 +769,13 @@ fun GlimpseAppRoot(
         }
 
         vm.archiveProgress?.let { progress ->
-            ArchiveProgressDialog(
-                state = progress,
-                onCancel = { vm.cancelArchiveOperation() }
-            )
+            if (!vm.isArchiveBackgrounded) {
+                ArchiveProgressDialog(
+                    state = progress,
+                    onBackground = { vm.sendArchiveToBackground() },
+                    onCancel = { vm.cancelArchiveOperation() }
+                )
+            }
         }
 
         val showHomeUpdatePrompt = vm.hasAccess &&

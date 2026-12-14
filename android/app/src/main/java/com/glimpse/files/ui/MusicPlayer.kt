@@ -3449,6 +3449,210 @@ fun MiniMusicTitleBadge(
     }
 }
 
+@Composable
+fun MiniArchiveProgressDisc(
+    vm: GlimpseViewModel,
+    onHoldingChange: (Boolean) -> Unit,
+    onOpenProgress: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val state = vm.archiveProgress ?: return
+    val scope = rememberCoroutineScope()
+
+    val archiveAccent = Color(0xFFE8960F)
+    val progress = state.fraction.coerceIn(0.03f, 1f)
+
+    val discSize = 58.dp * m.scale
+    val ringStrokeDp = 3.dp * m.scale
+    val innerPadDp = 4.5.dp * m.scale
+
+    val dragAnimY = remember { Animatable(0f) }
+    val touchScale = remember { Animatable(1f) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .offset { IntOffset(x = 0, y = (dragAnimY.value * 0.45f).roundToInt()) }
+            .graphicsLayer {
+                scaleX = touchScale.value
+                scaleY = touchScale.value
+            }
+            .size(discSize)
+            .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .clip(CircleShape)
+            .background(Color(0xFF1A140C))
+            .pointerInput(state.title, state.isCompress) {
+                val swipeThresholdPx = 24.dp.toPx()
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var isDragging = false
+                    var holdTriggered = false
+
+                    scope.launch {
+                        touchScale.animateTo(0.88f, spring(dampingRatio = 0.46f, stiffness = 1050f))
+                    }
+
+                    val holdJob = scope.launch {
+                        delay(200L)
+                        if (!isDragging) {
+                            holdTriggered = true
+                            onHoldingChange(true)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) break
+                            val delta = change.position - change.previousPosition
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (!isDragging && kotlin.math.hypot(totalDx, totalDy) > touchSlop) {
+                                isDragging = true
+                                holdJob.cancel()
+                                if (holdTriggered) {
+                                    holdTriggered = false
+                                    onHoldingChange(false)
+                                }
+                            }
+                            if (isDragging) {
+                                change.consume()
+                                // Swipe up only (no swipe down or left/right actions)
+                                scope.launch {
+                                    dragAnimY.snapTo(totalDy.coerceIn(-140f, 0f))
+                                }
+                            }
+                        }
+                    } finally {
+                        holdJob.cancel()
+                        if (holdTriggered) {
+                            onHoldingChange(false)
+                        }
+                        scope.launch {
+                            touchScale.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 520f))
+                        }
+                        scope.launch {
+                            dragAnimY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 480f))
+                        }
+                    }
+
+                    if (isDragging) {
+                        val absDx = kotlin.math.abs(totalDx)
+                        val absDy = kotlin.math.abs(totalDy)
+                        if (absDy > absDx && totalDy < -swipeThresholdPx) {
+                            onOpenProgress()
+                        }
+                    } else if (!holdTriggered) {
+                        onOpenProgress()
+                    }
+                }
+            }
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadDp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF281D0D),
+                            archiveAccent.copy(alpha = 0.24f)
+                        )
+                    )
+                )
+        ) {
+            Icon(
+                imageVector = BrokenIcons.Archive,
+                contentDescription = state.title,
+                tint = archiveAccent,
+                modifier = Modifier.size(22.dp * m.scale)
+            )
+        }
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = ringStrokeDp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            )
+            drawArc(
+                color = Color.White.copy(alpha = 0.22f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = archiveAccent,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+@Composable
+fun MiniArchiveStatusBadge(
+    vm: GlimpseViewModel,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
+    val state = vm.archiveProgress ?: return
+    val pct = (state.fraction * 100f).roundToInt().coerceIn(0, 100)
+    val actionWord = if (state.isCompress) str.compressingShort else str.extractingShort
+
+    GlassCard(
+        shape = CircleShape,
+        useSceneBackdrop = true,
+        highDetailDispersion = false,
+        modifier = modifier.height(58.dp * m.scale)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp)
+        ) {
+            Text(
+                text = "$actionWord · $pct%",
+                fontSize = (12f * m.fontScale).sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFE8960F),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = state.title,
+                fontSize = (13f * m.fontScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = p.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 fun formatTrackTime(ms: Long): String {
     val totalSec = (ms.coerceAtLeast(0L) / 1000L)
     val hrs = totalSec / 3600L

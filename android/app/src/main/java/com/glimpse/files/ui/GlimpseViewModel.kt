@@ -154,6 +154,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var archiveInspectError by mutableStateOf<String?>(null)
     var archiveInspectPassword by mutableStateOf<String?>(null)
     var archiveProgress by mutableStateOf<ArchiveProgressState?>(null)
+    var isArchiveBackgrounded by mutableStateOf(false)
     var archivePasswordPrompt by mutableStateOf<ArchivePasswordPrompt?>(null)
     var isRefreshingStorage by mutableStateOf(false)
 
@@ -1896,10 +1897,23 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun sendArchiveToBackground() {
+        if (archiveProgress != null) {
+            isArchiveBackgrounded = true
+        }
+    }
+
+    fun reopenArchiveProgress() {
+        if (archiveProgress != null) {
+            isArchiveBackgrounded = false
+        }
+    }
+
     fun cancelArchiveOperation() {
         archiveCancelled = true
         archiveJob?.cancel()
         archiveProgress = null
+        isArchiveBackgrounded = false
     }
 
     fun compressItems(
@@ -1913,6 +1927,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         archiveJob?.cancel()
         archiveCancelled = false
+        isArchiveBackgrounded = false
         val targetDisplay = if (outName.endsWith(".${format.ext}", true)) outName else "$outName.${format.ext}"
         archiveProgress = ArchiveProgressState(isCompress = true, title = targetDisplay)
         archiveJob = viewModelScope.launch {
@@ -1936,6 +1951,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 isCancelled = { archiveCancelled }
             )
             archiveProgress = null
+            isArchiveBackgrounded = false
             when (res) {
                 is ArchiveOpResult.Success -> {
                     if (currentPath == segments) loadBrowse(currentPath)
@@ -1960,6 +1976,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val activePassword = password ?: archiveInspectPassword
         archiveJob?.cancel()
         archiveCancelled = false
+        isArchiveBackgrounded = false
         archiveProgress = ArchiveProgressState(isCompress = false, title = item.name)
         archiveJob = viewModelScope.launch {
             val res = repo.extractArchive(
@@ -1980,6 +1997,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 isCancelled = { archiveCancelled }
             )
             archiveProgress = null
+            isArchiveBackgrounded = false
             when (res) {
                 is ArchiveOpResult.Success -> {
                     if (activePassword != null) archiveInspectPassword = activePassword

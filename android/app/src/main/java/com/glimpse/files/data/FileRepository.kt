@@ -244,7 +244,21 @@ class FileRepository(private val ctx: Context) {
             webShareAllowUpload = prefs.getBoolean("web_share_allow_upload", true),
             webShareAllowDelete = prefs.getBoolean("web_share_allow_delete", false),
             webShareRootRelPath = prefs.getString("web_share_root_rel", "") ?: "",
-            extractDest = prefs.getString("ext", "Download/Extracted") ?: "Download/Extracted",
+            extractDest = run {
+                var savedExt = prefs.getString("ext", "Download") ?: "Download"
+                if (!prefs.getBoolean("extract_dest_no_sub_v1", false)) {
+                    if (savedExt == "Download/Extracted") {
+                        savedExt = "Download"
+                        prefs.edit()
+                            .putString("ext", savedExt)
+                            .putBoolean("extract_dest_no_sub_v1", true)
+                            .apply()
+                    } else {
+                        prefs.edit().putBoolean("extract_dest_no_sub_v1", true).apply()
+                    }
+                }
+                savedExt
+            },
             pinnedFolders = pins
         )
     }
@@ -2917,7 +2931,7 @@ class FileRepository(private val ctx: Context) {
             val srcFile = resolveItemFile(item)
             if (!srcFile.isFile) return@withContext ArchiveOpResult.Error("Archive not found")
             val baseDest = resolveDir(destSegments).apply { mkdirs() }
-            val folderName = item.name.substringBeforeLast('.', item.name).ifEmpty { "Extracted" }
+            val folderName = item.name.substringBeforeLast('.', item.name).ifEmpty { "Archive" }
             val targetDir = if (createSubfolder) {
                 uniqueFile(baseDest, folderName).apply { mkdirs() }
             } else {

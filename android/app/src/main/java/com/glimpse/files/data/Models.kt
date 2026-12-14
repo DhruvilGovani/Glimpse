@@ -280,7 +280,7 @@ data class AppSettings(
     val webShareAllowUpload: Boolean = true,
     val webShareAllowDelete: Boolean = false,
     val webShareRootRelPath: String = "",
-    val extractDest: String = "Download/Extracted",
+    val extractDest: String = "Download",
     val pinnedFolders: List<List<String>> = listOf(
         listOf("Download"),
         listOf("DCIM"),

@@ -543,11 +543,13 @@ fun ArchivePasswordDialog(
 @Composable
 fun ArchiveProgressDialog(
     state: ArchiveProgressState,
+    onBackground: () -> Unit,
     onCancel: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
     val pct = (state.fraction * 100f).roundToInt().coerceIn(0, 100)
+    val archiveAccent = Color(0xFFE8960F)
 
     AlertDialog(
         onDismissRequest = {},
@@ -592,7 +594,7 @@ fun ArchiveProgressDialog(
                             .fillMaxWidth(state.fraction.coerceIn(0.03f, 1f))
                             .height(8.dp)
                             .clip(CircleShape)
-                            .background(p.accent)
+                            .background(archiveAccent)
                     )
                 }
                 Row(
@@ -605,8 +607,13 @@ fun ArchiveProgressDialog(
                         formatBytes(state.completedBytes)
                     }
                     Text(sizeText, fontSize = 12.sp, color = p.muted)
-                    Text("$pct%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                    Text("$pct%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = archiveAccent)
                 }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onBackground) {
+                Text(str.backgroundBtn, fontWeight = FontWeight.SemiBold, color = p.accent)
             }
         },
         confirmButton = {

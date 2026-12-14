@@ -2587,7 +2587,7 @@ private enum class SettingsSection(
         accentColor = Color(0xFF29D3A3)
     ),
     PowerTools(
-        icon = BrokenIcons.Wifi,
+        icon = BrokenIcons.Build,
         accentColor = Color(0xFFFFB84D)
     ),
     AppAndDeveloper(
@@ -3125,6 +3125,11 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                 }
 
                 SettingsSection.Behavior -> {
+                    val behaviorCtx = LocalContext.current
+                    val shizukuStatus = vm.shizukuState
+                    LaunchedEffect(Unit) {
+                        vm.refreshShizukuStatus()
+                    }
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -3251,6 +3256,21 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SwitchOptionRow(
+                                    title = str.extractIntoSubfolderTitle,
+                                    subtitle = str.extractIntoSubfolderSub,
+                                    checked = s.extractIntoSubfolder,
+                                    onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
+                                )
+
+                                OutlinedTextField(
+                                    value = s.extractDest,
+                                    onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
+                                    label = { Text(str.defaultExtractFolder) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                SwitchOptionRow(
                                     title = str.hapticFeedbackTitle,
                                     subtitle = str.hapticFeedbackSub,
                                     checked = s.hapticsEnabled,
@@ -3306,6 +3326,191 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     selectedIndex = skipOptions.indexOf(s.videoSkipSeconds).let { if (it >= 0) it else 2 },
                                     onSelect = { idx -> vm.updateSettings(s.copy(videoSkipSeconds = skipOptions[idx])) }
                                 )
+                            }
+                        }
+
+                        // Unified Storage & System Card (Root/Shizuku + Permissions, Cache & Reset)
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Text(str.storageSystemTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SwitchOptionRow(
+                                    title = str.rootModeShizuku,
+                                    subtitle = str.rootModeSub,
+                                    checked = s.rootModeEnabled,
+                                    onCheckedChange = { enabled -> vm.setRootModeEnabled(enabled) }
+                                )
+
+                                val (statusText, statusColor) = when (shizukuStatus) {
+                                    ShizukuConnectionState.ConnectedRoot -> str.shizukuConnectedRoot to Color(0xFF17B88A)
+                                    ShizukuConnectionState.ConnectedShell -> str.shizukuConnectedShell to Color(0xFFF59E0B)
+                                    ShizukuConnectionState.Connecting -> str.shizukuConnecting to p.accent
+                                    ShizukuConnectionState.PermissionRequired -> str.shizukuPermRequired to Color(0xFFF59E0B)
+                                    ShizukuConnectionState.NotRunning -> str.shizukuNotRunning to Color(0xFFE5484D)
+                                    ShizukuConnectionState.NotInstalled -> str.shizukuNotInstalled to Color(0xFFE5484D)
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(str.shizukuStatus, fontSize = 13.sp, color = p.muted)
+                                    Text(
+                                        text = statusText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusColor
+                                    )
+                                }
+
+                                if (s.rootModeEnabled) {
+                                    when (shizukuStatus) {
+                                        ShizukuConnectionState.ConnectedRoot,
+                                        ShizukuConnectionState.ConnectedShell -> {
+                                            if (shizukuStatus == ShizukuConnectionState.ConnectedShell) {
+                                                Text(
+                                                    text = str.shizukuAdbHint,
+                                                    fontSize = 11.sp,
+                                                    color = p.muted
+                                                )
+                                            }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(p.accentSoft)
+                                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                                                    .clickable { vm.openRootBrowser() }
+                                                    .padding(vertical = 10.dp)
+                                            ) {
+                                                Text(str.browseRootBtn, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                            }
+                                        }
+                                        ShizukuConnectionState.PermissionRequired -> {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(p.accentSoft)
+                                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                                                    .clickable { vm.authorizeShizuku() }
+                                                    .padding(vertical = 10.dp)
+                                            ) {
+                                                Text(str.authorizeShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                            }
+                                        }
+                                        ShizukuConnectionState.NotRunning -> {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(p.accentSoft)
+                                                        .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                                                        .clickable { vm.openShizukuApp() }
+                                                        .padding(vertical = 10.dp)
+                                                ) {
+                                                    Text(str.openShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                                }
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .weight(0.6f)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(Color(0x22808080))
+                                                        .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
+                                                        .clickable { vm.refreshShizukuStatus() }
+                                                        .padding(vertical = 10.dp)
+                                                ) {
+                                                    Text(str.retry, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                                }
+                                            }
+                                        }
+                                        ShizukuConnectionState.NotInstalled -> {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(p.accentSoft)
+                                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        try {
+                                                            behaviorCtx.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")).apply {
+                                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                }
+                                                            )
+                                                        } catch (_: Exception) {
+                                                            vm.showToast(str.toastCouldNotOpenLink)
+                                                        }
+                                                    }
+                                                    .padding(vertical = 10.dp)
+                                            ) {
+                                                Text(str.downloadShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                            }
+                                        }
+                                        ShizukuConnectionState.Connecting -> Unit
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(p.cardBorder.copy(alpha = 0.55f))
+                                )
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.allFilesAccess, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
+                                    }
+                                    Text(
+                                        text = if (vm.hasAccess) str.grantedLabel else str.requiredLabel,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
+                                    )
+                                }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.thumbMediaCache, color = p.ink)
+                                        Text(
+                                            text = if (vm.thumbCacheBytes > 0L) str.cacheStatus(formatBytes(vm.thumbCacheBytes)) else str.cacheEmptyLimit,
+                                            fontSize = 11.sp,
+                                            color = p.muted
+                                        )
+                                    }
+                                    val clearInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .springPress(clearInteraction, 0.88f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(p.accentSoft)
+                                            .clickable(interactionSource = clearInteraction, indication = null) { vm.clearThumbnailCache() }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(str.clearCache, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                                    }
+                                }
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x22E5484D))
+                                        .border(1.dp, Color(0x55E5484D), RoundedCornerShape(14.dp))
+                                        .clickable { vm.resetAllSettings() }
+                                        .padding(vertical = 11.dp)
+                                ) {
+                                    Text(str.resetAllSettings, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
+                                }
                             }
                         }
                     }
@@ -3541,6 +3746,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
 
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                                Text(str.ftpServerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
                                 var portText by remember { mutableStateOf(s.ftpPort.toString()) }
                                 LaunchedEffect(s.ftpPort) {
                                     if (portText.isNotEmpty() && portText.toIntOrNull() != s.ftpPort) {
@@ -3581,20 +3787,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     label = { Text(str.ftpPasswordLabel) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = s.extractDest,
-                                    onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
-                                    label = { Text(str.defaultExtractFolder) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.extractIntoSubfolderTitle,
-                                    subtitle = str.extractIntoSubfolderSub,
-                                    checked = s.extractIntoSubfolder,
-                                    onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
                                 )
                             }
                         }
@@ -3666,8 +3858,6 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
     val ctx = LocalContext.current
-    val s = vm.settings
-    val shizukuStatus = vm.shizukuState
 
     val versionName = vm.installedVersionName
     val versionCode = vm.installedVersionCode
@@ -3677,7 +3867,6 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
             vm.checkForAppUpdate(silent = true)
         }
         vm.refreshTotalDownloads()
-        vm.refreshShizukuStatus()
     }
 
     fun openExternalUrl(url: String) {
@@ -4091,181 +4280,6 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                     accentColor = Color(0xFFF06292),
                     onClick = { openExternalUrl("https://instagram.com/pvtt_dhruvil") }
                 )
-            }
-        }
-
-        // 4. Advanced & Root Access (Shizuku) Card
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                Text(str.advancedAndRoot, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                SwitchOptionRow(
-                    title = str.rootModeShizuku,
-                    subtitle = str.rootModeSub,
-                    checked = s.rootModeEnabled,
-                    onCheckedChange = { enabled -> vm.setRootModeEnabled(enabled) }
-                )
-
-                val (statusText, statusColor) = when (shizukuStatus) {
-                    ShizukuConnectionState.ConnectedRoot -> str.shizukuConnectedRoot to Color(0xFF17B88A)
-                    ShizukuConnectionState.ConnectedShell -> str.shizukuConnectedShell to Color(0xFFF59E0B)
-                    ShizukuConnectionState.Connecting -> str.shizukuConnecting to p.accent
-                    ShizukuConnectionState.PermissionRequired -> str.shizukuPermRequired to Color(0xFFF59E0B)
-                    ShizukuConnectionState.NotRunning -> str.shizukuNotRunning to Color(0xFFE5484D)
-                    ShizukuConnectionState.NotInstalled -> str.shizukuNotInstalled to Color(0xFFE5484D)
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(str.shizukuStatus, fontSize = 13.sp, color = p.muted)
-                    Text(
-                        text = statusText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = statusColor
-                    )
-                }
-
-                if (s.rootModeEnabled) {
-                    when (shizukuStatus) {
-                        ShizukuConnectionState.ConnectedRoot,
-                        ShizukuConnectionState.ConnectedShell -> {
-                            if (shizukuStatus == ShizukuConnectionState.ConnectedShell) {
-                                Text(
-                                    text = str.shizukuAdbHint,
-                                    fontSize = 11.sp,
-                                    color = p.muted
-                                )
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(p.accentSoft)
-                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
-                                    .clickable { vm.openRootBrowser() }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Text(str.browseRootBtn, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                            }
-                        }
-                        ShizukuConnectionState.PermissionRequired -> {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(p.accentSoft)
-                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
-                                    .clickable { vm.authorizeShizuku() }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Text(str.authorizeShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                            }
-                        }
-                        ShizukuConnectionState.NotRunning -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(p.accentSoft)
-                                        .border(1.dp, p.accent, RoundedCornerShape(14.dp))
-                                        .clickable { vm.openShizukuApp() }
-                                        .padding(vertical = 10.dp)
-                                ) {
-                                    Text(str.openShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                                }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(0.6f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0x22808080))
-                                        .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
-                                        .clickable { vm.refreshShizukuStatus() }
-                                        .padding(vertical = 10.dp)
-                                ) {
-                                    Text(str.retry, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-                                }
-                            }
-                        }
-                        ShizukuConnectionState.NotInstalled -> {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(p.accentSoft)
-                                    .border(1.dp, p.accent, RoundedCornerShape(14.dp))
-                                    .clickable { openExternalUrl("https://shizuku.rikka.app/download/") }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Text(str.downloadShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                            }
-                        }
-                        ShizukuConnectionState.Connecting -> Unit
-                    }
-                }
-            }
-        }
-
-        // 5. Maintenance & Reset Card
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                Text(str.maintenance, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(str.allFilesAccess, fontWeight = FontWeight.SemiBold, color = p.ink)
-                        Text("MANAGE_EXTERNAL_STORAGE", fontSize = 11.sp, color = p.muted)
-                    }
-                    Text(
-                        text = if (vm.hasAccess) str.grantedLabel else str.requiredLabel,
-                        fontWeight = FontWeight.Bold,
-                        color = if (vm.hasAccess) Color(0xFF17B88A) else Color(0xFFE5484D)
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(str.thumbMediaCache, color = p.ink)
-                        Text(
-                            text = if (vm.thumbCacheBytes > 0L) str.cacheStatus(formatBytes(vm.thumbCacheBytes)) else str.cacheEmptyLimit,
-                            fontSize = 11.sp,
-                            color = p.muted
-                        )
-                    }
-                    val clearInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .springPress(clearInteraction, 0.88f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(p.accentSoft)
-                            .clickable(interactionSource = clearInteraction, indication = null) { vm.clearThumbnailCache() }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Text(str.clearCache, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
-                    }
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x22E5484D))
-                        .border(1.dp, Color(0x55E5484D), RoundedCornerShape(14.dp))
-                        .clickable { vm.resetAllSettings() }
-                        .padding(vertical = 11.dp)
-                ) {
-                    Text(str.resetAllSettings, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
-                }
             }
         }
     }
