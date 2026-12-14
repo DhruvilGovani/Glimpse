@@ -1050,17 +1050,19 @@ private fun NowPlayingCoverSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayTitle,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.70).sp,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = displayArtist,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
+                        letterSpacing = (-0.38).sp,
                         color = Color(0xCCFFFFFF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -3565,7 +3567,10 @@ private fun MusicPlayerFontScope(
         typography = MusicPlayerTypography
     ) {
         ProvideTextStyle(
-            value = TextStyle(fontFamily = GlimpseFontFamily),
+            value = TextStyle(
+                fontFamily = GlimpseFontFamily,
+                letterSpacing = (-0.42).sp
+            ),
             content = content
         )
     }

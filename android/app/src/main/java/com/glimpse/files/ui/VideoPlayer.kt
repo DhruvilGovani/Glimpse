@@ -292,10 +292,26 @@ fun VideoPlayerOverlayScreen(
 
     val thumbExecutor = remember { Executors.newSingleThreadExecutor() }
     val thumbDispatcher = remember(thumbExecutor) { thumbExecutor.asCoroutineDispatcher() }
-    val thumbCache = remember(activeItem.fullRelativePath) { LruCache<Long, ImageBitmap>(36) }
+    val thumbCache = remember(activeItem.fullRelativePath) { LruCache<Long, ImageBitmap>(96) }
     var retrieverHolder by remember(activeItem.fullRelativePath) { mutableStateOf<SyncRetrieverHolder?>(null) }
+    var isRetrieverReady by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
+
+    fun findNearestCachedThumb(targetMs: Long, maxGapMs: Long = 12_000L): ImageBitmap? {
+        val snap = thumbCache.snapshot()
+        var bestBmp: ImageBitmap? = null
+        var bestDiff = Long.MAX_VALUE
+        for ((k, bmp) in snap) {
+            val diff = kotlin.math.abs(k - targetMs)
+            if (diff < bestDiff && diff <= maxGapMs) {
+                bestDiff = diff
+                bestBmp = bmp
+            }
+        }
+        return bestBmp
+    }
 
     DisposableEffect(activeItem.fullRelativePath, vm.settings.videoSeekPreview) {
+        isRetrieverReady = false
         if (!vm.settings.videoSeekPreview) {
             retrieverHolder = null
             onDispose {
@@ -313,12 +329,18 @@ fun VideoPlayerOverlayScreen(
                             if (f.isFile) {
                                 holder.retriever.setDataSource(f.absolutePath)
                                 holder.ready = true
+                                mainHandler.post {
+                                    if (!holder.released && retrieverHolder === holder) {
+                                        isRetrieverReady = true
+                                    }
+                                }
                             }
                         } catch (_: Throwable) {}
                     }
                 }
             } catch (_: Throwable) {}
             onDispose {
+                isRetrieverReady = false
                 if (retrieverHolder === holder) retrieverHolder = null
                 try {
                     if (!thumbExecutor.isShutdown) {
@@ -528,65 +550,148 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    // Fast Keyframe Only seekbar thumbnail preview decoder
+    // Background 28-frame Storyboard pre-warmer (paused automatically whenever user scrubs)
     LaunchedEffect(
         activeItem.fullRelativePath,
-        isScrubbing,
-        scrubPreviewMs,
+        isRetrieverReady,
         vm.settings.videoSeekPreview,
+        durationMs,
         videoWidth,
-        videoHeight,
-        durationMs
+        videoHeight
     ) {
-        if (!isScrubbing || !vm.settings.videoSeekPreview || durationMs <= 0L) return@LaunchedEffect
-        val stepMs = (durationMs / 120L).coerceIn(500L, 2000L)
-        val bucketKey = ((scrubPreviewMs.coerceIn(0L, durationMs) / stepMs) * stepMs)
-        val cached = thumbCache.get(bucketKey)
-        if (cached != null) {
-            scrubPreviewBitmap = cached
-            return@LaunchedEffect
-        }
-        delay(28L)
+        if (!isRetrieverReady || !vm.settings.videoSeekPreview || durationMs <= 2_000L) return@LaunchedEffect
         val holder = retrieverHolder ?: return@LaunchedEffect
+        val stepMs = (durationMs / 160L).coerceIn(350L, 1500L)
         val ratio = if (videoWidth > 0 && videoHeight > 0) {
             (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.60f, 1.85f)
         } else {
             16f / 9f
         }
-        val reqW = if (ratio >= 1f) 320 else (240f * ratio).roundToInt().coerceAtLeast(120)
-        val reqH = if (ratio >= 1f) (320f / ratio).roundToInt().coerceAtLeast(120) else 240
-        val decoded = withContext(thumbDispatcher) {
-            if (!isActive || holder.released || !holder.ready) return@withContext null
-            try {
-                val bmp = if (Build.VERSION.SDK_INT >= 27) {
-                    holder.retriever.getScaledFrameAtTime(
-                        bucketKey * 1000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        reqW,
-                        reqH
-                    )
-                } else {
-                    holder.retriever.getFrameAtTime(
-                        bucketKey * 1000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                    )?.let { full ->
-                        if (full.width > reqW || full.height > reqH) {
-                            val scaled = Bitmap.createScaledBitmap(full, reqW, reqH, true)
-                            if (scaled !== full) full.recycle()
-                            scaled
-                        } else {
-                            full
+        val reqW = if (ratio >= 1f) 192 else (144f * ratio).roundToInt().coerceAtLeast(84)
+        val reqH = if (ratio >= 1f) (192f / ratio).roundToInt().coerceAtLeast(84) else 144
+
+        val slots = 28
+        for (i in 0 until slots) {
+            if (!isActive || holder.released) break
+            while (isActive && isScrubbing) {
+                delay(80L)
+            }
+            val rawMs = ((durationMs.toDouble() * i.toDouble()) / slots.toDouble()).toLong()
+            val bucketKey = ((rawMs.coerceIn(0L, durationMs) / stepMs) * stepMs)
+            if (thumbCache.get(bucketKey) != null) continue
+            val decoded = withContext(thumbDispatcher) {
+                if (!isActive || holder.released || !holder.ready) return@withContext null
+                try {
+                    val bmp = if (Build.VERSION.SDK_INT >= 27) {
+                        holder.retriever.getScaledFrameAtTime(
+                            bucketKey * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            reqW,
+                            reqH
+                        )
+                    } else {
+                        holder.retriever.getFrameAtTime(
+                            bucketKey * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )?.let { full ->
+                            if (full.width > reqW || full.height > reqH) {
+                                val scaled = Bitmap.createScaledBitmap(full, reqW, reqH, true)
+                                if (scaled !== full) full.recycle()
+                                scaled
+                            } else full
                         }
                     }
+                    bmp?.asImageBitmap()
+                } catch (_: Throwable) {
+                    null
                 }
-                bmp?.asImageBitmap()
-            } catch (_: Throwable) {
-                null
             }
+            if (decoded != null && isActive) {
+                thumbCache.put(bucketKey, decoded)
+            }
+            delay(12L)
         }
-        if (decoded != null && isActive) {
-            thumbCache.put(bucketKey, decoded)
-            scrubPreviewBitmap = decoded
+    }
+
+    // Live non-cancelling Seekbar preview decoder (updates continuously while finger drags)
+    LaunchedEffect(
+        activeItem.fullRelativePath,
+        isScrubbing,
+        isRetrieverReady,
+        vm.settings.videoSeekPreview,
+        videoWidth,
+        videoHeight,
+        durationMs
+    ) {
+        if (!isScrubbing || !isRetrieverReady || !vm.settings.videoSeekPreview || durationMs <= 0L) return@LaunchedEffect
+        val holder = retrieverHolder ?: return@LaunchedEffect
+        val stepMs = (durationMs / 160L).coerceIn(350L, 1500L)
+        val ratio = if (videoWidth > 0 && videoHeight > 0) {
+            (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.60f, 1.85f)
+        } else {
+            16f / 9f
+        }
+        val reqW = if (ratio >= 1f) 192 else (144f * ratio).roundToInt().coerceAtLeast(84)
+        val reqH = if (ratio >= 1f) (192f / ratio).roundToInt().coerceAtLeast(84) else 144
+
+        var lastDecodedBucket = Long.MIN_VALUE
+        while (isActive && isScrubbing) {
+            val targetMs = scrubPreviewMs.coerceIn(0L, durationMs)
+            val bucketKey = (targetMs / stepMs) * stepMs
+            if (bucketKey == lastDecodedBucket) {
+                delay(16L)
+                continue
+            }
+            val cached = thumbCache.get(bucketKey)
+            if (cached != null) {
+                scrubPreviewBitmap = cached
+                lastDecodedBucket = bucketKey
+                delay(16L)
+                continue
+            }
+            // Show nearest storyboard/cached frame immediately while decoding target sync frame (~12-20ms)
+            findNearestCachedThumb(targetMs)?.let { nearest ->
+                if (scrubPreviewBitmap == null) {
+                    scrubPreviewBitmap = nearest
+                }
+            }
+            val decoded = withContext(thumbDispatcher) {
+                if (!isActive || holder.released || !holder.ready) return@withContext null
+                try {
+                    val bmp = if (Build.VERSION.SDK_INT >= 27) {
+                        holder.retriever.getScaledFrameAtTime(
+                            bucketKey * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            reqW,
+                            reqH
+                        )
+                    } else {
+                        holder.retriever.getFrameAtTime(
+                            bucketKey * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )?.let { full ->
+                            if (full.width > reqW || full.height > reqH) {
+                                val scaled = Bitmap.createScaledBitmap(full, reqW, reqH, true)
+                                if (scaled !== full) full.recycle()
+                                scaled
+                            } else {
+                                full
+                            }
+                        }
+                    }
+                    bmp?.asImageBitmap()
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (decoded != null && isActive) {
+                thumbCache.put(bucketKey, decoded)
+                scrubPreviewBitmap = decoded
+                lastDecodedBucket = bucketKey
+            } else {
+                lastDecodedBucket = bucketKey
+                delay(24L)
+            }
         }
     }
 
@@ -1587,9 +1692,9 @@ fun VideoPlayerOverlayScreen(
                             scrubFraction = frac
                             scrubPreviewMs = previewMs
                             if (active && vm.settings.videoSeekPreview && durationMs > 0L) {
-                                val stepMs = (durationMs / 120L).coerceIn(500L, 2000L)
+                                val stepMs = (durationMs / 160L).coerceIn(350L, 1500L)
                                 val bucketKey = ((previewMs.coerceIn(0L, durationMs) / stepMs) * stepMs)
-                                thumbCache.get(bucketKey)?.let { cached ->
+                                (thumbCache.get(bucketKey) ?: findNearestCachedThumb(previewMs))?.let { cached ->
                                     scrubPreviewBitmap = cached
                                 }
                             }

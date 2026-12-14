@@ -2,6 +2,7 @@ package com.glimpse.files.ui
 
 import android.app.Application
 import android.content.Context
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
@@ -12,7 +13,10 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.provider.MediaStore
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -243,6 +247,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var mediaObserver: ContentObserver? = null
+    private var mediaRefreshDebounceJob: Job? = null
+    private var lastQuietRefreshMs: Long = 0L
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -257,6 +264,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             customWallpaperBitmap = repo.loadCustomWallpaperBitmap(settings.customWallpaperPath)
         }
         refreshAll()
+        registerMediaContentObserver()
         // Register network monitor, Shizuku root manager & check for updates after initial composition
         viewModelScope.launch {
             delay(250L)
@@ -584,6 +592,50 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         toastMessage = null
     }
 
+    private fun registerMediaContentObserver() {
+        if (mediaObserver != null) return
+        try {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    super.onChange(selfChange)
+                    if (hasAccess) {
+                        scheduleQuietHomeRefresh(minGapMs = 900L, delayMs = 550L)
+                    }
+                }
+            }
+            getApplication<Application>().contentResolver.registerContentObserver(
+                MediaStore.Files.getContentUri("external"),
+                true,
+                observer
+            )
+            mediaObserver = observer
+        } catch (_: Exception) {}
+    }
+
+    private fun scheduleQuietHomeRefresh(minGapMs: Long = 1000L, delayMs: Long = 220L) {
+        if (!hasAccess) return
+        val now = System.currentTimeMillis()
+        if (now - lastQuietRefreshMs < minGapMs) return
+        mediaRefreshDebounceJob?.cancel()
+        mediaRefreshDebounceJob = viewModelScope.launch {
+            delay(delayMs)
+            if (!hasAccess) return@launch
+            lastQuietRefreshMs = System.currentTimeMillis()
+            recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+            storageInfo = repo.getStorageInfo()
+            if (selectedKeys.isEmpty()) {
+                val raw = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
+                browseItems = sortFiles(raw, settings.sortMode)
+            }
+            val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
+            for (cat in openCategories) {
+                val limit = if (cat == FileCategory.Recent) 250 else 400
+                val rawCat = repo.getByCategory(cat, limit)
+                categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
+            }
+        }
+    }
+
     fun recheckAccess() {
         val granted = repo.hasAllFilesAccess()
         val usageGranted = repo.hasUsageStatsPermission()
@@ -594,13 +646,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             refreshAll()
         } else {
             hasAccess = granted
-            if (usageNewlyGranted && granted) {
-                viewModelScope.launch {
-                    storageInfo = repo.getStorageInfo()
+            if (granted) {
+                if (usageNewlyGranted) {
+                    viewModelScope.launch {
+                        storageInfo = repo.getStorageInfo()
+                    }
+                    if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
+                        loadStorageInsights(refreshVolumes = false)
+                    }
                 }
-                if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
-                    loadStorageInsights(refreshVolumes = false)
-                }
+                scheduleQuietHomeRefresh(minGapMs = 1200L, delayMs = 150L)
             }
         }
     }
@@ -621,8 +676,28 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         hasAccess = repo.hasAllFilesAccess()
         if (!hasAccess || isRefreshingStorage) return
         isRefreshingStorage = true
+        lastQuietRefreshMs = System.currentTimeMillis()
         viewModelScope.launch {
             storageInfo = repo.getStorageInfo()
+            recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+            val rawBrowse = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
+            browseItems = sortFiles(rawBrowse, settings.sortMode)
+            if (settings.computeFolderSizes && currentPath.firstOrNull() != ROOT_PATH_SENTINEL) {
+                val sizes = repo.calculateFolderSizes(currentPath, isShizukuActive)
+                if (sizes.isNotEmpty()) {
+                    browseItems = browseItems.map { item ->
+                        if (item.isDir && sizes.containsKey(item.name)) {
+                            item.copy(computedDirSize = sizes[item.name])
+                        } else item
+                    }
+                }
+            }
+            val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
+            for (cat in openCategories) {
+                val limit = if (cat == FileCategory.Recent) 250 else 400
+                val rawCat = repo.getByCategory(cat, limit)
+                categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
+            }
             thumbCacheBytes = repo.getThumbCacheBytes()
             val summary = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
             storageInsights = summary
@@ -750,7 +825,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearCustomFont() {
-        val nextFont = if (settings.appFont == AppFont.Custom) AppFont.PlusJakartaSans else settings.appFont
+        val nextFont = if (settings.appFont == AppFont.Custom) AppFont.Outfit else settings.appFont
         updateSettings(
             settings.copy(
                 appFont = nextFont,
@@ -1591,6 +1666,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        try {
+            mediaObserver?.let { getApplication<Application>().contentResolver.unregisterContentObserver(it) }
+        } catch (_: Exception) {}
+        mediaObserver = null
+        mediaRefreshDebounceJob?.cancel()
         try {
             networkCallback?.let { connectivityManager?.unregisterNetworkCallback(it) }
         } catch (_: Exception) {}

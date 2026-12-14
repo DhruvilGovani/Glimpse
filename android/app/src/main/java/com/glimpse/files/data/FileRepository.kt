@@ -124,7 +124,18 @@ class FileRepository(private val ctx: Context) {
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
         val wallKey = prefs.getString("wallpaper", WallpaperStyle.Aurora.key) ?: WallpaperStyle.Aurora.key
         val cornerKey = prefs.getString("corner_style", CornerStyle.Balanced.key) ?: CornerStyle.Balanced.key
-        val fontKey = prefs.getString("app_font", AppFont.PlusJakartaSans.key) ?: AppFont.PlusJakartaSans.key
+        var fontKey = prefs.getString("app_font", AppFont.Outfit.key) ?: AppFont.Outfit.key
+        if (!prefs.getBoolean("outfit_default_migrated_v1", false)) {
+            if (fontKey == AppFont.PlusJakartaSans.key) {
+                fontKey = AppFont.Outfit.key
+                prefs.edit()
+                    .putString("app_font", fontKey)
+                    .putBoolean("outfit_default_migrated_v1", true)
+                    .apply()
+            } else {
+                prefs.edit().putBoolean("outfit_default_migrated_v1", true).apply()
+            }
+        }
         val defaultPins = listOf(listOf("Download"), listOf("DCIM"), listOf("Documents"), listOf("Pictures"))
         val pinsJson = prefs.getString("pinned_folders", null)
         val pins = if (pinsJson != null) {
@@ -1011,12 +1022,50 @@ class FileRepository(private val ctx: Context) {
         return out.sortedByDescending { it.modifiedMs }
     }
 
+    private fun scanRecentDirect(limit: Int): List<FileItem> {
+        val candidates = ArrayList<FileItem>()
+        fun walk(d: File, depth: Int) {
+            if (depth > 6) return
+            val kids = d.listFiles() ?: return
+            for (f in kids) {
+                val name = f.name
+                if (name.startsWith(".")) continue
+                if (f.isDirectory) {
+                    if (depth == 0 && name.equals("Android", ignoreCase = true)) continue
+                    walk(f, depth + 1)
+                } else if (f.isFile) {
+                    val len = f.length()
+                    if (len <= 0L) continue
+                    val modMs = f.lastModified()
+                    if (modMs <= 0L) continue
+                    val rel = f.relativeTo(root).path
+                    val slashIdx = rel.lastIndexOf('/')
+                    val parentSegs = if (slashIdx > 0) rel.substring(0, slashIdx).split('/') else emptyList()
+                    candidates.add(
+                        FileItem(
+                            name = name,
+                            pathSegments = parentSegs,
+                            isDir = false,
+                            size = len,
+                            modifiedMs = modMs
+                        )
+                    )
+                }
+            }
+        }
+        try {
+            walk(root, 0)
+        } catch (_: Exception) {}
+        return candidates.sortedByDescending { it.modifiedMs }.take(limit)
+    }
+
     suspend fun getByCategory(cat: FileCategory, limit: Int = 400): List<FileItem> = withContext(Dispatchers.IO) {
         try {
             if (cat == FileCategory.Documents) {
                 return@withContext scanDocsDirect()
             }
             val out = ArrayList<FileItem>()
+            val queryLimit = if (cat == FileCategory.Recent) (limit * 2).coerceAtLeast(30) else limit
             val rootPath = root.absolutePath.trimEnd('/') + "/"
             val uri = MediaStore.Files.getContentUri("external")
             val proj = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED)
@@ -1050,7 +1099,7 @@ class FileRepository(private val ctx: Context) {
             val sort = if (cat == FileCategory.LargeFiles) "${FileColumns.SIZE} DESC" else "${FileColumns.DATE_MODIFIED} DESC"
 
             ctx.contentResolver.query(uri, proj, whereBuilder.toString(), argsList.toTypedArray(), sort)?.use { c ->
-                while (c.moveToNext() && out.size < limit) {
+                while (c.moveToNext() && out.size < queryLimit) {
                     val path = c.getString(0) ?: continue
                     val fileObj = File(path)
                     if (!fileObj.isFile) continue
@@ -1072,9 +1121,27 @@ class FileRepository(private val ctx: Context) {
                     )
                 }
             }
+            if (cat == FileCategory.Recent) {
+                val merged = LinkedHashMap<String, FileItem>(out.size + limit)
+                for (item in out) {
+                    merged[item.fullRelativePath] = item
+                }
+                for (item in scanRecentDirect(limit * 2)) {
+                    val existing = merged[item.fullRelativePath]
+                    if (existing == null || item.modifiedMs > existing.modifiedMs) {
+                        merged[item.fullRelativePath] = item
+                    }
+                }
+                return@withContext merged.values
+                    .sortedByDescending { it.modifiedMs }
+                    .take(limit)
+            }
+            if (cat != FileCategory.LargeFiles) {
+                out.sortByDescending { it.modifiedMs }
+            }
             out
         } catch (_: Exception) {
-            emptyList()
+            if (cat == FileCategory.Recent) scanRecentDirect(limit) else emptyList()
         }
     }
 

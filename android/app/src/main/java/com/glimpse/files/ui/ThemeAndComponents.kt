@@ -294,7 +294,7 @@ val MojanglesFontFamily = FontFamily(
     Font(R.font.mojangles_regular, FontWeight.ExtraBold)
 )
 
-val AppFontFamily = PlusJakartaSansFontFamily
+val AppFontFamily = OutfitFontFamily
 
 val GlimpseFontFamily = FontFamily(
     Font(R.font.poppins_regular, FontWeight.Normal),
@@ -308,7 +308,7 @@ fun builtInFontFamily(font: AppFont): FontFamily = when (font) {
     AppFont.PlusJakartaSans -> PlusJakartaSansFontFamily
     AppFont.Outfit -> OutfitFontFamily
     AppFont.Mojangles -> MojanglesFontFamily
-    AppFont.Custom -> PlusJakartaSansFontFamily
+    AppFont.Custom -> OutfitFontFamily
 }
 
 fun resolveAppFontFamily(font: AppFont, customFontPath: String?): FontFamily {
@@ -325,26 +325,35 @@ fun resolveAppFontFamily(font: AppFont, customFontPath: String?): FontFamily {
 
 private val BaseMaterialTypography = Typography()
 
-private fun buildTypographyWithFont(family: FontFamily): Typography = Typography(
-    displayLarge = BaseMaterialTypography.displayLarge.copy(fontFamily = family),
-    displayMedium = BaseMaterialTypography.displayMedium.copy(fontFamily = family),
-    displaySmall = BaseMaterialTypography.displaySmall.copy(fontFamily = family),
-    headlineLarge = BaseMaterialTypography.headlineLarge.copy(fontFamily = family),
-    headlineMedium = BaseMaterialTypography.headlineMedium.copy(fontFamily = family),
-    headlineSmall = BaseMaterialTypography.headlineSmall.copy(fontFamily = family),
-    titleLarge = BaseMaterialTypography.titleLarge.copy(fontFamily = family),
-    titleMedium = BaseMaterialTypography.titleMedium.copy(fontFamily = family),
-    titleSmall = BaseMaterialTypography.titleSmall.copy(fontFamily = family),
-    bodyLarge = BaseMaterialTypography.bodyLarge.copy(fontFamily = family),
-    bodyMedium = BaseMaterialTypography.bodyMedium.copy(fontFamily = family),
-    bodySmall = BaseMaterialTypography.bodySmall.copy(fontFamily = family),
-    labelLarge = BaseMaterialTypography.labelLarge.copy(fontFamily = family),
-    labelMedium = BaseMaterialTypography.labelMedium.copy(fontFamily = family),
-    labelSmall = BaseMaterialTypography.labelSmall.copy(fontFamily = family)
-)
+private fun buildTypographyWithFont(
+    family: FontFamily,
+    letterSpacingDeltaSp: Float? = null
+): Typography {
+    fun TextStyle.tuned(): TextStyle =
+        if (letterSpacingDeltaSp != null) copy(fontFamily = family, letterSpacing = letterSpacingDeltaSp.sp)
+        else copy(fontFamily = family)
 
-val AppTypography = buildTypographyWithFont(PlusJakartaSansFontFamily)
-val MusicPlayerTypography = buildTypographyWithFont(GlimpseFontFamily)
+    return Typography(
+        displayLarge = BaseMaterialTypography.displayLarge.tuned(),
+        displayMedium = BaseMaterialTypography.displayMedium.tuned(),
+        displaySmall = BaseMaterialTypography.displaySmall.tuned(),
+        headlineLarge = BaseMaterialTypography.headlineLarge.tuned(),
+        headlineMedium = BaseMaterialTypography.headlineMedium.tuned(),
+        headlineSmall = BaseMaterialTypography.headlineSmall.tuned(),
+        titleLarge = BaseMaterialTypography.titleLarge.tuned(),
+        titleMedium = BaseMaterialTypography.titleMedium.tuned(),
+        titleSmall = BaseMaterialTypography.titleSmall.tuned(),
+        bodyLarge = BaseMaterialTypography.bodyLarge.tuned(),
+        bodyMedium = BaseMaterialTypography.bodyMedium.tuned(),
+        bodySmall = BaseMaterialTypography.bodySmall.tuned(),
+        labelLarge = BaseMaterialTypography.labelLarge.tuned(),
+        labelMedium = BaseMaterialTypography.labelMedium.tuned(),
+        labelSmall = BaseMaterialTypography.labelSmall.tuned()
+    )
+}
+
+val AppTypography = buildTypographyWithFont(OutfitFontFamily)
+val MusicPlayerTypography = buildTypographyWithFont(GlimpseFontFamily, letterSpacingDeltaSp = -0.45f)
 
 @Composable
 fun GlimpseTheme(
@@ -793,7 +802,8 @@ fun GlassCircleButton(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     tint: Color? = null,
-    useSceneBackdrop: Boolean = false
+    useSceneBackdrop: Boolean = false,
+    iconRotation: Float = 0f
 ) {
     val p = LocalGlimpsePalette.current
     val m = LocalGlimpseMetrics.current
@@ -815,7 +825,9 @@ fun GlassCircleButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint ?: p.ink,
-                modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+                modifier = Modifier
+                    .size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+                    .graphicsLayer { rotationZ = iconRotation }
             )
             LiquidGlassRimOverlay(
                 shape = CircleShape,
@@ -846,7 +858,9 @@ fun GlassCircleButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint ?: p.ink,
-                modifier = Modifier.size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+                modifier = Modifier
+                    .size((if (size >= 46.dp) 22.dp else 19.dp) * m.scale)
+                    .graphicsLayer { rotationZ = iconRotation }
             )
             LiquidGlassRimOverlay(
                 shape = CircleShape,

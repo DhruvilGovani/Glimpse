@@ -51,7 +51,7 @@ enum class AppFont(val key: String, val label: String) {
 
     companion object {
         fun fromKey(k: String?): AppFont =
-            entries.firstOrNull { it.key == k } ?: PlusJakartaSans
+            entries.firstOrNull { it.key == k } ?: Outfit
     }
 }
 
@@ -232,7 +232,7 @@ data class AppSettings(
     val glassOpacity: Float = 0.36f,
     val glassRefraction: Float = 0.85f,
     val cornerStyle: CornerStyle = CornerStyle.Balanced,
-    val appFont: AppFont = AppFont.PlusJakartaSans,
+    val appFont: AppFont = AppFont.Outfit,
     val customFontPath: String? = null,
     val customFontName: String? = null,
     val defaultTab: Int = 0,

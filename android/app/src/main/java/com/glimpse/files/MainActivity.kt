@@ -17,6 +17,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -367,9 +369,23 @@ fun GlimpseAppRoot(
                                 onClick = { vm.openOverlay(OverlayScreen.Search) }
                             )
                         } else {
+                            val homeRefreshSpin = remember { Animatable(0f) }
+                            LaunchedEffect(vm.isRefreshingStorage) {
+                                if (vm.isRefreshingStorage) {
+                                    while (true) {
+                                        homeRefreshSpin.animateTo(
+                                            targetValue = homeRefreshSpin.value + 360f,
+                                            animationSpec = tween(durationMillis = 760, easing = LinearEasing)
+                                        )
+                                    }
+                                } else {
+                                    homeRefreshSpin.snapTo(homeRefreshSpin.value % 360f)
+                                }
+                            }
                             GlassCircleButton(
                                 icon = BrokenIcons.Refresh,
                                 contentDescription = str.refreshStorageDesc,
+                                iconRotation = homeRefreshSpin.value,
                                 onClick = { vm.refreshStorageValues() }
                             )
                         }

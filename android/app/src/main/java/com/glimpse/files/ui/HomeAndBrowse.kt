@@ -629,41 +629,73 @@ private fun CustomizeShortcutsSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = str.customizeShortcutsTitle,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = p.ink
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(p.accentSoft)
                             .border(1.dp, p.accent, CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = "${selectedKeys.size} / 8",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = p.accent
+                            color = p.accent,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.resetHomeShortcuts() }) {
-                        Text(str.reset, fontSize = 13.sp, color = p.muted)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = { vm.resetHomeShortcuts() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = str.reset,
+                            fontSize = 13.sp,
+                            color = p.muted,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
-                    TextButton(onClick = onDismiss) {
-                        Text(str.done, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(p.accentSoft)
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = str.done,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -687,15 +719,12 @@ private fun CustomizeShortcutsSheet(
                     val activeIndex = selectedKeys.indexOf(itemKey.key)
                     val isSelected = activeIndex >= 0
 
-                    val subtitle = when (itemKey) {
+                    val subtitle: String? = when (itemKey) {
                         HomeShortcutKey.LargeFiles -> str.filesOver(formatLargeFileThreshold(vm.settings.largeFileMinMb))
                         HomeShortcutKey.RecycleBin -> str.itemsInBin(vm.trashItems.size)
-                        HomeShortcutKey.FtpServer -> if (vm.ftpRunning) str.ftpRunningDesc else str.wirelessWifiTransferSub
-                        HomeShortcutKey.WebShare -> if (vm.webShareRunning) str.webShareRunningDesc else str.webShareStoppedDesc
-                        HomeShortcutKey.ThisWeek -> str.modifiedIn7DaysSub
-                        HomeShortcutKey.Compress -> str.toolCompressSub
-                        HomeShortcutKey.More -> str.allExtraToolsSub
-                        else -> str.quickCategoryShortcutSub
+                        HomeShortcutKey.FtpServer -> if (vm.ftpRunning) str.ftpRunningDesc else null
+                        HomeShortcutKey.WebShare -> if (vm.webShareRunning) str.webShareRunningDesc else null
+                        else -> null
                     }
 
                     GlassCard(
@@ -707,7 +736,7 @@ private fun CustomizeShortcutsSheet(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
@@ -715,7 +744,7 @@ private fun CustomizeShortcutsSheet(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(42.dp * m.scale)
+                                    .size(40.dp * m.scale)
                                     .clip(CircleShape)
                                     .background(spec.color.copy(alpha = if (p.isDark) 0.20f else 0.14f))
                                     .border(1.dp, spec.color.copy(alpha = 0.45f), CircleShape)
@@ -724,7 +753,7 @@ private fun CustomizeShortcutsSheet(
                                     imageVector = spec.icon,
                                     contentDescription = spec.label,
                                     tint = spec.color,
-                                    modifier = Modifier.size(21.dp * m.scale)
+                                    modifier = Modifier.size(20.dp * m.scale)
                                 )
                             }
 
@@ -737,13 +766,15 @@ private fun CustomizeShortcutsSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = subtitle,
-                                    fontSize = 11.sp,
-                                    color = p.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (subtitle != null) {
+                                    Text(
+                                        text = subtitle,
+                                        fontSize = 11.sp,
+                                        color = p.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             if (isSelected) {
@@ -921,15 +952,20 @@ fun BrowseTabContent(
                         }
                     }
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                val folderName = vm.currentPath.lastOrNull() ?: "archive"
                                 vm.zipDialogTarget = vm.currentPath to emptyList()
                             }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text(str.compressBtn, fontWeight = FontWeight.SemiBold, color = p.accent)
+                        Icon(
+                            imageVector = BrokenIcons.Archive,
+                            contentDescription = str.compressBtn,
+                            tint = p.accent,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             }
