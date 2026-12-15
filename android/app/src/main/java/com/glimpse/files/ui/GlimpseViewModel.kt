@@ -104,9 +104,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var customWallpaperBitmap by mutableStateOf<Bitmap?>(null)
     var activeTab by mutableStateOf(settings.defaultTab) // 0 = Home, 1 = Browse
 
-    var storageInfo by mutableStateOf<StorageInfo?>(null)
+    var storageInfo by mutableStateOf(repo.getFastStorageSummary())
     var storageInsights by mutableStateOf(StorageInsightsSummary())
     var isLoadingStorageInsights by mutableStateOf(false)
+    var isScanningStorageBreakdown by mutableStateOf(false)
     var recentFiles by mutableStateOf<List<FileItem>>(emptyList())
 
     // Browse state & preserved scroll states (survive preview open/exit and tab switches)
@@ -159,6 +160,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var isRefreshingStorage by mutableStateOf(false)
 
     private var archiveJob: Job? = null
+    private var storageBreakdownJob: Job? = null
     @Volatile
     private var archiveCancelled = false
 
@@ -649,9 +651,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             hasAccess = granted
             if (granted) {
                 if (usageNewlyGranted) {
-                    viewModelScope.launch {
-                        storageInfo = repo.getStorageInfo()
-                    }
+                    refreshStorageBreakdown(updateFastFirst = true)
                     if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
                         loadStorageInsights(refreshVolumes = false)
                     }
@@ -661,12 +661,31 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun refreshStorageBreakdown(updateFastFirst: Boolean = true) {
+        if (updateFastFirst) {
+            repo.getFastStorageSummary()?.let { fast ->
+                storageInfo = storageInfo?.copy(
+                    totalBytes = fast.totalBytes,
+                    usedBytes = fast.usedBytes,
+                    hasRestrictedStorageAccess = fast.hasRestrictedStorageAccess
+                ) ?: fast
+            }
+        }
+        storageBreakdownJob?.cancel()
+        isScanningStorageBreakdown = true
+        storageBreakdownJob = viewModelScope.launch {
+            try {
+                storageInfo = repo.getStorageInfo()
+            } finally {
+                isScanningStorageBreakdown = false
+            }
+        }
+    }
+
     fun refreshAll() {
         hasAccess = repo.hasAllFilesAccess()
+        refreshStorageBreakdown(updateFastFirst = true)
         if (!hasAccess) return
-        viewModelScope.launch {
-            storageInfo = repo.getStorageInfo()
-        }
         viewModelScope.launch {
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
         }
@@ -677,34 +696,47 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         hasAccess = repo.hasAllFilesAccess()
         if (!hasAccess || isRefreshingStorage) return
         isRefreshingStorage = true
+        isScanningStorageBreakdown = true
         lastQuietRefreshMs = System.currentTimeMillis()
+        repo.getFastStorageSummary()?.let { fast ->
+            storageInfo = storageInfo?.copy(
+                totalBytes = fast.totalBytes,
+                usedBytes = fast.usedBytes,
+                hasRestrictedStorageAccess = fast.hasRestrictedStorageAccess
+            ) ?: fast
+        }
         viewModelScope.launch {
-            storageInfo = repo.getStorageInfo()
-            recentFiles = repo.getByCategory(FileCategory.Recent, 15)
-            val rawBrowse = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
-            browseItems = sortFiles(rawBrowse, settings.sortMode)
-            if (settings.computeFolderSizes && currentPath.firstOrNull() != ROOT_PATH_SENTINEL) {
-                val sizes = repo.calculateFolderSizes(currentPath, isShizukuActive)
-                if (sizes.isNotEmpty()) {
-                    browseItems = browseItems.map { item ->
-                        if (item.isDir && sizes.containsKey(item.name)) {
-                            item.copy(computedDirSize = sizes[item.name])
-                        } else item
+            try {
+                storageInfo = repo.getStorageInfo()
+                isScanningStorageBreakdown = false
+                recentFiles = repo.getByCategory(FileCategory.Recent, 15)
+                val rawBrowse = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
+                browseItems = sortFiles(rawBrowse, settings.sortMode)
+                if (settings.computeFolderSizes && currentPath.firstOrNull() != ROOT_PATH_SENTINEL) {
+                    val sizes = repo.calculateFolderSizes(currentPath, isShizukuActive)
+                    if (sizes.isNotEmpty()) {
+                        browseItems = browseItems.map { item ->
+                            if (item.isDir && sizes.containsKey(item.name)) {
+                                item.copy(computedDirSize = sizes[item.name])
+                            } else item
+                        }
                     }
                 }
+                val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
+                for (cat in openCategories) {
+                    val limit = if (cat == FileCategory.Recent) 250 else 400
+                    val rawCat = repo.getByCategory(cat, limit)
+                    categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
+                }
+                thumbCacheBytes = repo.getThumbCacheBytes()
+                val summary = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
+                storageInsights = summary
+                trashItems = repo.listTrash(settings.binRetentionDays)
+                showToast(strings.toastStorageRefreshed)
+            } finally {
+                isScanningStorageBreakdown = false
+                isRefreshingStorage = false
             }
-            val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
-            for (cat in openCategories) {
-                val limit = if (cat == FileCategory.Recent) 250 else 400
-                val rawCat = repo.getByCategory(cat, limit)
-                categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
-            }
-            thumbCacheBytes = repo.getThumbCacheBytes()
-            val summary = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
-            storageInsights = summary
-            trashItems = repo.listTrash(settings.binRetentionDays)
-            isRefreshingStorage = false
-            showToast(strings.toastStorageRefreshed)
         }
     }
 
@@ -712,13 +744,19 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         if (!hasAccess) return
         viewModelScope.launch {
             isLoadingStorageInsights = true
-            if (refreshVolumes) {
-                storageInfo = repo.getStorageInfo()
+            try {
+                if (refreshVolumes || storageInfo?.slices?.isEmpty() != false) {
+                    isScanningStorageBreakdown = true
+                    storageInfo = repo.getStorageInfo()
+                    isScanningStorageBreakdown = false
+                }
+                thumbCacheBytes = repo.getThumbCacheBytes()
+                storageInsights = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
+                trashItems = repo.listTrash(settings.binRetentionDays)
+            } finally {
+                isScanningStorageBreakdown = false
+                isLoadingStorageInsights = false
             }
-            thumbCacheBytes = repo.getThumbCacheBytes()
-            storageInsights = repo.getStorageInsights(settings.largeFileMinMb, settings.binRetentionDays)
-            trashItems = repo.listTrash(settings.binRetentionDays)
-            isLoadingStorageInsights = false
         }
     }
 
@@ -880,7 +918,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 loadTrash()
             }
             OverlayScreen.StorageAnalytics -> {
-                loadStorageInsights(refreshVolumes = storageInfo == null)
+                loadStorageInsights(refreshVolumes = storageInfo?.slices?.isEmpty() != false)
             }
             is OverlayScreen.ZipInspector -> {
                 loadArchiveEntries(screen.item, password = null)

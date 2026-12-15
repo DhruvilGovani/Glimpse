@@ -1,9 +1,16 @@
 package com.glimpse.files.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,8 +64,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -253,12 +263,40 @@ fun HomeTabContent(
                                         )
                                     )
                             )
+                            if (vm.isRefreshingStorage) {
+                                val shimmerTransition = rememberInfiniteTransition(label = "storageRefreshShimmer")
+                                val shimmerFrac by shimmerTransition.animateFloat(
+                                    initialValue = -0.35f,
+                                    targetValue = 1.35f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(durationMillis = 920, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Restart
+                                    ),
+                                    label = "shimmerX"
+                                )
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val bandW = size.width * 0.34f
+                                    val startX = shimmerFrac * size.width - bandW * 0.5f
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.White.copy(alpha = 0.45f),
+                                                Color.Transparent
+                                            ),
+                                            startX = startX,
+                                            endX = startX + bandW
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
 
                     val pieBtnSize = 44.dp * elemScale
                     val pieShape = RoundedCornerShape(15.dp)
                     val pieInteraction = remember { MutableInteractionSource() }
+                    val showSliceSpinner = vm.isScanningStorageBreakdown || vm.isRefreshingStorage
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -278,6 +316,39 @@ fun HomeTabContent(
                             highDetailDispersion = false,
                             modifier = Modifier.matchParentSize()
                         )
+                        if (showSliceSpinner) {
+                            val spinTransition = rememberInfiniteTransition(label = "pieScanArc")
+                            val spinAngle by spinTransition.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 360f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 920, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Restart
+                                ),
+                                label = "pieSpinAngle"
+                            )
+                            Canvas(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .padding(3.dp)
+                            ) {
+                                val strokePx = 2.dp.toPx()
+                                drawArc(
+                                    color = p.accent.copy(alpha = 0.16f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = strokePx)
+                                )
+                                drawArc(
+                                    color = p.accent,
+                                    startAngle = spinAngle,
+                                    sweepAngle = 105f,
+                                    useCenter = false,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
                         Icon(
                             imageVector = BrokenIcons.PieChart,
                             contentDescription = "Storage analytics",

@@ -736,6 +736,23 @@ class FileRepository(private val ctx: Context) {
         return total to 0L
     }
 
+    fun getFastStorageSummary(): StorageInfo? {
+        return try {
+            val st = StatFs(root.path)
+            val total = advertisedCapacity(st.totalBytes)
+            val used = maxOf(0L, total - st.availableBytes)
+            StorageInfo(
+                totalBytes = total,
+                usedBytes = used,
+                slices = emptyList(),
+                appCacheBytes = 0L,
+                hasRestrictedStorageAccess = hasUsageStatsPermission()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun getStorageInfo(): StorageInfo = withContext(Dispatchers.IO) {
         val st = StatFs(root.path)
         val total = advertisedCapacity(st.totalBytes)

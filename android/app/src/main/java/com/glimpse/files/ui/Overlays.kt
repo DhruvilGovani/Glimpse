@@ -597,21 +597,23 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
     }
 
     val sweepAnim = remember { Animatable(0f) }
-    LaunchedEffect(info) {
-        sweepAnim.snapTo(0f)
-        sweepAnim.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessVeryLow
+    LaunchedEffect(orderedSlices.isNotEmpty(), orderedSlices.firstOrNull()?.bytes, vm.hasUsageStatsAccess) {
+        if (orderedSlices.isNotEmpty()) {
+            sweepAnim.snapTo(0f)
+            sweepAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessVeryLow
+                )
             )
-        )
+        }
     }
     val sweepProgress = sweepAnim.value
 
     val refreshSpin = remember { Animatable(0f) }
-    LaunchedEffect(vm.isRefreshingStorage || vm.isLoadingStorageInsights) {
-        if (vm.isRefreshingStorage || vm.isLoadingStorageInsights) {
+    LaunchedEffect(vm.isRefreshingStorage || vm.isLoadingStorageInsights || vm.isScanningStorageBreakdown || donutSlices.isEmpty()) {
+        if (vm.isRefreshingStorage || vm.isLoadingStorageInsights || vm.isScanningStorageBreakdown || donutSlices.isEmpty()) {
             while (true) {
                 refreshSpin.animateTo(
                     targetValue = refreshSpin.value + 360f,
@@ -760,29 +762,40 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                             .clip(CircleShape)
                             .background(p.ink.copy(alpha = if (p.isDark) 0.10f else 0.08f))
                     ) {
-                        val animatedUsedFraction = ((usedBytes.toDouble() / totalBytes.toDouble()).toFloat() * sweepProgress)
-                            .coerceIn(0f, 1f)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            donutSlices.forEach { slice ->
-                                val w = ((slice.bytes.toDouble() / donutTotalBytes.toDouble()).toFloat() * animatedUsedFraction)
-                                    .coerceIn(0f, 1f)
-                                if (w > 0.004f) {
-                                    val isDimmed = selectedSliceName != null && selectedSliceName != slice.name
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(w)
-                                            .fillMaxHeight()
-                                            .clip(CircleShape)
-                                            .background(Color(slice.colorHex).copy(alpha = if (isDimmed) 0.35f else 1f))
-                                    )
+                        if (donutSlices.isEmpty()) {
+                            val fallbackFrac = (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fallbackFrac)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(p.accent.copy(alpha = 0.65f))
+                            )
+                        } else {
+                            val animatedUsedFraction = ((usedBytes.toDouble() / totalBytes.toDouble()).toFloat() * sweepProgress)
+                                .coerceIn(0f, 1f)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                donutSlices.forEach { slice ->
+                                    val w = ((slice.bytes.toDouble() / donutTotalBytes.toDouble()).toFloat() * animatedUsedFraction)
+                                        .coerceIn(0f, 1f)
+                                    if (w > 0.004f) {
+                                        val isDimmed = selectedSliceName != null && selectedSliceName != slice.name
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(w)
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(Color(slice.colorHex).copy(alpha = if (isDimmed) 0.35f else 1f))
+                                        )
+                                    }
                                 }
-                            }
-                            val freeWeight = (1f - animatedUsedFraction).coerceAtLeast(0f)
-                            if (freeWeight > 0.004f) {
-                                Spacer(Modifier.weight(freeWeight))
+                                val freeWeight = (1f - animatedUsedFraction).coerceAtLeast(0f)
+                                if (freeWeight > 0.004f) {
+                                    Spacer(Modifier.weight(freeWeight))
+                                }
                             }
                         }
                     }
@@ -850,6 +863,18 @@ fun StorageAnalyticsOverlayScreen(vm: GlimpseViewModel) {
                                 size = arcSize,
                                 style = Stroke(width = baseStroke, cap = StrokeCap.Round)
                             )
+
+                            if (donutSlices.isEmpty()) {
+                                drawArc(
+                                    color = p.accent.copy(alpha = 0.85f),
+                                    startAngle = refreshSpin.value - 90f,
+                                    sweepAngle = 88f,
+                                    useCenter = false,
+                                    topLeft = arcTopLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = baseStroke, cap = StrokeCap.Round)
+                                )
+                            }
 
                             var startAngle = -90f
                             donutSlices.forEach { slice ->
