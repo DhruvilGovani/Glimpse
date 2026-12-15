@@ -55,6 +55,22 @@ enum class AppFont(val key: String, val label: String) {
     }
 }
 
+enum class AppIconVariant(
+    val key: String,
+    val aliasClassName: String
+) {
+    Default("default", "com.glimpse.files.MainActivityDefault"),
+    Frosted("frosted", "com.glimpse.files.MainActivityFrosted"),
+    Sunset("sunset", "com.glimpse.files.MainActivitySunset"),
+    Emerald("emerald", "com.glimpse.files.MainActivityEmerald"),
+    Mono("mono", "com.glimpse.files.MainActivityMono");
+
+    companion object {
+        fun fromKey(k: String?): AppIconVariant =
+            entries.firstOrNull { it.key == k } ?: Default
+    }
+}
+
 enum class ExitBehavior(val key: String) {
     Direct("direct"),
     DoublePress("double"),
@@ -233,6 +249,7 @@ data class AppSettings(
     val glassRefraction: Float = 0.85f,
     val cornerStyle: CornerStyle = CornerStyle.Balanced,
     val appFont: AppFont = AppFont.Outfit,
+    val appIcon: AppIconVariant = AppIconVariant.Default,
     val customFontPath: String? = null,
     val customFontName: String? = null,
     val defaultTab: Int = 0,

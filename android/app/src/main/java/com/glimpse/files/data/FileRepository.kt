@@ -197,6 +197,7 @@ class FileRepository(private val ctx: Context) {
             glassRefraction = prefs.getFloat("glass_refraction", 0.85f).coerceIn(0f, 1.25f),
             cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
             appFont = AppFont.fromKey(fontKey),
+            appIcon = AppIconVariant.fromKey(prefs.getString("app_icon", AppIconVariant.Default.key)),
             customFontPath = prefs.getString("custom_font_path", null),
             customFontName = prefs.getString("custom_font_name", null),
             defaultTab = prefs.getInt("default_tab", 0).coerceIn(0, 1),
@@ -286,6 +287,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("liquid_glass_migrated_v1", true)
             .putString("corner_style", s.cornerStyle.key)
             .putString("app_font", s.appFont.key)
+            .putString("app_icon", s.appIcon.key)
             .putString("custom_font_path", s.customFontPath)
             .putString("custom_font_name", s.customFontName)
             .putInt("default_tab", s.defaultTab)

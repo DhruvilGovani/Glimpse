@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.ClipData
@@ -107,6 +108,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import com.glimpse.files.data.AppFont
+import com.glimpse.files.data.AppIconVariant
 import com.glimpse.files.data.AppLanguage
 import com.glimpse.files.data.AppStrings
 import com.glimpse.files.data.AppUpdateManager
@@ -2646,6 +2648,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showRomanizeSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
+    var showIconSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSection != null) {
         activeSection = null
@@ -2840,6 +2843,35 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     Icon(
                                         imageVector = BrokenIcons.ChevronRight,
                                         contentDescription = str.chooseAppFontDesc,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showIconSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    AppIconPreviewBadge(variant = s.appIcon, size = 34.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.appIconTitle, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.appIconLabel(s.appIcon),
+                                            fontSize = 12.sp,
+                                            color = p.accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.appIconTitle,
                                         tint = p.muted,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -3884,6 +3916,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     vm.clearCustomFont()
                 },
                 onDismiss = { showFontSheet = false }
+            )
+        }
+
+        if (showIconSheet) {
+            AppIconBottomSheet(
+                currentIcon = s.appIcon,
+                onSelectIcon = { variant ->
+                    vm.selectAppIcon(variant)
+                    showIconSheet = false
+                },
+                onDismiss = { showIconSheet = false }
             )
         }
     }
@@ -5160,6 +5203,194 @@ private fun AppLanguageBottomSheet(
                             )
                         }
                     }
+                    if (selected) {
+                        Icon(
+                            imageVector = BrokenIcons.Check,
+                            contentDescription = str.selectedLabel,
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+private data class AppIconVisualPalette(
+    val bgColors: List<Color>,
+    val fgStart: Color,
+    val fgEnd: Color,
+    val stroke: Color,
+    val flap: Color
+)
+
+private fun appIconVisualPalette(variant: AppIconVariant): AppIconVisualPalette = when (variant) {
+    AppIconVariant.Default -> AppIconVisualPalette(
+        bgColors = listOf(Color(0xFF0E1F4A), Color(0xFF251A5E), Color(0xFF07404A)),
+        fgStart = Color(0x8838BDF8),
+        fgEnd = Color(0x55818CF8),
+        stroke = Color(0xCCFFFFFF),
+        flap = Color(0x33FFFFFF)
+    )
+    AppIconVariant.Frosted -> AppIconVisualPalette(
+        bgColors = listOf(Color(0xFFF0F7FF), Color(0xFFD6EBFF), Color(0xFFE2DAFF)),
+        fgStart = Color(0xAA0EA5E9),
+        fgEnd = Color(0x886366F1),
+        stroke = Color(0xE6FFFFFF),
+        flap = Color(0x55FFFFFF)
+    )
+    AppIconVariant.Sunset -> AppIconVisualPalette(
+        bgColors = listOf(Color(0xFF3B0A3E), Color(0xFF7A1C4B), Color(0xFFB43F2C)),
+        fgStart = Color(0x99FB923C),
+        fgEnd = Color(0x66F43F5E),
+        stroke = Color(0xDDFDF4FF),
+        flap = Color(0x38FFFFFF)
+    )
+    AppIconVariant.Emerald -> AppIconVisualPalette(
+        bgColors = listOf(Color(0xFF042F2E), Color(0xFF064E3B), Color(0xFF0F3B5C)),
+        fgStart = Color(0x8834D399),
+        fgEnd = Color(0x552DD4BF),
+        stroke = Color(0xCCECFEFF),
+        flap = Color(0x33FFFFFF)
+    )
+    AppIconVariant.Mono -> AppIconVisualPalette(
+        bgColors = listOf(Color(0xFF060608), Color(0xFF16181F), Color(0xFF060608)),
+        fgStart = Color(0x55E2E8F0),
+        fgEnd = Color(0x2294A3B8),
+        stroke = Color(0xE6FFFFFF),
+        flap = Color(0x2EFFFFFF)
+    )
+}
+
+@Composable
+private fun AppIconPreviewBadge(
+    variant: AppIconVariant,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val spec = remember(variant) { appIconVisualPalette(variant) }
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .border(0.8.dp, Color.White.copy(alpha = 0.25f), shape)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            fun sx(v: Float): Float = ((v - 18f) / 72f) * w
+            fun sy(v: Float): Float = ((v - 18f) / 72f) * h
+
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = spec.bgColors,
+                    start = Offset.Zero,
+                    end = Offset(w, h)
+                )
+            )
+
+            val outer = Path().apply {
+                moveTo(sx(30f), sy(38f))
+                cubicTo(sx(30f), sy(34.7f), sx(32.7f), sy(32f), sx(36f), sy(32f))
+                lineTo(sx(48f), sy(32f))
+                lineTo(sx(53f), sy(37f))
+                lineTo(sx(72f), sy(37f))
+                cubicTo(sx(75.3f), sy(37f), sx(78f), sy(39.7f), sx(78f), sy(43f))
+                lineTo(sx(78f), sy(70f))
+                cubicTo(sx(78f), sy(73.3f), sx(75.3f), sy(76f), sx(72f), sy(76f))
+                lineTo(sx(36f), sy(76f))
+                cubicTo(sx(32.7f), sy(76f), sx(30f), sy(73.3f), sx(30f), sy(70f))
+                close()
+            }
+            drawPath(
+                path = outer,
+                brush = Brush.linearGradient(
+                    colors = listOf(spec.fgStart, spec.fgEnd),
+                    start = Offset(sx(30f), sy(32f)),
+                    end = Offset(sx(78f), sy(76f))
+                )
+            )
+            drawPath(
+                path = outer,
+                color = spec.stroke,
+                style = Stroke(width = (w * 2.2f / 72f).coerceAtLeast(1.2f))
+            )
+
+            val flap = Path().apply {
+                moveTo(sx(34f), sy(46f))
+                lineTo(sx(74f), sy(46f))
+                cubicTo(sx(76.2f), sy(46f), sx(78f), sy(47.8f), sx(78f), sy(50f))
+                lineTo(sx(78f), sy(70f))
+                cubicTo(sx(78f), sy(73.3f), sx(75.3f), sy(76f), sx(72f), sy(76f))
+                lineTo(sx(36f), sy(76f))
+                cubicTo(sx(32.7f), sy(76f), sx(30f), sy(73.3f), sx(30f), sy(70f))
+                lineTo(sx(30f), sy(50f))
+                cubicTo(sx(30f), sy(47.8f), sx(31.8f), sy(46f), sx(34f), sy(46f))
+                close()
+            }
+            drawPath(path = flap, color = spec.flap)
+        }
+    }
+}
+
+@Composable
+private fun AppIconBottomSheet(
+    currentIcon: AppIconVariant,
+    onSelectIcon: (AppIconVariant) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+
+    FrostedGlassBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = str.appIconTitle,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.ink
+            )
+            Text(
+                text = str.appIconSheetDesc,
+                fontSize = 12.sp,
+                color = p.muted,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+
+            AppIconVariant.entries.forEach { variant ->
+                val selected = currentIcon == variant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) p.accentSoft else Color(0x1C808080))
+                        .border(
+                            width = if (selected) 1.2.dp else 1.dp,
+                            color = if (selected) p.accent else p.cardBorder,
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                        .clickable { onSelectIcon(variant) }
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                ) {
+                    AppIconPreviewBadge(variant = variant, size = 44.dp)
+                    Text(
+                        text = str.appIconLabel(variant),
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) p.accent else p.ink,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (selected) {
                         Icon(
                             imageVector = BrokenIcons.Check,

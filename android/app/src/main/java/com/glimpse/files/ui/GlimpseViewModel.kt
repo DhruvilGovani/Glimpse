@@ -1,7 +1,9 @@
 package com.glimpse.files.ui
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.glimpse.files.data.AppFont
+import com.glimpse.files.data.AppIconVariant
 import com.glimpse.files.data.AppLanguage
 import com.glimpse.files.data.AppReleaseInfo
 import com.glimpse.files.data.AppSettings
@@ -842,6 +845,30 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         updateSettings(settings.copy(appFont = font))
         val name = if (font == AppFont.Custom) settings.customFontName ?: font.label else font.label
         showToast(strings.toastFontSet(name))
+    }
+
+    fun selectAppIcon(variant: AppIconVariant) {
+        updateSettings(settings.copy(appIcon = variant))
+        try {
+            val appCtx = getApplication<Application>()
+            val pm = appCtx.packageManager
+            val pkg = appCtx.packageName
+            pm.setComponentEnabledSetting(
+                ComponentName(pkg, variant.aliasClassName),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            AppIconVariant.entries.forEach { other ->
+                if (other != variant) {
+                    pm.setComponentEnabledSetting(
+                        ComponentName(pkg, other.aliasClassName),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        showToast(strings.toastAppIconChanged)
     }
 
     fun importCustomFontFromUri(uri: Uri) {

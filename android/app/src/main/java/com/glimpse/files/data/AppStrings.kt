@@ -892,6 +892,21 @@ class AppStrings(
     val recentStyleCoverFlow: String get() = s("recentStyleCoverFlow")
     val recentStyleSideBySide: String get() = s("recentStyleSideBySide")
     val recentsCardLabel: String get() = s("recentsCardLabel")
+    val appIconTitle: String get() = s("appIconTitle")
+    val appIconSheetDesc: String get() = s("appIconSheetDesc")
+    val iconAuroraDefault: String get() = s("iconAuroraDefault")
+    val iconFrostedPearl: String get() = s("iconFrostedPearl")
+    val iconCrimsonSunset: String get() = s("iconCrimsonSunset")
+    val iconEmeraldMist: String get() = s("iconEmeraldMist")
+    val iconObsidianMono: String get() = s("iconObsidianMono")
+    val toastAppIconChanged: String get() = s("toastAppIconChanged")
+    fun appIconLabel(v: AppIconVariant): String = when (v) {
+        AppIconVariant.Default -> iconAuroraDefault
+        AppIconVariant.Frosted -> iconFrostedPearl
+        AppIconVariant.Sunset -> iconCrimsonSunset
+        AppIconVariant.Emerald -> iconEmeraldMist
+        AppIconVariant.Mono -> iconObsidianMono
+    }
     fun categoryLabel(cat: FileCategory): String = when (cat) {
         FileCategory.Images -> catImages
         FileCategory.Videos -> catVideos
@@ -1986,6 +2001,14 @@ private val EnglishMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Side-by-side")
         put("recentsCardLabel", "Recents")
+        put("appIconTitle", "App icon")
+        put("appIconSheetDesc", "Choose a liquid-glass launcher icon theme")
+        put("iconAuroraDefault", "Aurora Glass (Default)")
+        put("iconFrostedPearl", "Frosted Pearl")
+        put("iconCrimsonSunset", "Crimson Sunset")
+        put("iconEmeraldMist", "Emerald Mist")
+        put("iconObsidianMono", "Obsidian Mono")
+        put("toastAppIconChanged", "App icon updated")
     }
 }
 
@@ -2822,6 +2845,14 @@ private val HindiMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "कवर-फ़्लो")
         put("recentStyleSideBySide", "साइड-बाय-साइड")
         put("recentsCardLabel", "रीसेंट्स")
+        put("appIconTitle", "ऐप आइकन")
+        put("appIconSheetDesc", "लिक्विड-ग्लास लॉन्चर आइकन थीम चुनें")
+        put("iconAuroraDefault", "ऑरोरा ग्लास (डिफ़ॉल्ट)")
+        put("iconFrostedPearl", "फ्रॉस्टेड पर्ल")
+        put("iconCrimsonSunset", "क्रिमसन सनसेट")
+        put("iconEmeraldMist", "एमराल्ड मिस्ट")
+        put("iconObsidianMono", "ऑब्सिडियन मोनो")
+        put("toastAppIconChanged", "ऐप आइकन अपडेट हो गया")
     }
 }
 
@@ -3658,6 +3689,14 @@ private val SpanishMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Lado a lado")
         put("recentsCardLabel", "Recientes")
+        put("appIconTitle", "Icono de la app")
+        put("appIconSheetDesc", "Elige un tema de icono Liquid Glass")
+        put("iconAuroraDefault", "Aurora Glass (Predeterminado)")
+        put("iconFrostedPearl", "Perla esmerilada")
+        put("iconCrimsonSunset", "Atardecer carmesí")
+        put("iconEmeraldMist", "Niebla esmeralda")
+        put("iconObsidianMono", "Obsidiana mono")
+        put("toastAppIconChanged", "Icono de la app actualizado")
     }
 }
 
@@ -4494,6 +4533,14 @@ private val FrenchMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Côte à côte")
         put("recentsCardLabel", "Récents")
+        put("appIconTitle", "Icône de l'app")
+        put("appIconSheetDesc", "Choisissez un thème d'icône Liquid Glass")
+        put("iconAuroraDefault", "Aurora Glass (Par défaut)")
+        put("iconFrostedPearl", "Perle givrée")
+        put("iconCrimsonSunset", "Crépuscule pourpre")
+        put("iconEmeraldMist", "Brume émeraude")
+        put("iconObsidianMono", "Obsidienne mono")
+        put("toastAppIconChanged", "Icône de l'app mise à jour")
     }
 }
 
@@ -5330,6 +5377,14 @@ private val GermanMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Nebeneinander")
         put("recentsCardLabel", "Zuletzt")
+        put("appIconTitle", "App-Symbol")
+        put("appIconSheetDesc", "Wähle ein Liquid-Glass-Symbolthema")
+        put("iconAuroraDefault", "Aurora Glass (Standard)")
+        put("iconFrostedPearl", "Eisperle")
+        put("iconCrimsonSunset", "Abendrot")
+        put("iconEmeraldMist", "Smaragdnebel")
+        put("iconObsidianMono", "Obsidian Mono")
+        put("toastAppIconChanged", "App-Symbol aktualisiert")
     }
 }
 
@@ -6166,6 +6221,14 @@ private val PortugueseMap: Map<String, String> by lazy {
         put("recentStyleCoverFlow", "Cover-Flow")
         put("recentStyleSideBySide", "Lado a lado")
         put("recentsCardLabel", "Recentes")
+        put("appIconTitle", "Ícone do app")
+        put("appIconSheetDesc", "Escolha um tema Liquid Glass para o ícone")
+        put("iconAuroraDefault", "Aurora Glass (Padrão)")
+        put("iconFrostedPearl", "Pérola fosca")
+        put("iconCrimsonSunset", "Pôr do sol carmesim")
+        put("iconEmeraldMist", "Névoa esmeralda")
+        put("iconObsidianMono", "Obsidiana mono")
+        put("toastAppIconChanged", "Ícone do app atualizado")
     }
 }
 
