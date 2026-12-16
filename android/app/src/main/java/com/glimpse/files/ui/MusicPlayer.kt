@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -343,6 +344,105 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     )
 }
 
+private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val window = radius * 2 + 1
+    for (y in 0 until h) {
+        val rowOff = y * w
+        var sumR = 0
+        var sumG = 0
+        var sumB = 0
+        for (dx in -radius..radius) {
+            val sx = dx.coerceIn(0, w - 1)
+            val c = src[rowOff + sx]
+            sumR += (c ushr 16) and 0xFF
+            sumG += (c ushr 8) and 0xFF
+            sumB += c and 0xFF
+        }
+        for (x in 0 until w) {
+            dst[rowOff + x] = (0xFF shl 24) or
+                ((sumR / window) shl 16) or
+                ((sumG / window) shl 8) or
+                (sumB / window)
+            val leftX = (x - radius).coerceIn(0, w - 1)
+            val rightX = (x + radius + 1).coerceIn(0, w - 1)
+            val cL = src[rowOff + leftX]
+            val cR = src[rowOff + rightX]
+            sumR += ((cR ushr 16) and 0xFF) - ((cL ushr 16) and 0xFF)
+            sumG += ((cR ushr 8) and 0xFF) - ((cL ushr 8) and 0xFF)
+            sumB += (cR and 0xFF) - (cL and 0xFF)
+        }
+    }
+}
+
+private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val window = radius * 2 + 1
+    for (x in 0 until w) {
+        var sumR = 0
+        var sumG = 0
+        var sumB = 0
+        for (dy in -radius..radius) {
+            val sy = dy.coerceIn(0, h - 1)
+            val c = src[sy * w + x]
+            sumR += (c ushr 16) and 0xFF
+            sumG += (c ushr 8) and 0xFF
+            sumB += c and 0xFF
+        }
+        for (y in 0 until h) {
+            dst[y * w + x] = (0xFF shl 24) or
+                ((sumR / window) shl 16) or
+                ((sumG / window) shl 8) or
+                (sumB / window)
+            val topY = (y - radius).coerceIn(0, h - 1)
+            val botY = (y + radius + 1).coerceIn(0, h - 1)
+            val cT = src[topY * w + x]
+            val cB = src[botY * w + x]
+            sumR += ((cB ushr 16) and 0xFF) - ((cT ushr 16) and 0xFF)
+            sumG += ((cB ushr 8) and 0xFF) - ((cT ushr 8) and 0xFF)
+            sumB += (cB and 0xFF) - (cT and 0xFF)
+        }
+    }
+}
+
+private fun buildBlurredArtworkBackdrop(artwork: Bitmap?): Bitmap? {
+    if (artwork == null || artwork.isRecycled || artwork.width <= 0 || artwork.height <= 0) return null
+    val size = 72
+    val scaled = try {
+        Bitmap.createScaledBitmap(artwork, size, size, true)
+    } catch (_: Throwable) {
+        return null
+    }
+    val pixels = IntArray(size * size)
+    scaled.getPixels(pixels, 0, size, 0, 0, size, size)
+    if (scaled !== artwork) scaled.recycle()
+
+    val hsv = FloatArray(3)
+    for (i in pixels.indices) {
+        val c = pixels[i]
+        android.graphics.Color.colorToHSV(c, hsv)
+        hsv[1] = (hsv[1] * 1.22f).coerceIn(0f, 1f)
+        val v = hsv[2]
+        hsv[2] = if (v > 0.65f) {
+            0.65f + (v - 0.65f) * 0.42f
+        } else {
+            v * 0.94f
+        }.coerceIn(0.06f, 0.80f)
+        pixels[i] = android.graphics.Color.HSVToColor(0xFF, hsv)
+    }
+
+    val tmp = IntArray(size * size)
+    val radius = 10
+    repeat(3) {
+        boxBlurHorizontal(pixels, tmp, size, size, radius)
+        boxBlurVertical(tmp, pixels, size, size, radius)
+    }
+
+    return try {
+        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 @Composable
 fun MusicPlayerOverlayScreen(
     item: FileItem,
@@ -373,11 +473,11 @@ fun MusicPlayerOverlayScreen(
     val rawPalette = remember(artwork, vm.settings.accentHue) {
         extractAlbumPalette(artwork, vm.settings.accentHue)
     }
+    val blurredBackdrop = remember(artwork) {
+        buildBlurredArtworkBackdrop(artwork)
+    }
     val baseBg by animateColorAsState(rawPalette.baseBg, tween(520), label = "baseBg")
-    val mesh1 by animateColorAsState(rawPalette.meshColor1, tween(520), label = "mesh1")
-    val mesh2 by animateColorAsState(rawPalette.meshColor2, tween(520), label = "mesh2")
     val mesh3 by animateColorAsState(rawPalette.meshColor3, tween(520), label = "mesh3")
-    val mesh4 by animateColorAsState(rawPalette.meshColor4, tween(520), label = "mesh4")
     val playFill by animateColorAsState(rawPalette.playButtonFill, tween(450), label = "playFill")
     val skipTint by animateColorAsState(rawPalette.skipButtonTint, tween(450), label = "skipTint")
     val accentDot by animateColorAsState(rawPalette.accentDot, tween(450), label = "accentDot")
@@ -491,71 +591,51 @@ fun MusicPlayerOverlayScreen(
                 .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
                 .background(baseBg)
         ) {
-        // Deep smoky backdrop + luminous chromatic glow blobs (rich contrast below cover & in lyrics/queue)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width.coerceAtLeast(1f)
-            val h = size.height.coerceAtLeast(1f)
-            val maxDim = maxOf(w, h)
-
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0.0f to baseBg,
-                    0.46f to baseBg,
-                    1.0f to Color(0xFF0B0A0C)
-                ),
-                size = size
-            )
-            // Mid-Left Warm/Chromatic Bloom (right below cover fade-out)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to mesh3.copy(alpha = 0.62f),
-                    0.38f to mesh3.copy(alpha = 0.28f),
-                    0.74f to mesh3.copy(alpha = 0.06f),
-                    1.0f to Color.Transparent,
-                    center = Offset(w * 0.10f, h * 0.64f),
-                    radius = maxDim * 0.50f
-                ),
-                radius = maxDim * 0.50f,
-                center = Offset(w * 0.10f, h * 0.64f)
-            )
-            // Mid-Right Subtle Accent Depth
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to mesh4.copy(alpha = 0.44f),
-                    0.42f to mesh4.copy(alpha = 0.16f),
-                    1.0f to Color.Transparent,
-                    center = Offset(w * 0.92f, h * 0.58f),
-                    radius = maxDim * 0.45f
-                ),
-                radius = maxDim * 0.45f,
-                center = Offset(w * 0.92f, h * 0.58f)
-            )
-            // Bottom-Left Deep Rich Undertone
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to mesh1.copy(alpha = 0.56f),
-                    0.44f to mesh1.copy(alpha = 0.22f),
-                    1.0f to Color.Transparent,
-                    center = Offset(w * 0.18f, h * 0.94f),
-                    radius = maxDim * 0.48f
-                ),
-                radius = maxDim * 0.48f,
-                center = Offset(w * 0.18f, h * 0.94f)
-            )
-            // Bottom-Right Primary Luminous Glow Hotspot
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to mesh2.copy(alpha = 0.82f),
-                    0.35f to mesh2.copy(alpha = 0.42f),
-                    0.70f to mesh2.copy(alpha = 0.12f),
-                    1.0f to Color.Transparent,
-                    center = Offset(w * 0.84f, h * 0.93f),
-                    radius = maxDim * 0.54f
-                ),
-                radius = maxDim * 0.54f,
-                center = Offset(w * 0.84f, h * 0.93f)
-            )
+        // Blurred artwork backdrop stretching seamlessly from the cover into a softly darkened ambient veil
+        AnimatedContent(
+            targetState = blurredBackdrop,
+            transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(420)) },
+            label = "blurredArtworkBackdrop",
+            modifier = Modifier.fillMaxSize()
+        ) { bgBmp ->
+            if (bgBmp != null && !bgBmp.isRecycled) {
+                Image(
+                    bitmap = bgBmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to baseBg,
+                            0.55f to mesh3.copy(alpha = 0.45f),
+                            1.0f to Color(0xFF0E0E12)
+                        ),
+                        size = size
+                    )
+                }
+            }
         }
+        val bottomScrimAlpha by animateFloatAsState(
+            targetValue = if (playerPage == 0) 0.42f else 0.60f,
+            animationSpec = tween(260),
+            label = "backdropScrimAlpha"
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.38f to Color.Black.copy(alpha = bottomScrimAlpha * 0.36f),
+                        0.60f to Color.Black.copy(alpha = bottomScrimAlpha * 0.78f),
+                        1.00f to Color.Black.copy(alpha = bottomScrimAlpha)
+                    )
+                )
+        )
         // Upper Content Area: Cover View (0) vs Lyrics View (1) vs Queue View (2)
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -768,7 +848,7 @@ fun MusicPlayerOverlayScreen(
             BottomTransportDeck(
                 positionMs = vm.audioPositionMs,
                 durationMs = vm.audioDurationMs,
-                codecSummary = (details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase()).replace("WAV", "FLAC"),
+                codecSummary = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
                 isPlaying = vm.isAudioPlaying,
                 playButtonFill = playFill,
                 playButtonIcon = rawPalette.playButtonIcon,
@@ -2126,7 +2206,7 @@ private fun MusicPlayerMoreSheetContent(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty().replace("WAV", "FLAC"),
+            text = details?.codecSummary?.ifEmpty { track?.ext?.uppercase().orEmpty() }.orEmpty(),
             fontSize = 12.sp,
             color = muted
         )
@@ -2469,7 +2549,7 @@ private fun AudioMetadataDialog(
         if (!details?.composer.isNullOrEmpty()) add(str.fieldComposer to details!!.composer)
         if (!details?.comment.isNullOrEmpty()) add(str.fieldComment to details!!.comment)
         add(str.fieldLyrics to lyricsSummary)
-        add(str.fieldFormat to ((details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()).replace("WAV", "FLAC")))
+        add(str.fieldFormat to (details?.codecSummary?.ifEmpty { item.ext.uppercase() } ?: item.ext.uppercase()))
         add(str.fieldDuration to formatTrackTime(details?.durationMs ?: 0L))
         add(str.fieldFileSize to formatBytes(item.size))
         add(str.fieldLocation to (item.pathSegments.joinToString("/").ifEmpty { str.internalStorage }))

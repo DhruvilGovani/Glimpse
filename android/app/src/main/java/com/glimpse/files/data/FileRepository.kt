@@ -1341,7 +1341,7 @@ class FileRepository(private val ctx: Context) {
 
     suspend fun loadAudioTrackDetails(item: FileItem): AudioTrackDetails = withContext(Dispatchers.IO) {
         val f = resolveItemFile(item)
-        val detailsKey = "${f.canonicalPath}|${f.lastModified()}|${f.length()}"
+        val detailsKey = "v2|${f.canonicalPath}|${f.lastModified()}|${f.length()}"
         audioDetailsCache.get(detailsKey)?.let { cached ->
             return@withContext cached
         }
@@ -1395,9 +1395,11 @@ class FileRepository(private val ctx: Context) {
         if (discNumber.isEmpty()) discNumber = tagExtras.discNumber
         if (composer.isEmpty()) composer = tagExtras.composer
 
-        var codecName = item.ext.uppercase().let { if (it == "WAV") "FLAC" else it }.ifEmpty { "AUDIO" }
+        var codecName = item.ext.uppercase().ifEmpty { "AUDIO" }
         var sampleRateHz = 0
         var pcmBitDepth = 0
+        var extractorPcmBitDepth = 0
+        var extractorBitrateBps = 0L
 
         val extractor = MediaExtractor()
         try {
@@ -1409,18 +1411,26 @@ class FileRepository(private val ctx: Context) {
                     codecName = when (mime.lowercase()) {
                         "audio/flac" -> "FLAC"
                         "audio/mpeg" -> "MP3"
-                        "audio/mp4a-latm" -> if (item.ext == "alac") "ALAC" else "AAC"
+                        "audio/mpeg-l2" -> "MP2"
+                        "audio/alac" -> "ALAC"
+                        "audio/mp4a-latm" -> if (item.ext.equals("alac", true)) "ALAC" else "AAC"
                         "audio/vorbis" -> "OGG"
                         "audio/opus" -> "OPUS"
-                        "audio/raw" -> "FLAC"
+                        "audio/wav", "audio/x-wav", "audio/raw" -> "WAV"
+                        "audio/aiff", "audio/x-aiff" -> "AIFF"
+                        "audio/ac3" -> "AC3"
+                        "audio/eac3" -> "EAC3"
                         "audio/amr-wb", "audio/3gpp" -> "AMR"
                         else -> item.ext.uppercase().ifEmpty { mime.substringAfter('/').uppercase() }
                     }
                     if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                         sampleRateHz = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     }
+                    if (fmt.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                        extractorBitrateBps = fmt.getInteger(MediaFormat.KEY_BIT_RATE).toLong().coerceAtLeast(0L)
+                    }
                     if (Build.VERSION.SDK_INT >= 24 && fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                        pcmBitDepth = when (fmt.getInteger(MediaFormat.KEY_PCM_ENCODING)) {
+                        extractorPcmBitDepth = when (fmt.getInteger(MediaFormat.KEY_PCM_ENCODING)) {
                             AudioFormat.ENCODING_PCM_16BIT -> 16
                             AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
                             AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 32
@@ -1439,8 +1449,49 @@ class FileRepository(private val ctx: Context) {
             try { extractor.release() } catch (_: Exception) {}
         }
 
+        if (bitrateBps <= 0L && extractorBitrateBps > 0L) {
+            bitrateBps = extractorBitrateBps
+        }
+
+        // Read container headers directly so Android's MediaExtractor decoded 16-bit PCM default never hides 24-bit/32-bit Hi-Res
+        val extLower = item.ext.lowercase()
+        when {
+            codecName == "FLAC" || extLower == "flac" -> {
+                codecName = "FLAC"
+                readFlacStreamInfo(f)?.let { (hdrBits, hdrRate) ->
+                    if (hdrBits > 0) pcmBitDepth = hdrBits
+                    if (hdrRate > 0) sampleRateHz = hdrRate
+                }
+            }
+            codecName == "WAV" || extLower == "wav" -> {
+                codecName = "WAV"
+                readWavHeaderInfo(f)?.let { (hdrBits, hdrRate) ->
+                    if (hdrBits > 0) pcmBitDepth = hdrBits
+                    if (hdrRate > 0) sampleRateHz = hdrRate
+                }
+            }
+            codecName == "AIFF" || extLower in setOf("aif", "aiff", "aifc") -> {
+                codecName = "AIFF"
+                readAiffHeaderInfo(f)?.let { (hdrBits, hdrRate) ->
+                    if (hdrBits > 0) pcmBitDepth = hdrBits
+                    if (hdrRate > 0) sampleRateHz = hdrRate
+                }
+            }
+            codecName in setOf("ALAC", "AAC", "M4A", "MP4") || extLower in setOf("m4a", "alac", "mp4") -> {
+                readMp4AlacHeaderInfo(f)?.let { (hdrBits, hdrRate) ->
+                    codecName = "ALAC"
+                    if (hdrBits > 0) pcmBitDepth = hdrBits
+                    if (hdrRate > 0) sampleRateHz = hdrRate
+                }
+            }
+        }
+
         if (pcmBitDepth == 0 && codecName in setOf("FLAC", "WAV", "ALAC", "AIFF")) {
-            pcmBitDepth = readFlacBitDepth(f) ?: 16
+            pcmBitDepth = if (extractorPcmBitDepth > 0) extractorPcmBitDepth else 16
+        }
+
+        if (pcmBitDepth == 0 && bitrateBps <= 0L && durationMs > 500L) {
+            bitrateBps = ((f.length() * 8_000L) / durationMs).coerceAtLeast(0L)
         }
 
         val bitDepthOrRateLabel = when {
@@ -1524,23 +1575,214 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    private fun readFlacBitDepth(f: File): Int? {
+    private fun readFlacStreamInfo(f: File): Pair<Int, Int>? {
         return try {
             RandomAccessFile(f, "r").use { raf ->
-                if (raf.length() < 42) return null
-                val header = ByteArray(4)
-                raf.readFully(header)
-                if (String(header, Charsets.US_ASCII) != "fLaC") return null
-                val blockHdr = ByteArray(4)
-                raf.readFully(blockHdr)
-                val blockType = blockHdr[0].toInt() and 0x7F
-                if (blockType != 0) return null
-                val streamInfo = ByteArray(18)
-                raf.readFully(streamInfo)
-                val b12 = streamInfo[12].toInt() and 0xFF
-                val b13 = streamInfo[13].toInt() and 0xFF
-                val bpsMinusOne = ((b12 and 0x01) shl 4) or ((b13 and 0xF0) ushr 4)
-                (bpsMinusOne + 1).takeIf { it in 8..32 }
+                val len = raf.length()
+                if (len < 42) return null
+                var offset = 0L
+                val id3 = ByteArray(10)
+                raf.readFully(id3)
+                if (id3[0] == 'I'.code.toByte() && id3[1] == 'D'.code.toByte() && id3[2] == '3'.code.toByte()) {
+                    val tagSize = ((id3[6].toInt() and 0x7F) shl 21) or
+                        ((id3[7].toInt() and 0x7F) shl 14) or
+                        ((id3[8].toInt() and 0x7F) shl 7) or
+                        (id3[9].toInt() and 0x7F)
+                    val footer = if ((id3[5].toInt() and 0x10) != 0) 10L else 0L
+                    offset = 10L + tagSize + footer
+                }
+                if (offset + 42 > len) return null
+                raf.seek(offset)
+                val sig = ByteArray(4)
+                raf.readFully(sig)
+                if (String(sig, Charsets.US_ASCII) != "fLaC") return null
+                var blocks = 0
+                while (blocks < 32 && raf.filePointer + 4 <= len) {
+                    val blockHdr = ByteArray(4)
+                    raf.readFully(blockHdr)
+                    val isLast = (blockHdr[0].toInt() and 0x80) != 0
+                    val blockType = blockHdr[0].toInt() and 0x7F
+                    val blockLen = ((blockHdr[1].toInt() and 0xFF) shl 16) or
+                        ((blockHdr[2].toInt() and 0xFF) shl 8) or
+                        (blockHdr[3].toInt() and 0xFF)
+                    if (blockType == 0 && blockLen >= 18 && raf.filePointer + 18 <= len) {
+                        val si = ByteArray(18)
+                        raf.readFully(si)
+                        val b10 = si[10].toInt() and 0xFF
+                        val b11 = si[11].toInt() and 0xFF
+                        val b12 = si[12].toInt() and 0xFF
+                        val b13 = si[13].toInt() and 0xFF
+                        val sampleRate = (b10 shl 12) or (b11 shl 4) or ((b12 and 0xF0) ushr 4)
+                        val bps = (((b12 and 0x01) shl 4) or ((b13 and 0xF0) ushr 4)) + 1
+                        return (if (bps in 4..32) bps else 0) to (if (sampleRate in 8000..768000) sampleRate else 0)
+                    }
+                    if (isLast || blockLen <= 0) break
+                    val nextPos = raf.filePointer + blockLen
+                    if (nextPos >= len) break
+                    raf.seek(nextPos)
+                    blocks++
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readWavHeaderInfo(f: File): Pair<Int, Int>? {
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                val len = raf.length()
+                if (len < 44) return null
+                val hdr = ByteArray(12)
+                raf.readFully(hdr)
+                if (String(hdr, 0, 4, Charsets.US_ASCII) != "RIFF" || String(hdr, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+                var chunks = 0
+                val chunkHdr = ByteArray(8)
+                while (chunks < 48 && raf.filePointer + 8 <= len && raf.filePointer < 1024L * 512L) {
+                    raf.readFully(chunkHdr)
+                    val id = String(chunkHdr, 0, 4, Charsets.US_ASCII)
+                    val size = (chunkHdr[4].toInt() and 0xFF) or
+                        ((chunkHdr[5].toInt() and 0xFF) shl 8) or
+                        ((chunkHdr[6].toInt() and 0xFF) shl 16) or
+                        ((chunkHdr[7].toInt() and 0xFF) shl 24)
+                    val uSize = size.toLong() and 0xFFFFFFFFL
+                    if (id == "fmt " && uSize >= 16L && raf.filePointer + 16L <= len) {
+                        val fmtLen = minOf(uSize.toInt(), 64)
+                        val fmt = ByteArray(fmtLen)
+                        raf.readFully(fmt)
+                        val audioFormat = (fmt[0].toInt() and 0xFF) or ((fmt[1].toInt() and 0xFF) shl 8)
+                        val sampleRate = (fmt[4].toInt() and 0xFF) or
+                            ((fmt[5].toInt() and 0xFF) shl 8) or
+                            ((fmt[6].toInt() and 0xFF) shl 16) or
+                            ((fmt[7].toInt() and 0xFF) shl 24)
+                        var bps = (fmt[14].toInt() and 0xFF) or ((fmt[15].toInt() and 0xFF) shl 8)
+                        if (audioFormat == 0xFFFE && fmtLen >= 20) {
+                            val validBps = (fmt[18].toInt() and 0xFF) or ((fmt[19].toInt() and 0xFF) shl 8)
+                            if (validBps in 8..32) bps = validBps
+                        }
+                        return (if (bps in 8..64) bps else 0) to (if (sampleRate in 8000..768000) sampleRate else 0)
+                    }
+                    val skip = uSize + (uSize and 1L)
+                    if (skip <= 0L) break
+                    val next = raf.filePointer + skip
+                    if (next >= len) break
+                    raf.seek(next)
+                    chunks++
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readAiffHeaderInfo(f: File): Pair<Int, Int>? {
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                val len = raf.length()
+                if (len < 38) return null
+                val hdr = ByteArray(12)
+                raf.readFully(hdr)
+                val formType = String(hdr, 8, 4, Charsets.US_ASCII)
+                if (String(hdr, 0, 4, Charsets.US_ASCII) != "FORM" || (formType != "AIFF" && formType != "AIFC")) return null
+                var chunks = 0
+                val chunkHdr = ByteArray(8)
+                while (chunks < 48 && raf.filePointer + 8 <= len) {
+                    raf.readFully(chunkHdr)
+                    val id = String(chunkHdr, 0, 4, Charsets.US_ASCII)
+                    val uSize = (((chunkHdr[4].toInt() and 0xFF) shl 24) or
+                        ((chunkHdr[5].toInt() and 0xFF) shl 16) or
+                        ((chunkHdr[6].toInt() and 0xFF) shl 8) or
+                        (chunkHdr[7].toInt() and 0xFF)).toLong() and 0xFFFFFFFFL
+                    if (id == "COMM" && uSize >= 18L && raf.filePointer + 18L <= len) {
+                        val comm = ByteArray(18)
+                        raf.readFully(comm)
+                        val bps = ((comm[6].toInt() and 0xFF) shl 8) or (comm[7].toInt() and 0xFF)
+                        val exp = (((comm[8].toInt() and 0x7F) shl 8) or (comm[9].toInt() and 0xFF)) - 16383
+                        val hi32 = (((comm[10].toInt() and 0xFF).toLong() shl 24) or
+                            ((comm[11].toInt() and 0xFF).toLong() shl 16) or
+                            ((comm[12].toInt() and 0xFF).toLong() shl 8) or
+                            (comm[13].toInt() and 0xFF).toLong())
+                        val sampleRate = if (exp in 0..30) (hi32 ushr (31 - exp)).toInt() else 0
+                        return (if (bps in 8..32) bps else 0) to (if (sampleRate in 8000..768000) sampleRate else 0)
+                    }
+                    val skip = uSize + (uSize and 1L)
+                    if (skip <= 0L) break
+                    val next = raf.filePointer + skip
+                    if (next >= len) break
+                    raf.seek(next)
+                    chunks++
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readMp4AlacHeaderInfo(f: File): Pair<Int, Int>? {
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                val len = raf.length()
+                if (len < 64) return null
+                // Locate 'moov' atom cleanly at top level before scanning for ALACSpecificConfig
+                var pos = 0L
+                val hdr = ByteArray(8)
+                var moovStart = -1L
+                var moovEnd = -1L
+                var topBoxes = 0
+                while (topBoxes < 32 && pos + 8 <= len) {
+                    raf.seek(pos)
+                    raf.readFully(hdr)
+                    var size = (((hdr[0].toInt() and 0xFF).toLong() shl 24) or
+                        ((hdr[1].toInt() and 0xFF).toLong() shl 16) or
+                        ((hdr[2].toInt() and 0xFF).toLong() shl 8) or
+                        (hdr[3].toInt() and 0xFF).toLong())
+                    val type = String(hdr, 4, 4, Charsets.US_ASCII)
+                    if (size == 1L && pos + 16 <= len) {
+                        val ext = ByteArray(8)
+                        raf.readFully(ext)
+                        size = ext.fold(0L) { acc, b -> (acc shl 8) or (b.toInt() and 0xFF).toLong() }
+                    } else if (size == 0L) {
+                        size = len - pos
+                    }
+                    if (size < 8L) break
+                    if (type == "moov") {
+                        moovStart = pos
+                        moovEnd = minOf(len, pos + size)
+                        break
+                    }
+                    pos += size
+                    topBoxes++
+                }
+                if (moovStart < 0L || moovEnd - moovStart > 8L * 1024L * 1024L) return null
+                val bufSize = (moovEnd - moovStart).toInt()
+                val buf = ByteArray(bufSize)
+                raf.seek(moovStart)
+                raf.readFully(buf)
+                for (i in 4 until bufSize - 32) {
+                    if (buf[i] == 'a'.code.toByte() && buf[i + 1] == 'l'.code.toByte() &&
+                        buf[i + 2] == 'a'.code.toByte() && buf[i + 3] == 'c'.code.toByte()
+                    ) {
+                        val atomSize = ((buf[i - 4].toInt() and 0xFF) shl 24) or
+                            ((buf[i - 3].toInt() and 0xFF) shl 16) or
+                            ((buf[i - 2].toInt() and 0xFF) shl 8) or
+                            (buf[i - 1].toInt() and 0xFF)
+                        // Nested ALACSpecificConfig atom has size 36 (8 box + 4 fullbox + 24 config)
+                        if (atomSize == 36 && i + 32 <= bufSize) {
+                            val bps = buf[i + 13].toInt() and 0xFF
+                            val sr = ((buf[i + 28].toInt() and 0xFF) shl 24) or
+                                ((buf[i + 29].toInt() and 0xFF) shl 16) or
+                                ((buf[i + 30].toInt() and 0xFF) shl 8) or
+                                (buf[i + 31].toInt() and 0xFF)
+                            if (bps in listOf(16, 20, 24, 32) && sr in 8000..384000) {
+                                return bps to sr
+                            }
+                        }
+                    }
+                }
+                null
             }
         } catch (_: Exception) {
             null
