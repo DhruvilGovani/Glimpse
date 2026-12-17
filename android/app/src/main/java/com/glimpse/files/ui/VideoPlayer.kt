@@ -28,6 +28,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,9 +43,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1193,55 +1197,68 @@ fun VideoPlayerOverlayScreen(
                     skipSeconds,
                     isPlaying
                 ) {
-                    detectTapGestures(
-                        onPress = {
-                            val canHold2x = !isUiLocked && !showSettingsMenu && vm.settings.videoHold2xSpeed && isPlaying
-                            val holdJob = if (canHold2x) {
-                                scope.launch {
-                                    delay(360L)
-                                    val mp = mediaPlayerRef
-                                    if (mp != null && !isUiLocked && !showSettingsMenu && isPlaying) {
-                                        isHold2xActive = true
-                                        if (vm.settings.hapticsEnabled) {
-                                            try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
-                                        }
-                                        applySpeedToPlayer(mp, 2.0f)
+                    var lastTapTime = 0L
+                    var lastTapPos = Offset.Zero
+                    var pendingHideJob: Job? = null
+                    val touchSlopPx = viewConfiguration.touchSlop
+                    val doubleTapWindowMs = viewConfiguration.doubleTapTimeoutMillis
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downPos = down.position
+                        var movedBeyondSlop = false
+                        val canHold2x = !isUiLocked && !showSettingsMenu && vm.settings.videoHold2xSpeed && isPlaying
+                        val holdJob = if (canHold2x) {
+                            scope.launch {
+                                delay(360L)
+                                val mp = mediaPlayerRef
+                                if (mp != null && !isUiLocked && !showSettingsMenu && isPlaying) {
+                                    isHold2xActive = true
+                                    if (vm.settings.hapticsEnabled) {
+                                        try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
                                     }
-                                }
-                            } else {
-                                null
-                            }
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                holdJob?.cancel()
-                                if (isHold2xActive) {
-                                    isHold2xActive = false
-                                    mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+                                    applySpeedToPlayer(mp, 2.0f)
                                 }
                             }
-                        },
-                        onLongPress = if (!isUiLocked && !showSettingsMenu && vm.settings.videoHold2xSpeed) {
-                            { /* Consumed so lifting after 2x hold does not toggle HUD */ }
                         } else {
                             null
-                        },
-                        onTap = {
-                            if (isUiLocked) {
-                                showUnlockChip = !showUnlockChip
-                                hudInteractionCounter++
-                            } else if (showSettingsMenu) {
-                                showSettingsMenu = false
-                                settingsMenuPage = SettingsPopupPage.Main
-                            } else {
-                                hudVisible = !hudVisible
-                                hudInteractionCounter++
+                        }
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val primary = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                if (primary != null && (primary.position - downPos).getDistance() > touchSlopPx) {
+                                    movedBeyondSlop = true
+                                    holdJob?.cancel()
+                                    if (isHold2xActive) {
+                                        isHold2xActive = false
+                                        mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+                                    }
+                                }
+                                if (!event.changes.any { it.pressed }) {
+                                    break
+                                }
                             }
-                        },
-                        onDoubleTap = { offset ->
-                            if (!isUiLocked) {
+                        } finally {
+                            holdJob?.cancel()
+                            if (isHold2xActive) {
+                                isHold2xActive = false
+                                mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+                                movedBeyondSlop = true
+                            }
+                        }
+
+                        if (!movedBeyondSlop) {
+                            val now = System.currentTimeMillis()
+                            val isDoubleTap = (now - lastTapTime <= doubleTapWindowMs) &&
+                                kotlin.math.abs(downPos.x - lastTapPos.x) < 180.dp.toPx()
+
+                            if (isDoubleTap && !isUiLocked && !showSettingsMenu) {
+                                lastTapTime = 0L
+                                pendingHideJob?.cancel()
                                 val skipMs = skipSeconds * 1000L
-                                if (offset.x < size.width / 2f) {
+                                if (downPos.x < size.width / 2f) {
                                     seekToMs(positionMs - skipMs)
                                     triggerSeekBadge("-${skipSeconds}s")
                                 } else {
@@ -1249,9 +1266,36 @@ fun VideoPlayerOverlayScreen(
                                     triggerSeekBadge("+${skipSeconds}s")
                                 }
                                 hudInteractionCounter++
+                            } else {
+                                lastTapTime = now
+                                lastTapPos = downPos
+                                when {
+                                    isUiLocked -> {
+                                        showUnlockChip = !showUnlockChip
+                                        hudInteractionCounter++
+                                    }
+                                    showSettingsMenu -> {
+                                        showSettingsMenu = false
+                                        settingsMenuPage = SettingsPopupPage.Main
+                                    }
+                                    !hudVisible -> {
+                                        // Reveal HUD spontaneously with zero double-tap wait
+                                        pendingHideJob?.cancel()
+                                        hudVisible = true
+                                        hudInteractionCounter++
+                                    }
+                                    else -> {
+                                        pendingHideJob?.cancel()
+                                        pendingHideJob = scope.launch {
+                                            delay(doubleTapWindowMs)
+                                            hudVisible = false
+                                            hudInteractionCounter++
+                                        }
+                                    }
+                                }
                             }
                         }
-                    )
+                    }
                 }
                 .then(
                     if (vm.settings.videoBrightnessVolumeGestures) {
@@ -1480,7 +1524,7 @@ fun VideoPlayerOverlayScreen(
         // 7. Full Player HUD (matching 19457.png + User's Requested Changes)
         AnimatedVisibility(
             visible = hudVisible && !isUiLocked,
-            enter = fadeIn(),
+            enter = EnterTransition.None,
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {

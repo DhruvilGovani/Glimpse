@@ -2609,9 +2609,13 @@ private enum class SettingsSection(
         icon = BrokenIcons.GridView,
         accentColor = Color(0xFF818CF8)
     ),
-    Behavior(
-        icon = BrokenIcons.Folder,
+    Storage(
+        icon = BrokenIcons.Storage,
         accentColor = Color(0xFF29D3A3)
+    ),
+    Behavior(
+        icon = BrokenIcons.Tune,
+        accentColor = Color(0xFFF472B6)
     ),
     PowerTools(
         icon = BrokenIcons.Build,
@@ -2625,7 +2629,8 @@ private enum class SettingsSection(
     fun localizedTitle(str: AppStrings): String = when (this) {
         Appearance -> str.secAppearanceTitle
         Layout -> str.secLayoutTitle
-        Behavior -> str.secBehaviorTitle
+        Storage -> str.secBehaviorTitle
+        Behavior -> str.secSeparateBehaviorTitle
         PowerTools -> str.secPowerToolsTitle
         AppAndDeveloper -> str.secAppDevTitle
     }
@@ -2633,7 +2638,8 @@ private enum class SettingsSection(
     fun localizedSubtitle(str: AppStrings): String = when (this) {
         Appearance -> str.secAppearanceSub
         Layout -> str.secLayoutSub
-        Behavior -> str.secBehaviorSub
+        Storage -> str.secBehaviorSub
+        Behavior -> str.secSeparateBehaviorSub
         PowerTools -> str.secPowerToolsSub
         AppAndDeveloper -> str.secAppDevSub
     }
@@ -3074,47 +3080,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     range = 0f..360f,
                                     onValueChange = { vm.updateSettings(s.copy(accentHue = it)) }
                                 )
-
-                                SliderOptionColumn(
-                                    title = str.lyricsFontSize,
-                                    valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
-                                    value = s.lyricsFontScale,
-                                    range = 0.75f..1.50f,
-                                    onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
-                                )
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0x1E808080))
-                                        .clickable { showRomanizeSheet = true }
-                                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(str.romanizeLyrics, fontWeight = FontWeight.SemiBold, color = p.ink)
-                                        Text(
-                                            text = str.romanizeLabel(s.romanizeMode),
-                                            fontSize = 12.sp,
-                                            color = p.accent
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = BrokenIcons.ChevronRight,
-                                        contentDescription = str.chooseRomanizeDesc,
-                                        tint = p.muted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                SwitchOptionRow(
-                                    title = str.hideSystemNavBarTitle,
-                                    subtitle = str.hideSystemNavBarSub,
-                                    checked = s.hideSystemNavBar,
-                                    onCheckedChange = { vm.updateSettings(s.copy(hideSystemNavBar = it)) }
-                                )
                             }
                         }
                     }
@@ -3187,12 +3152,53 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     checked = s.showPinnedBar,
                                     onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
                                 )
+
+                                SliderOptionColumn(
+                                    title = str.lyricsFontSize,
+                                    valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
+                                    value = s.lyricsFontScale,
+                                    range = 0.75f..1.50f,
+                                    onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showRomanizeSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.romanizeLyrics, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.romanizeLabel(s.romanizeMode),
+                                            fontSize = 12.sp,
+                                            color = p.accent
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.chooseRomanizeDesc,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                SwitchOptionRow(
+                                    title = str.hideSystemNavBarTitle,
+                                    subtitle = str.hideSystemNavBarSub,
+                                    checked = s.hideSystemNavBar,
+                                    onCheckedChange = { vm.updateSettings(s.copy(hideSystemNavBar = it)) }
+                                )
                             }
                         }
                     }
                 }
 
-                SettingsSection.Behavior -> {
+                SettingsSection.Storage -> {
                     val behaviorCtx = LocalContext.current
                     val shizukuStatus = vm.shizukuState
                     LaunchedEffect(Unit) {
@@ -3301,99 +3307,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         onSelect = { idx -> vm.updateSettings(s.copy(binRetentionDays = listOf(7, 14, 30)[idx])) }
                                     )
                                 }
-
-                                SegmentedOptionRow(
-                                    label = str.exitBehaviorTitle,
-                                    options = listOf(str.exitInstant, str.exitDoublePress, str.exitAskConfirm),
-                                    selectedIndex = ExitBehavior.entries.indexOf(s.exitBehavior).coerceAtLeast(0),
-                                    onSelect = { idx -> vm.updateSettings(s.copy(exitBehavior = ExitBehavior.entries[idx])) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.keepScreenOnTitle,
-                                    subtitle = str.keepScreenOnSub,
-                                    checked = s.keepScreenOnMedia,
-                                    onCheckedChange = { vm.updateSettings(s.copy(keepScreenOnMedia = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.musicDoubleTapSeekTitle,
-                                    subtitle = str.musicDoubleTapSeekSub,
-                                    checked = s.musicDoubleTapSeek,
-                                    onCheckedChange = { vm.updateSettings(s.copy(musicDoubleTapSeek = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.extractIntoSubfolderTitle,
-                                    subtitle = str.extractIntoSubfolderSub,
-                                    checked = s.extractIntoSubfolder,
-                                    onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
-                                )
-
-                                OutlinedTextField(
-                                    value = s.extractDest,
-                                    onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
-                                    label = { Text(str.defaultExtractFolder) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.hapticFeedbackTitle,
-                                    subtitle = str.hapticFeedbackSub,
-                                    checked = s.hapticsEnabled,
-                                    onCheckedChange = { vm.updateSettings(s.copy(hapticsEnabled = it)) }
-                                )
-                            }
-                        }
-
-                        // Video Player Settings Card
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                                Text(str.videoPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
-
-                                SwitchOptionRow(
-                                    title = str.videoAmbientModeTitle,
-                                    subtitle = str.videoAmbientModeSub,
-                                    checked = s.videoAmbientMode,
-                                    onCheckedChange = { vm.updateSettings(s.copy(videoAmbientMode = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.videoSeekPreviewTitle,
-                                    subtitle = str.videoSeekPreviewSub,
-                                    checked = s.videoSeekPreview,
-                                    onCheckedChange = { vm.updateSettings(s.copy(videoSeekPreview = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.videoBrightnessVolumeTitle,
-                                    subtitle = str.videoBrightnessVolumeSub,
-                                    checked = s.videoBrightnessVolumeGestures,
-                                    onCheckedChange = { vm.updateSettings(s.copy(videoBrightnessVolumeGestures = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.videoHold2xTitle,
-                                    subtitle = str.videoHold2xSub,
-                                    checked = s.videoHold2xSpeed,
-                                    onCheckedChange = { vm.updateSettings(s.copy(videoHold2xSpeed = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.showVideoCodecTitle,
-                                    subtitle = str.showVideoCodecSub,
-                                    checked = s.showVideoCodec,
-                                    onCheckedChange = { vm.updateSettings(s.copy(showVideoCodec = it)) }
-                                )
-
-                                val skipOptions = listOf(2, 5, 10, 20)
-                                SegmentedOptionRow(
-                                    label = str.videoSkipIntervalTitle,
-                                    options = skipOptions.map { "${it}s" },
-                                    selectedIndex = skipOptions.indexOf(s.videoSkipSeconds).let { if (it >= 0) it else 2 },
-                                    onSelect = { idx -> vm.updateSettings(s.copy(videoSkipSeconds = skipOptions[idx])) }
-                                )
                             }
                         }
 
@@ -3579,6 +3492,120 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 ) {
                                     Text(str.resetAllSettings, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D))
                                 }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.Behavior -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                SegmentedOptionRow(
+                                    label = str.exitBehaviorTitle,
+                                    options = listOf(str.exitInstant, str.exitDoublePress, str.exitAskConfirm),
+                                    selectedIndex = ExitBehavior.entries.indexOf(s.exitBehavior).coerceAtLeast(0),
+                                    onSelect = { idx -> vm.updateSettings(s.copy(exitBehavior = ExitBehavior.entries[idx])) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.keepScreenOnTitle,
+                                    subtitle = str.keepScreenOnSub,
+                                    checked = s.keepScreenOnMedia,
+                                    onCheckedChange = { vm.updateSettings(s.copy(keepScreenOnMedia = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.audioCrossfadeTitle,
+                                    subtitle = str.audioCrossfadeSub,
+                                    checked = s.audioCrossfade,
+                                    onCheckedChange = { vm.updateSettings(s.copy(audioCrossfade = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.musicDoubleTapSeekTitle,
+                                    subtitle = str.musicDoubleTapSeekSub,
+                                    checked = s.musicDoubleTapSeek,
+                                    onCheckedChange = { vm.updateSettings(s.copy(musicDoubleTapSeek = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.extractIntoSubfolderTitle,
+                                    subtitle = str.extractIntoSubfolderSub,
+                                    checked = s.extractIntoSubfolder,
+                                    onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
+                                )
+
+                                OutlinedTextField(
+                                    value = s.extractDest,
+                                    onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
+                                    label = { Text(str.defaultExtractFolder) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.hapticFeedbackTitle,
+                                    subtitle = str.hapticFeedbackSub,
+                                    checked = s.hapticsEnabled,
+                                    onCheckedChange = { vm.updateSettings(s.copy(hapticsEnabled = it)) }
+                                )
+                            }
+                        }
+
+                        // Video Player Settings Card
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Text(str.videoPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SwitchOptionRow(
+                                    title = str.videoAmbientModeTitle,
+                                    subtitle = str.videoAmbientModeSub,
+                                    checked = s.videoAmbientMode,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoAmbientMode = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.videoSeekPreviewTitle,
+                                    subtitle = str.videoSeekPreviewSub,
+                                    checked = s.videoSeekPreview,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoSeekPreview = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.videoBrightnessVolumeTitle,
+                                    subtitle = str.videoBrightnessVolumeSub,
+                                    checked = s.videoBrightnessVolumeGestures,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoBrightnessVolumeGestures = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.videoHold2xTitle,
+                                    subtitle = str.videoHold2xSub,
+                                    checked = s.videoHold2xSpeed,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoHold2xSpeed = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.showVideoCodecTitle,
+                                    subtitle = str.showVideoCodecSub,
+                                    checked = s.showVideoCodec,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showVideoCodec = it)) }
+                                )
+
+                                val skipOptions = listOf(2, 5, 10, 20)
+                                SegmentedOptionRow(
+                                    label = str.videoSkipIntervalTitle,
+                                    options = skipOptions.map { "${it}s" },
+                                    selectedIndex = skipOptions.indexOf(s.videoSkipSeconds).let { if (it >= 0) it else 2 },
+                                    onSelect = { idx -> vm.updateSettings(s.copy(videoSkipSeconds = skipOptions[idx])) }
+                                )
                             }
                         }
                     }

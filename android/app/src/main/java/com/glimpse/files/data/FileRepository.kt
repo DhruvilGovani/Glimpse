@@ -118,7 +118,7 @@ class FileRepository(private val ctx: Context) {
     }
 
     fun loadSettings(): AppSettings {
-        val themeKey = prefs.getString("theme", ThemeMode.Auto.key) ?: ThemeMode.Auto.key
+        val themeKey = prefs.getString("theme", ThemeMode.Dark.key) ?: ThemeMode.Dark.key
         val langKey = prefs.getString("app_language", AppLanguage.English.key) ?: AppLanguage.English.key
         val romKey = prefs.getString("romanize_mode", RomanizeMode.Off.key) ?: RomanizeMode.Off.key
         val sortKey = prefs.getString("sort", SortMode.Newest.key) ?: SortMode.Newest.key
@@ -186,7 +186,7 @@ class FileRepository(private val ctx: Context) {
             gen
         }
         return AppSettings(
-            theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Auto,
+            theme = ThemeMode.entries.firstOrNull { it.key == themeKey } ?: ThemeMode.Dark,
             language = AppLanguage.fromKey(langKey),
             accentHue = prefs.getFloat("hue", 200f),
             wallpaper = WallpaperStyle.entries.firstOrNull { it.key == wallKey } ?: WallpaperStyle.Aurora,
@@ -218,6 +218,7 @@ class FileRepository(private val ctx: Context) {
             hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
             extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
             musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
+            audioCrossfade = prefs.getBoolean("audio_crossfade", true),
             videoBrightnessVolumeGestures = prefs.getBoolean("video_bv_gestures", false),
             videoHold2xSpeed = prefs.getBoolean("video_hold_2x_speed", true),
             showVideoCodec = prefs.getBoolean("show_video_codec", false),
@@ -308,6 +309,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
             .putBoolean("extract_subfolder", s.extractIntoSubfolder)
             .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
+            .putBoolean("audio_crossfade", s.audioCrossfade)
             .putBoolean("video_bv_gestures", s.videoBrightnessVolumeGestures)
             .putBoolean("video_hold_2x_speed", s.videoHold2xSpeed)
             .putBoolean("show_video_codec", s.showVideoCodec)

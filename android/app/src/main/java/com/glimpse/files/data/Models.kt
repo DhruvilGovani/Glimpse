@@ -238,7 +238,7 @@ fun formatLargeFileThreshold(mb: Int): String = when {
 }
 
 data class AppSettings(
-    val theme: ThemeMode = ThemeMode.Auto,
+    val theme: ThemeMode = ThemeMode.Dark,
     val language: AppLanguage = AppLanguage.English,
     val accentHue: Float = 200f,
     val wallpaper: WallpaperStyle = WallpaperStyle.Aurora,
@@ -270,6 +270,7 @@ data class AppSettings(
     val hideSystemNavBar: Boolean = false,
     val extractIntoSubfolder: Boolean = true,
     val musicDoubleTapSeek: Boolean = true,
+    val audioCrossfade: Boolean = true,
     val videoBrightnessVolumeGestures: Boolean = false,
     val videoHold2xSpeed: Boolean = true,
     val showVideoCodec: Boolean = false,

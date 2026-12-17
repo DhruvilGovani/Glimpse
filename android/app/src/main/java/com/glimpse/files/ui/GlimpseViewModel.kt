@@ -194,6 +194,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     // Audio player state
     private var mediaPlayer: MediaPlayer? = null
+    private var outgoingMediaPlayer: MediaPlayer? = null
+    private var crossfadeJob: Job? = null
+    private var autoCrossfadeTriggeredForPath: String? = null
     private var audioProgressJob: Job? = null
     private var sleepTimerJob: Job? = null
 
@@ -1247,7 +1250,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         if (overlays.lastOrNull() !is OverlayScreen.MusicPlayer) {
             openOverlay(OverlayScreen.MusicPlayer(item))
         }
-        playTrackInternal(item)
+        val shouldCrossfade = settings.audioCrossfade &&
+            isAudioPlaying &&
+            mediaPlayer != null &&
+            currentAudioTrack?.fullRelativePath != item.fullRelativePath
+        playTrackInternal(item, crossfadeMs = if (shouldCrossfade) 1500L else 0L)
     }
 
     fun playVideoAsAudio(
@@ -1309,13 +1316,18 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    fun playQueueIndex(index: Int) {
+    fun playQueueIndex(index: Int, crossfadeMs: Long = -1L) {
         if (index !in audioQueue.indices) return
         audioQueueIndex = index
         if (!isVideoFile(audioQueue[index])) {
             isAudioFromVideo = false
         }
-        playTrackInternal(audioQueue[index])
+        val resolvedFade = when {
+            crossfadeMs >= 0L -> crossfadeMs
+            settings.audioCrossfade && isAudioPlaying && mediaPlayer != null -> 1500L
+            else -> 0L
+        }
+        playTrackInternal(audioQueue[index], crossfadeMs = resolvedFade)
     }
 
     fun removeFromQueue(index: Int) {
@@ -1330,16 +1342,34 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         audioQueue = updated
         audioQueueIndex = newIdx
         if (wasCurrent) {
-            playTrackInternal(updated[newIdx])
+            val shouldFade = settings.audioCrossfade && isAudioPlaying && mediaPlayer != null
+            playTrackInternal(updated[newIdx], crossfadeMs = if (shouldFade) 1500L else 0L)
         }
+    }
+
+    private fun releaseOutgoingPlayer() {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        outgoingMediaPlayer?.let { old ->
+            try { old.setOnCompletionListener(null) } catch (_: Exception) {}
+            try { old.setOnErrorListener(null) } catch (_: Exception) {}
+            try { old.stop() } catch (_: Exception) {}
+            try { old.release() } catch (_: Exception) {}
+        }
+        outgoingMediaPlayer = null
+        try { mediaPlayer?.setVolume(1f, 1f) } catch (_: Exception) {}
     }
 
     private fun playTrackInternal(
         item: FileItem,
         initialSeekMs: Long = 0L,
         preferredAudioTrackIndex: Int = -1,
-        autoPlay: Boolean = true
+        autoPlay: Boolean = true,
+        crossfadeMs: Long = 0L
     ) {
+        if (autoCrossfadeTriggeredForPath == item.fullRelativePath) {
+            autoCrossfadeTriggeredForPath = null
+        }
         currentAudioTrack = item
         lyricsOffsetMs = 0L
         audioPositionMs = initialSeekMs.coerceAtLeast(0L)
@@ -1348,6 +1378,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
         val file = repo.resolveItemFile(item)
         if (!file.isFile) {
+            releaseOutgoingPlayer()
             showToast(strings.toastAudioNotFound)
             return
         }
@@ -1370,7 +1401,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         try {
-            mediaPlayer?.release()
+            releaseOutgoingPlayer()
+            val prevMp = mediaPlayer
+            val useCrossfade = crossfadeMs > 0L && autoPlay && settings.audioCrossfade && prevMp != null
+            if (useCrossfade && prevMp != null) {
+                try { prevMp.setOnCompletionListener(null) } catch (_: Exception) {}
+                try { prevMp.setOnErrorListener(null) } catch (_: Exception) {}
+                outgoingMediaPlayer = prevMp
+            } else {
+                prevMp?.release()
+            }
             mediaPlayer = null
 
             val mp = MediaPlayer().apply {
@@ -1386,6 +1426,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (_: Exception) {}
                 }
                 setDataSource(file.absolutePath)
+                if (useCrossfade) {
+                    setVolume(0f, 0f)
+                }
                 setOnCompletionListener {
                     onTrackCompleted()
                 }
@@ -1413,16 +1456,49 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                             readyMp.start()
                             isAudioPlaying = true
                             startAudioProgressTicker()
+                            if (useCrossfade && outgoingMediaPlayer != null) {
+                                val fadeOutMp = outgoingMediaPlayer
+                                crossfadeJob?.cancel()
+                                crossfadeJob = viewModelScope.launch {
+                                    try {
+                                        val steps = (crossfadeMs / 35L).toInt().coerceIn(10, 120)
+                                        val stepDelay = crossfadeMs / steps
+                                        for (step in 1..steps) {
+                                            if (mediaPlayer !== readyMp || !isAudioPlaying) break
+                                            val t = step.toDouble() / steps.toDouble()
+                                            val inVol = kotlin.math.sin(t * (Math.PI / 2.0)).toFloat().coerceIn(0f, 1f)
+                                            val outVol = kotlin.math.cos(t * (Math.PI / 2.0)).toFloat().coerceIn(0f, 1f)
+                                            try { readyMp.setVolume(inVol, inVol) } catch (_: Exception) {}
+                                            try { fadeOutMp?.setVolume(outVol, outVol) } catch (_: Exception) {}
+                                            delay(stepDelay)
+                                        }
+                                    } finally {
+                                        try { readyMp.setVolume(1f, 1f) } catch (_: Exception) {}
+                                        if (outgoingMediaPlayer === fadeOutMp) {
+                                            fadeOutMp?.let { old ->
+                                                try { old.stop() } catch (_: Exception) {}
+                                                try { old.release() } catch (_: Exception) {}
+                                            }
+                                            outgoingMediaPlayer = null
+                                        }
+                                    }
+                                }
+                            } else {
+                                try { readyMp.setVolume(1f, 1f) } catch (_: Exception) {}
+                            }
                         } else {
+                            try { readyMp.setVolume(1f, 1f) } catch (_: Exception) {}
                             isAudioPlaying = false
                         }
                     } catch (_: Exception) {
+                        releaseOutgoingPlayer()
                         isAudioPlaying = false
                         showToast(strings.toastUnablePlay(item.name))
                     }
                 }
                 setOnErrorListener { errMp, _, _ ->
                     if (mediaPlayer === errMp) {
+                        releaseOutgoingPlayer()
                         isAudioPlaying = false
                         showToast(strings.toastUnablePlay(item.name))
                     }
@@ -1432,6 +1508,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             }
             mediaPlayer = mp
         } catch (_: Exception) {
+            releaseOutgoingPlayer()
             isAudioPlaying = false
             showToast(strings.toastUnablePlay(item.name))
         }
@@ -1458,7 +1535,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     (audioQueueIndex + 1) % audioQueue.size
                 }
-                playQueueIndex(nextIdx)
+                playQueueIndex(nextIdx, crossfadeMs = 0L)
             }
             RepeatMode.Off -> {
                 if (audioQueue.isEmpty()) {
@@ -1467,9 +1544,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (shuffleEnabled && audioQueue.size > 1) {
                     val nextIdx = (audioQueue.indices - audioQueueIndex).random()
-                    playQueueIndex(nextIdx)
+                    playQueueIndex(nextIdx, crossfadeMs = 0L)
                 } else if (audioQueueIndex + 1 < audioQueue.size) {
-                    playQueueIndex(audioQueueIndex + 1)
+                    playQueueIndex(audioQueueIndex + 1, crossfadeMs = 0L)
                 } else {
                     isAudioPlaying = false
                     audioPositionMs = audioDurationMs
@@ -1486,9 +1563,31 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 if (mp != null) {
                     try {
                         if (mp.isPlaying) {
-                            audioPositionMs = mp.currentPosition.toLong().coerceAtLeast(0L)
+                            val curPos = mp.currentPosition.toLong().coerceAtLeast(0L)
+                            audioPositionMs = curPos
                             val dur = mp.duration.toLong()
                             if (dur > 0L) audioDurationMs = dur
+                            val activePath = currentAudioTrack?.fullRelativePath
+                            if (settings.audioCrossfade &&
+                                activePath != null &&
+                                autoCrossfadeTriggeredForPath != activePath &&
+                                !stopAfterCurrentTrack &&
+                                repeatMode != RepeatMode.One &&
+                                audioQueue.size > 1 &&
+                                dur > 10_000L &&
+                                curPos in (dur - 3000L) until (dur - 200L)
+                            ) {
+                                val nextIdx = when {
+                                    shuffleEnabled && audioQueue.size > 1 -> (audioQueue.indices - audioQueueIndex).random()
+                                    audioQueueIndex + 1 < audioQueue.size -> audioQueueIndex + 1
+                                    repeatMode == RepeatMode.All -> 0
+                                    else -> -1
+                                }
+                                if (nextIdx in audioQueue.indices) {
+                                    autoCrossfadeTriggeredForPath = activePath
+                                    playQueueIndex(nextIdx, crossfadeMs = 3000L)
+                                }
+                            }
                         }
                     } catch (_: Exception) {}
                 }
@@ -1505,9 +1604,11 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
         try {
             if (mp.isPlaying) {
+                releaseOutgoingPlayer()
                 mp.pause()
                 isAudioPlaying = false
             } else {
+                mp.setVolume(1f, 1f)
                 mp.start()
                 isAudioPlaying = true
                 startAudioProgressTicker()
@@ -1715,10 +1816,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopAndReleaseAudio() {
+        releaseOutgoingPlayer()
         audioProgressJob?.cancel()
         sleepTimerJob?.cancel()
         sleepTimerRemainingSec = null
         stopAfterCurrentTrack = false
+        autoCrossfadeTriggeredForPath = null
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {}
