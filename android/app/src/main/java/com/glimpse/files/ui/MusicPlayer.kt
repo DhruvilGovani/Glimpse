@@ -90,7 +90,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -116,8 +116,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.glimpse.files.data.AudioTrackDetails
 import com.glimpse.files.data.EditableAudioMetadata
 import com.glimpse.files.data.FileItem
@@ -344,105 +346,6 @@ internal fun extractAlbumPalette(bitmap: Bitmap?, fallbackHue: Float): AlbumPlay
     )
 }
 
-private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
-    val window = radius * 2 + 1
-    for (y in 0 until h) {
-        val rowOff = y * w
-        var sumR = 0
-        var sumG = 0
-        var sumB = 0
-        for (dx in -radius..radius) {
-            val sx = dx.coerceIn(0, w - 1)
-            val c = src[rowOff + sx]
-            sumR += (c ushr 16) and 0xFF
-            sumG += (c ushr 8) and 0xFF
-            sumB += c and 0xFF
-        }
-        for (x in 0 until w) {
-            dst[rowOff + x] = (0xFF shl 24) or
-                ((sumR / window) shl 16) or
-                ((sumG / window) shl 8) or
-                (sumB / window)
-            val leftX = (x - radius).coerceIn(0, w - 1)
-            val rightX = (x + radius + 1).coerceIn(0, w - 1)
-            val cL = src[rowOff + leftX]
-            val cR = src[rowOff + rightX]
-            sumR += ((cR ushr 16) and 0xFF) - ((cL ushr 16) and 0xFF)
-            sumG += ((cR ushr 8) and 0xFF) - ((cL ushr 8) and 0xFF)
-            sumB += (cR and 0xFF) - (cL and 0xFF)
-        }
-    }
-}
-
-private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
-    val window = radius * 2 + 1
-    for (x in 0 until w) {
-        var sumR = 0
-        var sumG = 0
-        var sumB = 0
-        for (dy in -radius..radius) {
-            val sy = dy.coerceIn(0, h - 1)
-            val c = src[sy * w + x]
-            sumR += (c ushr 16) and 0xFF
-            sumG += (c ushr 8) and 0xFF
-            sumB += c and 0xFF
-        }
-        for (y in 0 until h) {
-            dst[y * w + x] = (0xFF shl 24) or
-                ((sumR / window) shl 16) or
-                ((sumG / window) shl 8) or
-                (sumB / window)
-            val topY = (y - radius).coerceIn(0, h - 1)
-            val botY = (y + radius + 1).coerceIn(0, h - 1)
-            val cT = src[topY * w + x]
-            val cB = src[botY * w + x]
-            sumR += ((cB ushr 16) and 0xFF) - ((cT ushr 16) and 0xFF)
-            sumG += ((cB ushr 8) and 0xFF) - ((cT ushr 8) and 0xFF)
-            sumB += (cB and 0xFF) - (cT and 0xFF)
-        }
-    }
-}
-
-private fun buildBlurredArtworkBackdrop(artwork: Bitmap?): Bitmap? {
-    if (artwork == null || artwork.isRecycled || artwork.width <= 0 || artwork.height <= 0) return null
-    val size = 72
-    val scaled = try {
-        Bitmap.createScaledBitmap(artwork, size, size, true)
-    } catch (_: Throwable) {
-        return null
-    }
-    val pixels = IntArray(size * size)
-    scaled.getPixels(pixels, 0, size, 0, 0, size, size)
-    if (scaled !== artwork) scaled.recycle()
-
-    val hsv = FloatArray(3)
-    for (i in pixels.indices) {
-        val c = pixels[i]
-        android.graphics.Color.colorToHSV(c, hsv)
-        hsv[1] = (hsv[1] * 1.22f).coerceIn(0f, 1f)
-        val v = hsv[2]
-        hsv[2] = if (v > 0.65f) {
-            0.65f + (v - 0.65f) * 0.42f
-        } else {
-            v * 0.94f
-        }.coerceIn(0.06f, 0.80f)
-        pixels[i] = android.graphics.Color.HSVToColor(0xFF, hsv)
-    }
-
-    val tmp = IntArray(size * size)
-    val radius = 10
-    repeat(3) {
-        boxBlurHorizontal(pixels, tmp, size, size, radius)
-        boxBlurVertical(tmp, pixels, size, size, radius)
-    }
-
-    return try {
-        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-    } catch (_: Throwable) {
-        null
-    }
-}
-
 @Composable
 fun MusicPlayerOverlayScreen(
     item: FileItem,
@@ -473,8 +376,20 @@ fun MusicPlayerOverlayScreen(
     val rawPalette = remember(artwork, vm.settings.accentHue) {
         extractAlbumPalette(artwork, vm.settings.accentHue)
     }
-    val blurredBackdrop = remember(artwork) {
-        buildBlurredArtworkBackdrop(artwork)
+    var prismMesh by remember { mutableStateOf<PrismArtworkMesh?>(null) }
+    var prismFullBlur by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(artwork, activeItem.fullRelativePath) {
+        if (artwork == null || artwork.isRecycled) {
+            prismMesh = null
+            prismFullBlur = null
+        } else {
+            val seed = activeItem.fullRelativePath.hashCode()
+            val (nextMesh, nextBlur) = withContext(Dispatchers.Default) {
+                buildPrismArtworkMesh(artwork, seed) to buildPrismFullArtworkBlur(artwork)
+            }
+            prismMesh = nextMesh
+            prismFullBlur = nextBlur
+        }
     }
     val baseBg by animateColorAsState(rawPalette.baseBg, tween(520), label = "baseBg")
     val mesh3 by animateColorAsState(rawPalette.meshColor3, tween(520), label = "mesh3")
@@ -591,51 +506,31 @@ fun MusicPlayerOverlayScreen(
                 .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
                 .background(baseBg)
         ) {
-        // Blurred artwork backdrop stretching seamlessly from the cover into a softly darkened ambient veil
-        AnimatedContent(
-            targetState = blurredBackdrop,
-            transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(420)) },
-            label = "blurredArtworkBackdrop",
-            modifier = Modifier.fillMaxSize()
-        ) { bgBmp ->
-            if (bgBmp != null && !bgBmp.isRecycled) {
-                Image(
-                    bitmap = bgBmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to baseBg,
-                            0.55f to mesh3.copy(alpha = 0.45f),
-                            1.0f to Color(0xFF0E0E12)
-                        ),
-                        size = size
-                    )
-                }
-            }
+        // Yigder/Prism ArtworkMesh (cover view) + FullArtworkBlur (lyrics/queue views)
+        val fullBlurMix by animateFloatAsState(
+            targetValue = if (playerPage == 0) 0f else 1f,
+            animationSpec = tween(340),
+            label = "prismFullBlurMix"
+        )
+        if (fullBlurMix < 1f) {
+            PrismArtworkMeshBackdrop(
+                mesh = prismMesh,
+                seamFraction = 0.56f,
+                speed = 0.35f,
+                held = hasPlayerSheetOpen,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 1f - fullBlurMix }
+            )
         }
-        val bottomScrimAlpha by animateFloatAsState(
-            targetValue = if (playerPage == 0) 0.42f else 0.60f,
-            animationSpec = tween(260),
-            label = "backdropScrimAlpha"
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.38f to Color.Black.copy(alpha = bottomScrimAlpha * 0.36f),
-                        0.60f to Color.Black.copy(alpha = bottomScrimAlpha * 0.78f),
-                        1.00f to Color.Black.copy(alpha = bottomScrimAlpha)
-                    )
-                )
-        )
+        if (fullBlurMix > 0f) {
+            PrismFullArtworkBlurBackdrop(
+                image = prismFullBlur,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = fullBlurMix }
+            )
+        }
         // Upper Content Area: Cover View (0) vs Lyrics View (1) vs Queue View (2)
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
