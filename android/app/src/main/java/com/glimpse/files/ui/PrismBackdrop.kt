@@ -178,9 +178,9 @@ internal fun buildPrismArtworkMesh(bitmap: Bitmap?, seed: Int): PrismArtworkMesh
         for (x in 0 until w) {
             val cell = base + x * cols / w
             val p = line[x]
-            r[cell] += (p shr 16) and 0xFF
-            g[cell] += (p shr 8) and 0xFF
-            b[cell] += p and 0xFF
+            r[cell] = r[cell] + ((p shr 16) and 0xFF).toLong()
+            g[cell] = g[cell] + ((p shr 8) and 0xFF).toLong()
+            b[cell] = b[cell] + (p and 0xFF).toLong()
             cnt[cell]++
         }
     }
