@@ -247,6 +247,8 @@ data class AppSettings(
     val blurRadius: Float = 6f,
     val glassOpacity: Float = 0.36f,
     val glassRefraction: Float = 0.85f,
+    val chromaticAberrationEnabled: Boolean = true,
+    val glass3dEffect: Boolean = true,
     val cornerStyle: CornerStyle = CornerStyle.Balanced,
     val appFont: AppFont = AppFont.Outfit,
     val appIcon: AppIconVariant = AppIconVariant.Default,

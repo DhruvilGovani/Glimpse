@@ -195,6 +195,8 @@ class FileRepository(private val ctx: Context) {
             blurRadius = loadedBlur.coerceIn(0f, 36f),
             glassOpacity = loadedOpacity.coerceIn(0.10f, 0.95f),
             glassRefraction = prefs.getFloat("glass_refraction", 0.85f).coerceIn(0f, 1.25f),
+            chromaticAberrationEnabled = prefs.getBoolean("chromatic_aberration", true),
+            glass3dEffect = prefs.getBoolean("glass_3d_effect", true),
             cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
             appFont = AppFont.fromKey(fontKey),
             appIcon = AppIconVariant.fromKey(prefs.getString("app_icon", AppIconVariant.Default.key)),
@@ -285,6 +287,8 @@ class FileRepository(private val ctx: Context) {
             .putFloat("blur", s.blurRadius)
             .putFloat("glass_opacity", s.glassOpacity)
             .putFloat("glass_refraction", s.glassRefraction)
+            .putBoolean("chromatic_aberration", s.chromaticAberrationEnabled)
+            .putBoolean("glass_3d_effect", s.glass3dEffect)
             .putBoolean("liquid_glass_migrated_v1", true)
             .putString("corner_style", s.cornerStyle.key)
             .putString("app_font", s.appFont.key)

@@ -1066,7 +1066,8 @@ fun LiquidGlassRimOverlay(
     isDark: Boolean = LocalGlimpsePalette.current.isDark,
     accentGlow: Color? = null,
     strokeWidthDp: Float = 1.35f,
-    alphaMultiplier: Float = 1f
+    alphaMultiplier: Float = 1f,
+    glass3dEffect: Boolean = LocalGlimpsePalette.current.glass3dEffect
 ) {
     Box(
         modifier = modifier.then(
@@ -1075,7 +1076,8 @@ fun LiquidGlassRimOverlay(
                 isDark = isDark,
                 accentGlow = accentGlow,
                 strokeWidthDp = strokeWidthDp,
-                alphaMultiplier = alphaMultiplier
+                alphaMultiplier = alphaMultiplier,
+                glass3dEffect = glass3dEffect
             )
         )
     )
@@ -1437,12 +1439,14 @@ private class LiquidGlassNode(
                     val minDim = minOf(w, h)
                     val maxBevel = minDim * 0.45f
                     val activeRefr = if (refractionStrength > 0.02f) refractionStrength else 0f
-                    val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * activeRefr)
+                    val use3d = palette.glass3dEffect
+                    val useChroma = palette.chromaticAberrationEnabled
+                    val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * activeRefr) * (if (use3d) 1.24f else 0.90f)
                     val refractionHeight = if (activeRefr > 0f) minOf(desiredBevelPx, maxBevel).coerceAtLeast(1f) else 0f
-                    val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * activeRefr
+                    val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * activeRefr * (if (use3d) 1.18f else 0.92f)
                     val refractionAmount = if (activeRefr > 0f) minOf(desiredRefractPx, maxBevel * 1.35f) else 0f
-                    val topSheenAlpha = (if (isDark) 0.14f else 0.34f) * highlightAlpha
-                    val bottomBounceAlpha = (if (isDark) 0.05f else 0.14f) * highlightAlpha
+                    val topSheenAlpha = (if (isDark) (if (use3d) 0.22f else 0.12f) else (if (use3d) 0.44f else 0.28f)) * highlightAlpha
+                    val bottomBounceAlpha = (if (isDark) (if (use3d) 0.10f else 0.04f) else (if (use3d) 0.22f else 0.12f)) * highlightAlpha
 
                     shader.apply {
                         setFloatUniform("size", w, h)
@@ -1456,8 +1460,14 @@ private class LiquidGlassNode(
                         setFloatUniform("bitmapSize", bmp.width.toFloat(), bmp.height.toFloat())
                         setFloatUniform("refractionHeight", refractionHeight)
                         setFloatUniform("refractionAmount", -refractionAmount)
-                        setFloatUniform("depthEffect", (if (highDetailDispersion) 0.34f else 0.25f) * activeRefr)
-                        setFloatUniform("chromaticAberration", (0.78f * activeRefr).coerceIn(0f, 1.3f))
+                        setFloatUniform(
+                            "depthEffect",
+                            (if (use3d) (if (highDetailDispersion) 0.88f else 0.72f) else 0.10f) * activeRefr
+                        )
+                        setFloatUniform(
+                            "chromaticAberration",
+                            if (useChroma) (0.78f * activeRefr).coerceIn(0f, 1.3f) else 0f
+                        )
                         setFloatUniform("tintTop", tintTop.red, tintTop.green, tintTop.blue, tintTop.alpha)
                         setFloatUniform("tintBottom", tintBottom.red, tintBottom.green, tintBottom.blue, tintBottom.alpha)
                         setFloatUniform("topSheenAlpha", topSheenAlpha)
@@ -1469,7 +1479,15 @@ private class LiquidGlassNode(
                         drawIntoCanvas { canvas ->
                             canvas.save()
                             clipCanvasWithCache(canvas, outline, clipPath)
-                            drawSpecularRim(outline, radii, isDark = isDark, accentGlow = null, strokeWidthDp = 1.35f, alphaMultiplier = highlightAlpha)
+                            drawSpecularRim(
+                                outline,
+                                radii,
+                                isDark = isDark,
+                                accentGlow = null,
+                                strokeWidthDp = if (palette.glass3dEffect) 1.65f else 1.25f,
+                                alphaMultiplier = highlightAlpha,
+                                glass3dEffect = palette.glass3dEffect
+                            )
                             canvas.restore()
                         }
                     }
@@ -1868,9 +1886,11 @@ private class LiquidGlassNode(
     ): AndroidRenderEffect {
         val minDim = minOf(w, h)
         val maxBevel = minDim * 0.45f
-        val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * refractionStrength)
+        val use3d = palette.glass3dEffect
+        val useChroma = palette.chromaticAberrationEnabled
+        val desiredBevelPx = (if (highDetailDispersion) 22f else 17f) * density * (0.45f + 0.65f * refractionStrength) * (if (use3d) 1.24f else 0.90f)
         val refractionHeight = minOf(desiredBevelPx, maxBevel).coerceAtLeast(1f)
-        val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * refractionStrength
+        val desiredRefractPx = (if (highDetailDispersion) 34f else 26f) * density * refractionStrength * (if (use3d) 1.18f else 0.92f)
         val refractionAmount = minOf(desiredRefractPx, maxBevel * 1.35f)
 
         val shader = if (highDetailDispersion) {
@@ -1890,10 +1910,14 @@ private class LiquidGlassNode(
             setFloatUniform("cornerRadii", cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
             setFloatUniform("refractionHeight", refractionHeight)
             setFloatUniform("refractionAmount", -refractionAmount)
-            setFloatUniform("depthEffect", (if (highDetailDispersion) 0.34f else 0.25f) * refractionStrength)
+            setFloatUniform(
+                "depthEffect",
+                (if (use3d) (if (highDetailDispersion) 0.88f else 0.72f) else 0.10f) * refractionStrength
+            )
             setFloatUniform(
                 "chromaticAberration",
-                if (highDetailDispersion) (0.95f * refractionStrength).coerceIn(0f, 1.5f)
+                if (!useChroma) 0f
+                else if (highDetailDispersion) (0.95f * refractionStrength).coerceIn(0f, 1.5f)
                 else (0.78f * refractionStrength).coerceIn(0f, 1.3f)
             )
         }
@@ -1907,24 +1931,40 @@ private class LiquidGlassNode(
         isDark: Boolean,
         accentGlow: Color?,
         strokeWidthDp: Float,
-        alphaMultiplier: Float
+        alphaMultiplier: Float,
+        glass3dEffect: Boolean = palette.glass3dEffect
     ) {
         val strokePx = (strokeWidthDp * density).coerceAtLeast(1.2f)
         val baseColor = accentGlow ?: Color.White
+        if (glass3dEffect) {
+            // Sculpted inner 3D glass thickness: dark lower-bevel occlusion + crisp top catchlight ridge
+            drawOutline(
+                outline = outline,
+                brush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = (if (isDark) 0.26f else 0.48f) * alphaMultiplier),
+                    0.42f to Color.Transparent,
+                    0.72f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = (if (isDark) 0.38f else 0.18f) * alphaMultiplier),
+                    startY = 0f,
+                    endY = size.height
+                ),
+                style = Stroke(width = strokePx * 1.9f)
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val shader = (rimShader as? RuntimeShader) ?: RuntimeShader(LIQUID_SPECULAR_RIM_AGSL).also {
                 rimShader = it
                 rimBrush = ShaderBrush(it)
             }
-            val a = ((if (isDark) 0.68f else 0.92f) * alphaMultiplier).coerceIn(0f, 1f)
+            val a = ((if (isDark) (if (glass3dEffect) 0.80f else 0.62f) else 0.94f) * alphaMultiplier).coerceIn(0f, 1f)
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("cornerRadii", cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
                 setFloatUniform("rimColor", baseColor.red, baseColor.green, baseColor.blue, a)
                 setFloatUniform("angle", (45f * PI / 180.0).toFloat())
-                setFloatUniform("primaryFalloff", 2.0f)
-                setFloatUniform("secondaryIntensity", if (isDark) 0.42f else 0.36f)
-                setFloatUniform("ambientBase", if (isDark) 0.14f else 0.22f)
+                setFloatUniform("primaryFalloff", if (glass3dEffect) 1.6f else 2.0f)
+                setFloatUniform("secondaryIntensity", if (isDark) (if (glass3dEffect) 0.52f else 0.36f) else 0.38f)
+                setFloatUniform("ambientBase", if (isDark) (if (glass3dEffect) 0.18f else 0.12f) else 0.22f)
             }
             val brush = rimBrush ?: ShaderBrush(shader).also { rimBrush = it }
             drawOutline(
@@ -1933,9 +1973,9 @@ private class LiquidGlassNode(
                 style = Stroke(width = strokePx)
             )
         } else {
-            val topAlpha = ((if (isDark) 0.56f else 0.88f) * alphaMultiplier).coerceIn(0f, 1f)
+            val topAlpha = ((if (isDark) (if (glass3dEffect) 0.68f else 0.52f) else 0.90f) * alphaMultiplier).coerceIn(0f, 1f)
             val midAlpha = ((if (isDark) 0.12f else 0.28f) * alphaMultiplier).coerceIn(0f, 1f)
-            val botAlpha = ((if (isDark) 0.28f else 0.54f) * alphaMultiplier).coerceIn(0f, 1f)
+            val botAlpha = ((if (isDark) (if (glass3dEffect) 0.36f else 0.24f) else 0.54f) * alphaMultiplier).coerceIn(0f, 1f)
             drawOutline(
                 outline = outline,
                 brush = Brush.linearGradient(
@@ -1958,21 +1998,24 @@ private class LiquidRimElement(
     val isDark: Boolean,
     val accentGlow: Color?,
     val strokeWidthDp: Float,
-    val alphaMultiplier: Float
+    val alphaMultiplier: Float,
+    val glass3dEffect: Boolean
 ) : ModifierNodeElement<LiquidRimNode>() {
-    override fun create(): LiquidRimNode = LiquidRimNode(shape, isDark, accentGlow, strokeWidthDp, alphaMultiplier)
+    override fun create(): LiquidRimNode = LiquidRimNode(shape, isDark, accentGlow, strokeWidthDp, alphaMultiplier, glass3dEffect)
 
     override fun update(node: LiquidRimNode) {
         val changed = node.shape != shape ||
             node.isDark != isDark ||
             node.accentGlow != accentGlow ||
             node.strokeWidthDp != strokeWidthDp ||
-            node.alphaMultiplier != alphaMultiplier
+            node.alphaMultiplier != alphaMultiplier ||
+            node.glass3dEffect != glass3dEffect
         node.shape = shape
         node.isDark = isDark
         node.accentGlow = accentGlow
         node.strokeWidthDp = strokeWidthDp
         node.alphaMultiplier = alphaMultiplier
+        node.glass3dEffect = glass3dEffect
         if (changed) {
             node.invalidateDraw()
         }
@@ -1988,7 +2031,8 @@ private class LiquidRimElement(
             isDark == other.isDark &&
             accentGlow == other.accentGlow &&
             strokeWidthDp == other.strokeWidthDp &&
-            alphaMultiplier == other.alphaMultiplier)
+            alphaMultiplier == other.alphaMultiplier &&
+            glass3dEffect == other.glass3dEffect)
 
     override fun hashCode(): Int {
         var r = shape.hashCode()
@@ -1996,6 +2040,7 @@ private class LiquidRimElement(
         r = 31 * r + (accentGlow?.hashCode() ?: 0)
         r = 31 * r + strokeWidthDp.hashCode()
         r = 31 * r + alphaMultiplier.hashCode()
+        r = 31 * r + glass3dEffect.hashCode()
         return r
     }
 }
@@ -2005,7 +2050,8 @@ private class LiquidRimNode(
     var isDark: Boolean,
     var accentGlow: Color?,
     var strokeWidthDp: Float,
-    var alphaMultiplier: Float
+    var alphaMultiplier: Float,
+    var glass3dEffect: Boolean
 ) : DrawModifierNode, Modifier.Node() {
     private val clipPath = Path()
     private var rimShader: Any? = null
@@ -2056,20 +2102,34 @@ private class LiquidRimNode(
         drawIntoCanvas { canvas ->
             canvas.save()
             clipCanvasWithCache(canvas, outline, clipPath)
+            if (glass3dEffect) {
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = (if (isDark) 0.26f else 0.48f) * alphaMultiplier),
+                        0.42f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = (if (isDark) 0.38f else 0.18f) * alphaMultiplier),
+                        startY = 0f,
+                        endY = h
+                    ),
+                    style = Stroke(width = strokePx * 1.9f)
+                )
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val shader = (rimShader as? RuntimeShader) ?: RuntimeShader(LIQUID_SPECULAR_RIM_AGSL).also {
                     rimShader = it
                     rimBrush = ShaderBrush(it)
                 }
-                val a = ((if (isDark) 0.72f else 0.94f) * alphaMultiplier).coerceIn(0f, 1f)
+                val a = ((if (isDark) (if (glass3dEffect) 0.80f else 0.62f) else 0.94f) * alphaMultiplier).coerceIn(0f, 1f)
                 shader.apply {
                     setFloatUniform("size", w, h)
                     setFloatUniform("cornerRadii", cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
                     setFloatUniform("rimColor", baseColor.red, baseColor.green, baseColor.blue, a)
                     setFloatUniform("angle", (45f * PI / 180.0).toFloat())
-                    setFloatUniform("primaryFalloff", 2.0f)
-                    setFloatUniform("secondaryIntensity", if (isDark) 0.42f else 0.36f)
-                    setFloatUniform("ambientBase", if (isDark) 0.14f else 0.22f)
+                    setFloatUniform("primaryFalloff", if (glass3dEffect) 1.6f else 2.0f)
+                    setFloatUniform("secondaryIntensity", if (isDark) (if (glass3dEffect) 0.52f else 0.36f) else 0.38f)
+                    setFloatUniform("ambientBase", if (isDark) (if (glass3dEffect) 0.18f else 0.12f) else 0.22f)
                 }
                 val brush = rimBrush ?: ShaderBrush(shader).also { rimBrush = it }
                 drawOutline(
@@ -2078,9 +2138,9 @@ private class LiquidRimNode(
                     style = Stroke(width = strokePx)
                 )
             } else {
-                val topAlpha = ((if (isDark) 0.56f else 0.88f) * alphaMultiplier).coerceIn(0f, 1f)
+                val topAlpha = ((if (isDark) (if (glass3dEffect) 0.68f else 0.52f) else 0.90f) * alphaMultiplier).coerceIn(0f, 1f)
                 val midAlpha = ((if (isDark) 0.12f else 0.28f) * alphaMultiplier).coerceIn(0f, 1f)
-                val botAlpha = ((if (isDark) 0.28f else 0.54f) * alphaMultiplier).coerceIn(0f, 1f)
+                val botAlpha = ((if (isDark) (if (glass3dEffect) 0.36f else 0.24f) else 0.54f) * alphaMultiplier).coerceIn(0f, 1f)
                 drawOutline(
                     outline = outline,
                     brush = Brush.linearGradient(

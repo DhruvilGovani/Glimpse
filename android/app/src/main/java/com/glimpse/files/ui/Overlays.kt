@@ -3029,6 +3029,20 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     onValueChange = { vm.updateSettings(s.copy(glassRefraction = it)) }
                                 )
 
+                                SwitchOptionRow(
+                                    title = str.chromaticAberrationTitle,
+                                    subtitle = str.chromaticAberrationSub,
+                                    checked = s.chromaticAberrationEnabled,
+                                    onCheckedChange = { vm.updateSettings(s.copy(chromaticAberrationEnabled = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.glass3dEffectTitle,
+                                    subtitle = str.glass3dEffectSub,
+                                    checked = s.glass3dEffect,
+                                    onCheckedChange = { vm.updateSettings(s.copy(glass3dEffect = it)) }
+                                )
+
                                 SliderOptionColumn(
                                     title = str.glassBlur,
                                     valueLabel = "${s.blurRadius.roundToInt()} dp",
