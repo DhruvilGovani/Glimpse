@@ -115,6 +115,8 @@ import com.glimpse.files.ui.MiniArchiveProgressDisc
 import com.glimpse.files.ui.MiniArchiveStatusBadge
 import com.glimpse.files.ui.MiniMusicPlayerDisc
 import com.glimpse.files.ui.MiniMusicTitleBadge
+import com.glimpse.files.ui.MiniUpdateDisc
+import com.glimpse.files.ui.MiniUpdateStatusBadge
 import com.glimpse.files.ui.MoreToolsOverlayScreen
 import com.glimpse.files.ui.MusicPlayerOverlayScreen
 import com.glimpse.files.ui.OverlayScreen
