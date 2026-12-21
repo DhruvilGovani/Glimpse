@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import kotlin.math.roundToInt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -870,13 +873,46 @@ fun HomeUpdatePromptSheet(
                 }
             }
 
-            Text(
-                text = rel.changelog.ifEmpty { str.updateChangelogFallback },
-                fontSize = 13.sp,
-                color = p.muted,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
-            )
+            val releaseNotes = rel.changelog.ifEmpty { str.updateChangelogFallback }
+            var notesExpanded by remember(rel.tagName) { mutableStateOf(false) }
+            var notesOverflowing by remember(rel.tagName) { mutableStateOf(false) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = if (notesExpanded) {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                ) {
+                    Text(
+                        text = releaseNotes,
+                        fontSize = 13.sp,
+                        color = p.muted,
+                        maxLines = if (notesExpanded) Int.MAX_VALUE else 4,
+                        overflow = if (notesExpanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        onTextLayout = { layout ->
+                            if (!notesExpanded && layout.hasVisualOverflow) {
+                                notesOverflowing = true
+                            }
+                        }
+                    )
+                }
+                if (notesOverflowing || notesExpanded) {
+                    Text(
+                        text = if (notesExpanded) str.showLess else str.showMore,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { notesExpanded = !notesExpanded }
+                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                    )
+                }
+            }
 
             if (vm.isDownloadingUpdate) {
                 val pct = (vm.updateDownloadProgress * 100f).roundToInt().coerceIn(0, 100)

@@ -301,7 +301,18 @@ fun GlimpseAppRoot(
     val showNavPill = vm.hasAccess && (topOverlay == null || isSelecting)
     val showMiniDisc = vm.bgPlayEnabled && vm.currentAudioTrack != null && topOverlay !is OverlayScreen.MusicPlayer && !isSelecting
     val showArchiveDisc = vm.archiveProgress != null && vm.isArchiveBackgrounded && !isSelecting
-    val hasSceneConsumers = showNavPill || showMiniDisc || showArchiveDisc || vm.toastMessage != null || sheetPortalState.entries.isNotEmpty()
+    val showUpdateDisc = vm.hasAccess &&
+        vm.activeTab == 0 &&
+        topOverlay == null &&
+        !isSelecting &&
+        vm.actionTarget == null &&
+        vm.isUpdateAvailable &&
+        !vm.settings.suppressHomeUpdatePrompt &&
+        !vm.homeUpdatePromptDismissed &&
+        !vm.showHomeUpdateSheet &&
+        !showMiniDisc &&
+        !showArchiveDisc
+    val hasSceneConsumers = showNavPill || showMiniDisc || showArchiveDisc || showUpdateDisc || vm.toastMessage != null || sheetPortalState.entries.isNotEmpty()
 
     CompositionLocalProvider(
         LocalWallpaperRootBounds provides rootWallBounds,
@@ -516,6 +527,7 @@ fun GlimpseAppRoot(
         // Floating Liquid-Glass Nav Pill + Circular Background Mini-Player Disc(s)
         var isHoldingMiniDisc by remember { mutableStateOf(false) }
         var isHoldingArchiveDisc by remember { mutableStateOf(false) }
+        var isHoldingUpdateDisc by remember { mutableStateOf(false) }
 
         if (!showMiniDisc && isHoldingMiniDisc) {
             isHoldingMiniDisc = false
@@ -523,9 +535,12 @@ fun GlimpseAppRoot(
         if (!showArchiveDisc && isHoldingArchiveDisc) {
             isHoldingArchiveDisc = false
         }
+        if (!showUpdateDisc && isHoldingUpdateDisc) {
+            isHoldingUpdateDisc = false
+        }
 
         AnimatedVisibility(
-            visible = showNavPill || showMiniDisc || showArchiveDisc,
+            visible = showNavPill || showMiniDisc || showArchiveDisc || showUpdateDisc,
             enter = fadeIn(tween(150)) + slideInVertically(spring(dampingRatio = 0.56f, stiffness = 480f)) { it },
             exit = fadeOut(tween(140)) + slideOutVertically(tween(150)) { it },
             modifier = Modifier
@@ -543,7 +558,7 @@ fun GlimpseAppRoot(
                 val compactBothDiscs = showMiniDisc && showArchiveDisc && showNavPill
                 val gapDp = if (compactBothDiscs) 8.dp else 12.dp
                 val pillWidthDp = (if (compactBothDiscs) 184.dp else 224.dp) * m.wScale
-                val discCount = (if (showMiniDisc) 1 else 0) + (if (showArchiveDisc) 1 else 0)
+                val discCount = (if (showMiniDisc) 1 else 0) + (if (showArchiveDisc) 1 else 0) + (if (showUpdateDisc) 1 else 0)
                 val targetDiscIndex = when {
                     isHoldingArchiveDisc -> discCount - 1
                     else -> 0
@@ -630,11 +645,30 @@ fun GlimpseAppRoot(
                             onOpenProgress = { vm.reopenArchiveProgress() }
                         )
                     }
+
+                    AnimatedVisibility(
+                        visible = showUpdateDisc,
+                        enter = fadeIn(tween(140)) +
+                            scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f)) +
+                            expandHorizontally(spring(dampingRatio = 0.50f, stiffness = 500f), expandFrom = Alignment.Start),
+                        exit = fadeOut(tween(120)) +
+                            scaleOut(targetScale = 0.65f, animationSpec = tween(130)) +
+                            shrinkHorizontally(tween(140), shrinkTowards = Alignment.Start)
+                    ) {
+                        MiniUpdateDisc(
+                            vm = vm,
+                            onHoldingChange = { isHoldingUpdateDisc = it },
+                            onOpenUpdate = { vm.showHomeUpdateSheet = true },
+                            onIgnore = { vm.dismissHomeUpdatePrompt(neverAgain = false) }
+                        )
+                    }
                 }
 
                 // Hold badge anchored strictly left of whichever disc is held without shifting layout
                 AnimatedVisibility(
-                    visible = (showMiniDisc && isHoldingMiniDisc) || (showArchiveDisc && isHoldingArchiveDisc),
+                    visible = (showMiniDisc && isHoldingMiniDisc) ||
+                        (showArchiveDisc && isHoldingArchiveDisc) ||
+                        (showUpdateDisc && isHoldingUpdateDisc),
                     enter = fadeIn(tween(120)) +
                         scaleIn(initialScale = 0.76f, animationSpec = spring(dampingRatio = 0.46f, stiffness = 560f)) +
                         slideInHorizontally(spring(dampingRatio = 0.52f, stiffness = 540f)) { it / 3 },
@@ -645,13 +679,16 @@ fun GlimpseAppRoot(
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(badgeOffsetX, 0) }
                 ) {
-                    if (showArchiveDisc && isHoldingArchiveDisc) {
-                        MiniArchiveStatusBadge(
+                    when {
+                        showUpdateDisc && isHoldingUpdateDisc -> MiniUpdateStatusBadge(
                             vm = vm,
                             modifier = Modifier.width(badgeWidthDp)
                         )
-                    } else {
-                        MiniMusicTitleBadge(
+                        showArchiveDisc && isHoldingArchiveDisc -> MiniArchiveStatusBadge(
+                            vm = vm,
+                            modifier = Modifier.width(badgeWidthDp)
+                        )
+                        else -> MiniMusicTitleBadge(
                             vm = vm,
                             modifier = Modifier.width(badgeWidthDp)
                         )
@@ -778,19 +815,10 @@ fun GlimpseAppRoot(
             }
         }
 
-        val showHomeUpdatePrompt = vm.hasAccess &&
-            vm.activeTab == 0 &&
-            topOverlay == null &&
-            !isSelecting &&
-            vm.actionTarget == null &&
-            vm.isUpdateAvailable &&
-            !vm.settings.suppressHomeUpdatePrompt &&
-            !vm.homeUpdatePromptDismissed
-
-        if (showHomeUpdatePrompt) {
+        if (vm.showHomeUpdateSheet && vm.isUpdateAvailable) {
             HomeUpdatePromptSheet(
                 vm = vm,
-                onDismiss = { vm.dismissHomeUpdatePrompt(neverAgain = false) }
+                onDismiss = { vm.showHomeUpdateSheet = false }
             )
         }
 

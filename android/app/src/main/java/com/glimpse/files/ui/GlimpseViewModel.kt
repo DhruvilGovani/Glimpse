@@ -245,6 +245,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     var isWalletLoading by mutableStateOf(false)
     var walletSearchQuery by mutableStateOf("")
     var homeUpdatePromptDismissed by mutableStateOf(false)
+    var showHomeUpdateSheet by mutableStateOf(false)
 
     var isDownloadingUpdate by mutableStateOf(false)
     var updateDownloadProgress by mutableStateOf(0f)
@@ -587,6 +588,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissHomeUpdatePrompt(neverAgain: Boolean = false) {
         homeUpdatePromptDismissed = true
+        showHomeUpdateSheet = false
         if (neverAgain) {
             updateSettings(settings.copy(suppressHomeUpdatePrompt = true))
             showToast(strings.toastHomeUpdatePromptsOff)

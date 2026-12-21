@@ -3628,6 +3628,217 @@ fun MiniArchiveStatusBadge(
     }
 }
 
+@Composable
+fun MiniUpdateDisc(
+    vm: GlimpseViewModel,
+    onHoldingChange: (Boolean) -> Unit,
+    onOpenUpdate: () -> Unit,
+    onIgnore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val rel = vm.latestRelease ?: return
+    val scope = rememberCoroutineScope()
+
+    val updateAccent = p.accent
+    val progress = if (vm.isDownloadingUpdate) {
+        vm.updateDownloadProgress.coerceIn(0.04f, 1f)
+    } else {
+        1f
+    }
+
+    val discSize = 58.dp * m.scale
+    val ringStrokeDp = 3.dp * m.scale
+    val innerPadDp = 4.5.dp * m.scale
+
+    val dragAnimY = remember { Animatable(0f) }
+    val touchScale = remember { Animatable(1f) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .offset { IntOffset(x = 0, y = (dragAnimY.value * 0.45f).roundToInt()) }
+            .graphicsLayer {
+                scaleX = touchScale.value
+                scaleY = touchScale.value
+            }
+            .size(discSize)
+            .shadow(14.dp, CircleShape, ambientColor = p.shadowColor, spotColor = p.shadowColor)
+            .clip(CircleShape)
+            .background(if (p.isDark) Color(0xFF0E1624) else Color(0xFFEFF4FB))
+            .pointerInput(rel.tagName) {
+                val swipeThresholdPx = 24.dp.toPx()
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var isDragging = false
+                    var holdTriggered = false
+
+                    scope.launch {
+                        touchScale.animateTo(0.88f, spring(dampingRatio = 0.46f, stiffness = 1050f))
+                    }
+
+                    val holdJob = scope.launch {
+                        delay(200L)
+                        if (!isDragging) {
+                            holdTriggered = true
+                            onHoldingChange(true)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) break
+                            val delta = change.position - change.previousPosition
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (!isDragging && kotlin.math.hypot(totalDx, totalDy) > touchSlop) {
+                                isDragging = true
+                                holdJob.cancel()
+                                if (holdTriggered) {
+                                    holdTriggered = false
+                                    onHoldingChange(false)
+                                }
+                            }
+                            if (isDragging) {
+                                change.consume()
+                                // Vertical swipe only (up to open, down to ignore; no left/right actions)
+                                scope.launch {
+                                    dragAnimY.snapTo(totalDy.coerceIn(-140f, 140f))
+                                }
+                            }
+                        }
+                    } finally {
+                        holdJob.cancel()
+                        if (holdTriggered) {
+                            onHoldingChange(false)
+                        }
+                        scope.launch {
+                            touchScale.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 520f))
+                        }
+                        scope.launch {
+                            dragAnimY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 480f))
+                        }
+                    }
+
+                    if (isDragging) {
+                        val absDx = kotlin.math.abs(totalDx)
+                        val absDy = kotlin.math.abs(totalDy)
+                        if (absDy > absDx) {
+                            when {
+                                totalDy < -swipeThresholdPx -> onOpenUpdate()
+                                totalDy > swipeThresholdPx -> onIgnore()
+                            }
+                        }
+                    } else if (!holdTriggered) {
+                        onOpenUpdate()
+                    }
+                }
+            }
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadDp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            if (p.isDark) Color(0xFF152236) else Color.White,
+                            updateAccent.copy(alpha = if (p.isDark) 0.28f else 0.20f)
+                        )
+                    )
+                )
+        ) {
+            Icon(
+                imageVector = BrokenIcons.Download,
+                contentDescription = rel.tagName,
+                tint = updateAccent,
+                modifier = Modifier.size(22.dp * m.scale)
+            )
+        }
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = ringStrokeDp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            )
+            drawArc(
+                color = (if (p.isDark) Color.White else updateAccent).copy(alpha = 0.22f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = updateAccent,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+@Composable
+fun MiniUpdateStatusBadge(
+    vm: GlimpseViewModel,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalGlimpsePalette.current
+    val m = LocalGlimpseMetrics.current
+    val str = LocalAppStrings.current
+    val rel = vm.latestRelease ?: return
+    val pct = (vm.updateDownloadProgress * 100f).roundToInt().coerceIn(0, 100)
+
+    GlassCard(
+        shape = CircleShape,
+        useSceneBackdrop = true,
+        highDetailDispersion = false,
+        modifier = modifier.height(58.dp * m.scale)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp)
+        ) {
+            Text(
+                text = if (vm.isDownloadingUpdate) "${str.downloading} · $pct%" else str.updateAvailable,
+                fontSize = (12f * m.fontScale).sp,
+                fontWeight = FontWeight.Bold,
+                color = p.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Glimpse ${rel.tagName}",
+                fontSize = (13f * m.fontScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = p.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 fun formatTrackTime(ms: Long): String {
     val totalSec = (ms.coerceAtLeast(0L) / 1000L)
     val hrs = totalSec / 3600L
