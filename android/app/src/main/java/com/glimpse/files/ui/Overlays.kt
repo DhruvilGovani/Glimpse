@@ -4212,8 +4212,16 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                 }
 
                 if (hasUpdate && rel != null && rel.changelog.isNotEmpty() && !vm.isDownloadingUpdate) {
+                    val formattedNotes = remember(rel.changelog, p.ink, p.accent, p.isDark) {
+                        parseChangelogMarkdown(
+                            raw = rel.changelog,
+                            headingColor = p.ink,
+                            codeBg = if (p.isDark) Color(0x33FFFFFF) else Color(0x18000000),
+                            codeColor = p.accent
+                        )
+                    }
                     Text(
-                        text = rel.changelog,
+                        text = formattedNotes,
                         fontSize = 12.sp,
                         color = p.muted,
                         maxLines = 3,

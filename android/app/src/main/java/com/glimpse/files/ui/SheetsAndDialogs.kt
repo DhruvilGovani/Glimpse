@@ -35,6 +35,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -873,7 +878,15 @@ fun HomeUpdatePromptSheet(
                 }
             }
 
-            val releaseNotes = rel.changelog.ifEmpty { str.updateChangelogFallback }
+            val releaseNotesRaw = rel.changelog.ifEmpty { str.updateChangelogFallback }
+            val releaseNotes = remember(releaseNotesRaw, p.ink, p.accent, p.isDark) {
+                parseChangelogMarkdown(
+                    raw = releaseNotesRaw,
+                    headingColor = p.ink,
+                    codeBg = if (p.isDark) Color(0x33FFFFFF) else Color(0x18000000),
+                    codeColor = p.accent
+                )
+            }
             var notesExpanded by remember(rel.tagName) { mutableStateOf(false) }
             var notesOverflowing by remember(rel.tagName) { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -999,5 +1012,167 @@ fun HomeUpdatePromptSheet(
 
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+fun parseChangelogMarkdown(
+    raw: String,
+    headingColor: Color,
+    codeBg: Color,
+    codeColor: Color
+): AnnotatedString = buildAnnotatedString {
+    val lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    val headingRegex = Regex("^(#{1,6})\\s+(.+)$")
+    val bulletRegex = Regex("^(\\s*)([*\\-])\\s+(.+)$")
+    val hrRegex = Regex("^(\\*\\s*){3,}$|^(-\\s*){3,}$|^(_\\s*){3,}$")
+
+    var emittedAny = false
+    for (rawLine in lines) {
+        val trimmedEnd = rawLine.trimEnd()
+        val trimmed = trimmedEnd.trim()
+        if (hrRegex.matches(trimmed)) {
+            continue
+        }
+        if (emittedAny) append('\n')
+        emittedAny = true
+
+        val headingMatch = headingRegex.matchEntire(trimmed)
+        if (headingMatch != null) {
+            val level = headingMatch.groupValues[1].length
+            val body = headingMatch.groupValues[2].trim()
+            val start = length
+            appendInlineMarkdown(
+                text = body,
+                headingColor = headingColor,
+                codeBg = codeBg,
+                codeColor = codeColor
+            )
+            addStyle(
+                style = SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    color = headingColor,
+                    fontSize = if (level <= 2) 14.sp else 13.5.sp
+                ),
+                start = start,
+                end = length
+            )
+            continue
+        }
+
+        val bulletMatch = bulletRegex.matchEntire(trimmedEnd)
+        if (bulletMatch != null) {
+            val indent = bulletMatch.groupValues[1].length
+            val body = bulletMatch.groupValues[3]
+            append(if (indent >= 2) "  ◦ " else "• ")
+            appendInlineMarkdown(
+                text = body,
+                headingColor = headingColor,
+                codeBg = codeBg,
+                codeColor = codeColor
+            )
+            continue
+        }
+
+        appendInlineMarkdown(
+            text = trimmedEnd,
+            headingColor = headingColor,
+            codeBg = codeBg,
+            codeColor = codeColor
+        )
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(
+    text: String,
+    headingColor: Color,
+    codeBg: Color,
+    codeColor: Color
+) {
+    val n = text.length
+    var i = 0
+    while (i < n) {
+        val ch = text[i]
+
+        // Inline code: `code`
+        if (ch == '`') {
+            val end = text.indexOf('`', i + 1)
+            if (end > i + 1) {
+                val start = length
+                append(text.substring(i + 1, end))
+                addStyle(
+                    style = SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = codeBg,
+                        color = codeColor
+                    ),
+                    start = start,
+                    end = length
+                )
+                i = end + 1
+                continue
+            }
+        }
+
+        // Bold + Italic: ***text***
+        if (i + 2 < n && text[i] == '*' && text[i + 1] == '*' && text[i + 2] == '*') {
+            val end = text.indexOf("***", i + 3)
+            if (end > i + 3) {
+                val start = length
+                append(text.substring(i + 3, end))
+                addStyle(
+                    style = SpanStyle(
+                        fontWeight = FontWeight.Bold,
+                        fontStyle = FontStyle.Italic,
+                        color = headingColor
+                    ),
+                    start = start,
+                    end = length
+                )
+                i = end + 3
+                continue
+            }
+        }
+
+        // Bold: **text** or __text__
+        if (i + 1 < n && ((ch == '*' && text[i + 1] == '*') || (ch == '_' && text[i + 1] == '_'))) {
+            val marker = text.substring(i, i + 2)
+            val end = text.indexOf(marker, i + 2)
+            if (end > i + 2 && !text[i + 2].isWhitespace() && !text[end - 1].isWhitespace()) {
+                val start = length
+                append(text.substring(i + 2, end))
+                addStyle(
+                    style = SpanStyle(
+                        fontWeight = FontWeight.Bold,
+                        color = headingColor
+                    ),
+                    start = start,
+                    end = length
+                )
+                i = end + 2
+                continue
+            }
+        }
+
+        // Italic: *text* or _text_ (word-bounded for underscore so snake_case stays intact)
+        if (ch == '*' || (ch == '_' && (i == 0 || !text[i - 1].isLetterOrDigit()))) {
+            val end = text.indexOf(ch, i + 1)
+            val nextOk = i + 1 < n && !text[i + 1].isWhitespace()
+            val prevOk = end > i + 1 && !text[end - 1].isWhitespace()
+            val trailOk = ch == '*' || end + 1 >= n || !text[end + 1].isLetterOrDigit()
+            if (end > i + 1 && nextOk && prevOk && trailOk) {
+                val start = length
+                append(text.substring(i + 1, end))
+                addStyle(
+                    style = SpanStyle(fontStyle = FontStyle.Italic),
+                    start = start,
+                    end = length
+                )
+                i = end + 1
+                continue
+            }
+        }
+
+        append(ch)
+        i++
     }
 }

@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -99,6 +100,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -421,26 +425,53 @@ fun MusicPlayerOverlayScreen(
 
     var rawPullDownY by remember { mutableFloatStateOf(0f) }
     var isPullingDown by remember { mutableStateOf(false) }
+    var isMinimizing by remember { mutableStateOf(false) }
+    var playerSizePx by remember { mutableStateOf(IntSize.Zero) }
+    val minimizeAnim = remember { Animatable(0f) }
+    val playerScope = rememberCoroutineScope()
+    val playerDensity = LocalDensity.current
+    val pullTriggerPx = with(playerDensity) { 88.dp.toPx() }
     val displayPullDownY by animateFloatAsState(
         targetValue = if (isPullingDown) rawPullDownY else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
         label = "playerPullDownY"
     )
+    val pullFraction = if (isMinimizing) {
+        1f
+    } else {
+        (displayPullDownY / pullTriggerPx).coerceIn(0f, 1f)
+    }
+    val dragMorphT = (displayPullDownY / (pullTriggerPx * 2.2f)).coerceIn(0f, 0.36f)
+    val morphT = if (isMinimizing) minimizeAnim.value else dragMorphT
 
     val minimizeToMiniPlayer: () -> Unit = {
-        rawPullDownY = 0f
-        isPullingDown = false
-        vm.toggleBackgroundPlay(true)
-        vm.popOverlay()
+        if (!isMinimizing) {
+            isMinimizing = true
+            val startT = (rawPullDownY / (pullTriggerPx * 2.2f)).coerceIn(0f, 0.36f)
+            isPullingDown = false
+            rawPullDownY = 0f
+            playerScope.launch {
+                minimizeAnim.snapTo(startT)
+                minimizeAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing)
+                )
+                vm.toggleBackgroundPlay(true)
+                vm.popOverlay()
+            }
+        }
     }
 
     val pullDownModifier = Modifier.pointerInput(Unit) {
         val triggerPx = 88.dp.toPx()
+        val flingVelocityThresholdPx = 850.dp.toPx()
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var totalDx = 0f
             var totalDy = 0f
+            var lastEventTimeMs = down.uptimeMillis
+            var lastVelocityY = 0f
             var lockedDown = false
             var cancelled = false
 
@@ -455,6 +486,9 @@ fun MusicPlayerOverlayScreen(
                     break
                 }
                 val delta = change.position - change.previousPosition
+                val dtMs = (change.uptimeMillis - lastEventTimeMs).coerceAtLeast(1L)
+                lastVelocityY = (delta.y / dtMs.toFloat()) * 1000f
+                lastEventTimeMs = change.uptimeMillis
                 totalDx += delta.x
                 totalDy += delta.y
 
@@ -474,16 +508,18 @@ fun MusicPlayerOverlayScreen(
                 }
                 if (lockedDown) {
                     change.consume()
-                    rawPullDownY = totalDy.coerceIn(0f, 360f)
+                    rawPullDownY = totalDy.coerceIn(0f, 420f)
                 }
             }
 
             if (lockedDown) {
-                val shouldMinimize = !cancelled && totalDy >= triggerPx
-                isPullingDown = false
-                rawPullDownY = 0f
+                val shouldMinimize = !cancelled && !isMinimizing &&
+                    (totalDy >= triggerPx || (totalDy > triggerPx * 0.42f && lastVelocityY >= flingVelocityThresholdPx))
                 if (shouldMinimize) {
                     minimizeToMiniPlayer()
+                } else {
+                    isPullingDown = false
+                    rawPullDownY = 0f
                 }
             }
         }
@@ -497,12 +533,40 @@ fun MusicPlayerOverlayScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, (displayPullDownY * 0.65f).roundToInt()) }
+            .onSizeChanged { playerSizePx = it }
+            .background(
+                if (morphT > 0.001f) Color.Black.copy(alpha = 0.42f * (1f - morphT)) else Color.Transparent
+            )
     ) {
-        // Live Music Player Layer (recorded cleanly into playerBackdrop only when an in-player sheet is open)
+        // Live Music Player Layer (morphs smoothly into the bottom-right miniplayer disc on pull-down)
+        val discAnchorRightPx = with(playerDensity) { 56.dp.toPx() }
+        val discAnchorBottomPx = with(playerDensity) { 64.dp.toPx() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val t = morphT.coerceIn(0f, 1f)
+                    if (t > 0.001f) {
+                        val w = (if (playerSizePx.width > 0) playerSizePx.width.toFloat() else size.width)
+                        val h = (if (playerSizePx.height > 0) playerSizePx.height.toFloat() else size.height)
+                        val s = 1f - 0.84f * t
+                        scaleX = s
+                        scaleY = s
+                        val targetDx = (w * 0.5f - discAnchorRightPx).coerceAtLeast(0f)
+                        val targetDy = (h * 0.5f - discAnchorBottomPx).coerceAtLeast(0f)
+                        // Subtle curved path into the bottom-right miniplayer disc slot
+                        translationX = targetDx * (t * t)
+                        translationY = if (isMinimizing) {
+                            targetDy * t
+                        } else {
+                            displayPullDownY * 0.58f
+                        }
+                        val cornerDp = (38f * kotlin.math.min(1f, t * 2.4f) + 190f * (t * t)).dp
+                        shape = RoundedCornerShape(cornerDp)
+                        clip = true
+                        alpha = (1f - ((t - 0.58f) / 0.42f).coerceIn(0f, 1f))
+                    }
+                }
                 .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
                 .background(baseBg)
         ) {
@@ -590,13 +654,33 @@ fun MusicPlayerOverlayScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
+                    val headerAlbum = details?.album?.trim().orEmpty()
+                    val showHeaderAlbum = playerPage == 0 &&
+                        headerAlbum.isNotEmpty() &&
+                        !headerAlbum.equals("Unknown Album", ignoreCase = true)
+                    if (showHeaderAlbum) {
+                        Text(
+                            text = str.fromAlbum(headerAlbum),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xB8FFFFFF),
+                            letterSpacing = 0.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(horizontal = 24.dp)
+                                .padding(bottom = 5.dp)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .width(36.dp)
+                            .width((36f + 12f * pullFraction).dp)
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(Color(0x55FFFFFF))
+                            .background(Color.White.copy(alpha = 0.34f + 0.50f * pullFraction))
                     )
                     Spacer(Modifier.height(6.dp))
                     val headerTitle = details?.title ?: activeItem.name.substringBeforeLast('.', activeItem.name)
