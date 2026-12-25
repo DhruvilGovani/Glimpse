@@ -84,6 +84,7 @@ import com.glimpse.files.ui.ArchiveProgressDialog
 import com.glimpse.files.ui.BrokenIcons
 import com.glimpse.files.ui.BrowseTabContent
 import com.glimpse.files.ui.LocalGlimpseMetrics
+import com.glimpse.files.ui.AppManagerOverlayScreen
 import com.glimpse.files.ui.CategoryOverlayScreen
 import com.glimpse.files.ui.CompressZipDialog
 import com.glimpse.files.ui.ConfirmDeleteDialog
@@ -504,6 +505,7 @@ fun GlimpseAppRoot(
                         is OverlayScreen.CategoryList -> CategoryOverlayScreen(category = screen.category, vm = vm)
                         OverlayScreen.Search -> SearchOverlayScreen(vm = vm)
                         OverlayScreen.StorageAnalytics -> StorageAnalyticsOverlayScreen(vm = vm)
+                        OverlayScreen.AppManager -> AppManagerOverlayScreen(vm = vm)
                         OverlayScreen.MoreTools -> MoreToolsOverlayScreen(vm = vm)
                         OverlayScreen.RecycleBin -> RecycleBinOverlayScreen(vm = vm)
                         OverlayScreen.FtpServer -> FtpServerOverlayScreen(vm = vm)

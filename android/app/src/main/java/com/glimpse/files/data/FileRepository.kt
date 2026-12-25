@@ -5,6 +5,7 @@ import android.app.usage.StorageStatsManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Process
 import android.os.storage.StorageManager
@@ -830,6 +831,149 @@ class FileRepository(private val ctx: Context) {
         val mediaRoot = File(root, "Android/media")
         if (mediaRoot.isDirectory) total += computeDirSize(mediaRoot, 0)
         return total to 0L
+    }
+
+    private val appIconCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    suspend fun loadInstalledApps(): List<InstalledAppItem> = withContext(Dispatchers.IO) {
+        val pm = ctx.packageManager
+        val useRestrictedStats = hasUsageStatsPermission()
+        val ssm = if (useRestrictedStats) {
+            ctx.getSystemService(Context.STORAGE_STATS_SERVICE) as? StorageStatsManager
+        } else null
+        val userHandle = Process.myUserHandle()
+
+        val packages = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val result = ArrayList<InstalledAppItem>(packages.size)
+        for (pi in packages) {
+            val ai = pi.applicationInfo ?: continue
+            val pkg = pi.packageName ?: continue
+            val label = try {
+                pm.getApplicationLabel(ai)?.toString()?.ifBlank { pkg } ?: pkg
+            } catch (_: Exception) {
+                pkg
+            }
+            val flags = ai.flags
+            val isSystem = (flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val isUpdatedSystem = (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            val verName = pi.versionName.orEmpty()
+            val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pi.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                pi.versionCode.toLong()
+            }
+
+            var appBytes = 0L
+            var dataBytes = 0L
+            var cacheBytes = 0L
+            var totalBytes = 0L
+
+            if (ssm != null) {
+                try {
+                    val stats = ssm.queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, userHandle)
+                    appBytes = stats.appBytes.coerceAtLeast(0L)
+                    dataBytes = stats.dataBytes.coerceAtLeast(0L)
+                    cacheBytes = stats.cacheBytes.coerceAtLeast(0L)
+                    // Note: Android StorageStats.dataBytes already includes cacheBytes
+                    totalBytes = appBytes + dataBytes
+                } catch (_: Throwable) {}
+            }
+
+            if (totalBytes <= 0L) {
+                try {
+                    ai.sourceDir?.let { p -> File(p).takeIf { f -> f.isFile }?.let { f -> appBytes += f.length() } }
+                    ai.splitSourceDirs?.forEach { p ->
+                        File(p).takeIf { f -> f.isFile }?.let { f -> appBytes += f.length() }
+                    }
+                    totalBytes = appBytes
+                } catch (_: Exception) {}
+            }
+
+            val canLaunch = try {
+                pm.getLaunchIntentForPackage(pkg) != null
+            } catch (_: Exception) {
+                false
+            }
+
+            result.add(
+                InstalledAppItem(
+                    packageName = pkg,
+                    label = label,
+                    versionName = verName,
+                    versionCode = verCode,
+                    totalBytes = totalBytes,
+                    appBytes = appBytes,
+                    dataBytes = dataBytes,
+                    cacheBytes = cacheBytes,
+                    installedMs = pi.firstInstallTime.coerceAtLeast(0L),
+                    updatedMs = pi.lastUpdateTime.coerceAtLeast(0L),
+                    isSystem = isSystem,
+                    isUpdatedSystem = isUpdatedSystem,
+                    canLaunch = canLaunch,
+                    sourceDir = ai.sourceDir
+                )
+            )
+        }
+        result.sortedWith(compareByDescending<InstalledAppItem> { it.totalBytes }.thenBy { it.label.lowercase() })
+    }
+
+    suspend fun loadAppIcon(packageName: String): Bitmap? = withContext(Dispatchers.IO) {
+        appIconCache.get(packageName)?.let { if (!it.isRecycled) return@withContext it }
+        try {
+            val drawable = ctx.packageManager.getApplicationIcon(packageName)
+            val sizePx = 112
+            val bmp = if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
+                val src = drawable.bitmap
+                if (src.width > sizePx * 2 || src.height > sizePx * 2) {
+                    Bitmap.createScaledBitmap(src, sizePx, sizePx, true)
+                } else {
+                    src
+                }
+            } else {
+                val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                drawable.setBounds(0, 0, sizePx, sizePx)
+                drawable.draw(canvas)
+                out
+            }
+            appIconCache.put(packageName, bmp)
+            bmp
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun prepareSharedApkUri(app: InstalledAppItem): Uri? = withContext(Dispatchers.IO) {
+        val srcPath = app.sourceDir ?: return@withContext null
+        val srcFile = File(srcPath)
+        if (!srcFile.isFile || !srcFile.canRead()) return@withContext null
+        try {
+            val shareDir = File(ctx.cacheDir, "shared_apks").apply { mkdirs() }
+            shareDir.listFiles()?.forEach { old ->
+                if (System.currentTimeMillis() - old.lastModified() > 15 * 60 * 1000L) old.delete()
+            }
+            val safeLabel = app.label.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_').ifEmpty { app.packageName }.take(48)
+            val safeVer = app.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_')
+            val fileName = if (safeVer.isNotEmpty()) "${safeLabel}_v${safeVer}.apk" else "${safeLabel}.apk"
+            val dst = File(shareDir, fileName)
+            srcFile.copyTo(dst, overwrite = true)
+            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", dst)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun getFastStorageSummary(): StorageInfo? {

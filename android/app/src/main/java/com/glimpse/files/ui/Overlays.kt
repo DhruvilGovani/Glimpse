@@ -483,18 +483,12 @@ private fun resolveStorageSliceMeta(
             if (st.hasRestrictedStorageAccess && st.appCacheBytes > 0L) {
                 str.appsWithCacheSub(formatBytes(st.appCacheBytes))
             } else {
-                str.androidAppSettingsSub
+                str.appManagerTitle
             }
-        } ?: str.androidAppSettingsSub,
-        isExternalSettings = true,
+        } ?: str.appManagerTitle,
+        isExternalSettings = false,
         onOpen = {
-            launchAndroidSettings(
-                ctx = ctx,
-                vm = vm,
-                primaryAction = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
-                fallbackAction = Settings.ACTION_APPLICATION_SETTINGS,
-                unavailableMessage = str.toastSettingsUnavailable
-            )
+            vm.openOverlay(OverlayScreen.AppManager)
         }
     )
     "Images" -> StorageSliceUiMeta(

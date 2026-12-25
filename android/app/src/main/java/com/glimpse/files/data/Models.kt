@@ -122,6 +122,29 @@ data class StorageSlice(
     val colorHex: Long
 )
 
+data class InstalledAppItem(
+    val packageName: String,
+    val label: String,
+    val versionName: String,
+    val versionCode: Long,
+    val totalBytes: Long,
+    val appBytes: Long,
+    val dataBytes: Long,
+    val cacheBytes: Long,
+    val installedMs: Long,
+    val updatedMs: Long,
+    val isSystem: Boolean,
+    val isUpdatedSystem: Boolean,
+    val canLaunch: Boolean,
+    val sourceDir: String?
+)
+
+enum class AppManagerSort {
+    Size,
+    Alphabetical,
+    NewestInstalled
+}
+
 data class StorageInfo(
     val totalBytes: Long,
     val usedBytes: Long,

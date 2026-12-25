@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
 import com.glimpse.files.data.AppFont
 import com.glimpse.files.data.AppIconVariant
 import com.glimpse.files.data.AppLanguage
@@ -51,6 +52,7 @@ import com.glimpse.files.data.FileCategory
 import com.glimpse.files.data.FileItem
 import com.glimpse.files.data.FileRepository
 import com.glimpse.files.data.HomeShortcutKey
+import com.glimpse.files.data.InstalledAppItem
 import com.glimpse.files.data.ROOT_PATH_SENTINEL
 import com.glimpse.files.data.ShizukuConnectionState
 import com.glimpse.files.data.ShizukuRootManager
@@ -73,6 +75,7 @@ sealed interface OverlayScreen {
     data class CategoryList(val category: FileCategory) : OverlayScreen
     data object Search : OverlayScreen
     data object StorageAnalytics : OverlayScreen
+    data object AppManager : OverlayScreen
     data object MoreTools : OverlayScreen
     data object RecycleBin : OverlayScreen
     data object FtpServer : OverlayScreen
@@ -665,6 +668,9 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                     if (overlays.any { it == OverlayScreen.StorageAnalytics }) {
                         loadStorageInsights(refreshVolumes = false)
                     }
+                }
+                if (overlays.any { it == OverlayScreen.AppManager }) {
+                    appManagerRevision++
                 }
                 scheduleQuietHomeRefresh(minGapMs = 1200L, delayMs = 150L)
             }
@@ -2292,6 +2298,48 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     fun regenerateWebSharePin() {
         val nextPin = "%04d".format(java.security.SecureRandom().nextInt(9000) + 1000)
         updateWebShareSettings(settings.copy(webSharePin = nextPin))
+    }
+
+    var installedApps by mutableStateOf<List<InstalledAppItem>>(emptyList())
+    var isLoadingInstalledApps by mutableStateOf(false)
+    var appManagerRevision by mutableIntStateOf(0)
+    private var appManagerLoadJob: Job? = null
+
+    fun loadInstalledApps(force: Boolean = false) {
+        if (!force && installedApps.isNotEmpty()) return
+        if (isLoadingInstalledApps && !force) return
+        appManagerLoadJob?.cancel()
+        appManagerLoadJob = viewModelScope.launch {
+            isLoadingInstalledApps = true
+            try {
+                installedApps = repo.loadInstalledApps()
+            } finally {
+                isLoadingInstalledApps = false
+            }
+        }
+    }
+
+    suspend fun loadAppIconBitmap(packageName: String): Bitmap? = repo.loadAppIcon(packageName)
+
+    suspend fun shareInstalledAppApk(app: InstalledAppItem) {
+        val uri = repo.prepareSharedApkUri(app)
+        if (uri == null) {
+            showToast(strings.appManagerShareFailed)
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(intent, app.label).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            getApplication<Application>().startActivity(chooser)
+        } catch (_: Exception) {
+            showToast(strings.appManagerShareFailed)
+        }
     }
 
     var imageEditRevision by mutableIntStateOf(0)
