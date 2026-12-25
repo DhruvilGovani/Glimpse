@@ -94,6 +94,12 @@ fun FileActionBottomSheet(
             onDismiss()
             vm.renameTarget = item
         })
+        if (!item.isDir && item.ext in EDITABLE_IMAGE_EXTS) {
+            add(SheetActionSpec(BrokenIcons.Palette, str.editImage) {
+                onDismiss()
+                vm.openOverlay(OverlayScreen.PhotoEditor(item))
+            })
+        }
         if (item.isDir) {
             val targetSegs = item.pathSegments + item.name
             val isPinned = vm.settings.pinnedFolders.any { it == targetSegs }

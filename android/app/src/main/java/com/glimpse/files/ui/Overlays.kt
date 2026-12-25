@@ -4822,12 +4822,12 @@ fun ImagePreviewOverlayScreen(
                 .captureLiquidBackdrop(imageBackdrop)
         ) { page ->
             val pageItem = photos[page]
-            var bitmap by remember(pageItem.fullRelativePath, pageItem.modifiedMs) { mutableStateOf<Bitmap?>(null) }
-            var isLoading by remember(pageItem.fullRelativePath, pageItem.modifiedMs) { mutableStateOf(true) }
+            var bitmap by remember(pageItem.fullRelativePath, pageItem.modifiedMs, vm.imageEditRevision) { mutableStateOf<Bitmap?>(null) }
+            var isLoading by remember(pageItem.fullRelativePath, pageItem.modifiedMs, vm.imageEditRevision) { mutableStateOf(true) }
             var scale by remember(pageItem.fullRelativePath) { mutableFloatStateOf(1f) }
             var offset by remember(pageItem.fullRelativePath) { mutableStateOf(Offset.Zero) }
 
-            LaunchedEffect(pageItem.fullRelativePath, pageItem.modifiedMs) {
+            LaunchedEffect(pageItem.fullRelativePath, pageItem.modifiedMs, vm.imageEditRevision) {
                 isLoading = true
                 bitmap = vm.getFullImage(pageItem)
                 isLoading = false
@@ -4977,6 +4977,28 @@ fun ImagePreviewOverlayScreen(
                             color = Color.White,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (currentItem.ext in EDITABLE_IMAGE_EXTS) {
+                DarkViewerLiquidGlassSurface(
+                    shape = CircleShape,
+                    backdrop = imageBackdrop,
+                    blurDp = 6f,
+                    tintTop = Color(0x460D121E),
+                    tintBottom = Color(0x66080B12),
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clickable { vm.openOverlay(OverlayScreen.PhotoEditor(currentItem)) }
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = BrokenIcons.Edit,
+                            contentDescription = str.editImage,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

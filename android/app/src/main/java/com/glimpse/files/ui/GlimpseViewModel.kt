@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -82,6 +83,7 @@ sealed interface OverlayScreen {
         val item: FileItem,
         val siblings: List<FileItem> = emptyList()
     ) : OverlayScreen
+    data class PhotoEditor(val item: FileItem) : OverlayScreen
     data class MusicPlayer(val item: FileItem) : OverlayScreen
     data class VideoPlayer(val item: FileItem) : OverlayScreen
     data class PdfViewer(val item: FileItem) : OverlayScreen
@@ -2292,7 +2294,35 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         updateWebShareSettings(settings.copy(webSharePin = nextPin))
     }
 
+    var imageEditRevision by mutableIntStateOf(0)
+
     suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item, useShizuku = isShizukuActive)
+
+    suspend fun resolveEditablePhotoFile(item: FileItem): File? =
+        repo.resolveReadableFile(item, useShizuku = isShizukuActive)
+
+    suspend fun saveEditedPhotoFile(
+        item: FileItem,
+        tempFile: File,
+        asCopy: Boolean,
+        outputExt: String
+    ): Boolean {
+        val saved = repo.saveEditedPhoto(
+            item = item,
+            tempFile = tempFile,
+            asCopy = asCopy,
+            outputExt = outputExt,
+            useShizuku = isShizukuActive
+        )
+        if (saved != null) {
+            imageEditRevision++
+            thumbCacheBytes = repo.getThumbCacheBytes()
+            refreshAll()
+            loadBrowse(currentPath)
+            return true
+        }
+        return false
+    }
 
     suspend fun getThumbnail(item: FileItem, includeDocPreviews: Boolean = false): Bitmap? {
         val bmp = repo.loadThumbnail(item, includeDocPreviews)

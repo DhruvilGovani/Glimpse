@@ -99,6 +99,7 @@ import com.glimpse.files.ui.GlimpseViewModel
 import com.glimpse.files.ui.HomeTabContent
 import com.glimpse.files.ui.HomeUpdatePromptSheet
 import com.glimpse.files.ui.ImagePreviewOverlayScreen
+import com.glimpse.files.ui.PhotoEditorOverlayScreen
 import com.glimpse.files.ui.LiquidSheetPortalHost
 import com.glimpse.files.ui.LiquidWallpaper
 import com.glimpse.files.ui.LocalAppStrings
@@ -214,6 +215,7 @@ class MainActivity : ComponentActivity() {
             val topOverlay = vm.overlays.lastOrNull()
             val isViewingMediaOrDoc = topOverlay is OverlayScreen.VideoPlayer ||
                 topOverlay is OverlayScreen.MusicPlayer ||
+                topOverlay is OverlayScreen.PhotoEditor ||
                 topOverlay is OverlayScreen.PdfViewer ||
                 topOverlay is OverlayScreen.DocxViewer ||
                 topOverlay is OverlayScreen.PptViewer
@@ -513,6 +515,7 @@ fun GlimpseAppRoot(
                             siblings = screen.siblings,
                             vm = vm
                         )
+                        is OverlayScreen.PhotoEditor -> PhotoEditorOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.MusicPlayer -> MusicPlayerOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.VideoPlayer -> VideoPlayerOverlayScreen(item = screen.item, vm = vm)
                         is OverlayScreen.PdfViewer -> PdfViewerOverlayScreen(item = screen.item, vm = vm)

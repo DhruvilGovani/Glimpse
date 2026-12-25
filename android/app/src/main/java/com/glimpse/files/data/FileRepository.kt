@@ -365,6 +365,94 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
+    fun invalidateThumbForFile(file: File) {
+        val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+        val keys = listOf(
+            "$canonical|${file.lastModified()}|280",
+            "$canonical|${file.lastModified()}|doc2"
+        )
+        keys.forEach { k ->
+            thumbCache.remove(k)
+            synchronized(diskCacheLock) {
+                runCatching {
+                    val df = diskThumbFileForKey(k)
+                    if (df.isFile) {
+                        val sz = df.length()
+                        if (df.delete() && diskCacheBytes.get() >= sz) {
+                            diskCacheBytes.addAndGet(-sz)
+                        }
+                    }
+                }
+            }
+        }
+        // Evict stale memory entries referencing this canonical path
+        runCatching {
+            val snap = thumbCache.snapshot()
+            snap.keys.filter { it.startsWith("$canonical|") }.forEach { thumbCache.remove(it) }
+        }
+    }
+
+    suspend fun saveEditedPhoto(
+        item: FileItem,
+        tempFile: File,
+        asCopy: Boolean,
+        outputExt: String,
+        useShizuku: Boolean
+    ): File? = withContext(Dispatchers.IO) {
+        if (!tempFile.isFile) return@withContext null
+        val targetFile = if (asCopy) {
+            val baseName = item.name.substringBeforeLast('.', item.name)
+            val desired = "${baseName}_edited.$outputExt"
+            if (item.directFilePath != null) {
+                val parent = File(item.directFilePath).parentFile ?: return@withContext null
+                uniqueFile(parent, desired)
+            } else {
+                createUniqueFileIn(item.pathSegments, desired)
+            }
+        } else {
+            resolveItemFile(item)
+        }
+
+        val oldModified = if (targetFile.isFile) targetFile.lastModified() else 0L
+        val wroteDirect = runCatching {
+            val parent = targetFile.parentFile
+            if (parent != null && !parent.exists()) parent.mkdirs()
+            val staging = File(parent, ".glimpse_edit_tmp_${System.currentTimeMillis()}.$outputExt")
+            try {
+                tempFile.copyTo(staging, overwrite = true)
+                if (targetFile.exists()) {
+                    // Prefer atomic swap via rename
+                    if (!staging.renameTo(targetFile)) {
+                        targetFile.delete()
+                        check(staging.renameTo(targetFile)) { "rename failed" }
+                    }
+                } else {
+                    check(staging.renameTo(targetFile)) { "rename failed" }
+                }
+                true
+            } catch (_: Exception) {
+                staging.delete()
+                false
+            }
+        }.getOrDefault(false)
+
+        val ok = if (wroteDirect) {
+            true
+        } else if (useShizuku && ShizukuRootManager.isConnected) {
+            ShizukuRootManager.transfer(tempFile.absolutePath, targetFile.absolutePath, isMove = false)
+        } else {
+            false
+        }
+
+        if (!ok) return@withContext null
+        if (targetFile.isFile && targetFile.lastModified() == oldModified) {
+            runCatching { targetFile.setLastModified(System.currentTimeMillis()) }
+        }
+        invalidateThumbForFile(targetFile)
+        notifyMediaStore(targetFile)
+        targetFile
+    }
+
     private fun getDiskThumbCacheBytes(): Long {
         val cur = diskCacheBytes.get()
         if (cur >= 0L) return cur
