@@ -10,3 +10,8 @@
 -keep class net.sf.sevenzipjbinding.** { *; }
 -keep interface net.sf.sevenzipjbinding.** { *; }
 -dontwarn net.sf.sevenzipjbinding.**
+
+# Keep Shizuku reflection fallback (newProcess + waitForTimeout)
+-keepclassmembers class rikka.shizuku.Shizuku { *** newProcess(...); }
+-keep class rikka.shizuku.ShizukuRemoteProcess { *; }
+

@@ -283,16 +283,25 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         // Register network monitor, Shizuku root manager & check for updates after initial composition
         viewModelScope.launch {
             delay(250L)
-            ShizukuRootManager.init(app, settings.rootModeEnabled) { granted ->
-                if (granted) {
-                    showToast(strings.toastShizukuAuthorized)
+            ShizukuRootManager.init(
+                ctx = app,
+                enabled = settings.rootModeEnabled,
+                onPermResult = { granted ->
+                    if (granted) {
+                        showToast(strings.toastShizukuAuthorized)
+                        if (currentPath.firstOrNull() == ROOT_PATH_SENTINEL || repo.isPrivilegedPath(currentPath)) {
+                            loadBrowse(currentPath)
+                        }
+                    } else {
+                        showToast(strings.toastShizukuDenied)
+                    }
+                },
+                onConnected = {
                     if (currentPath.firstOrNull() == ROOT_PATH_SENTINEL || repo.isPrivilegedPath(currentPath)) {
                         loadBrowse(currentPath)
                     }
-                } else {
-                    showToast(strings.toastShizukuDenied)
                 }
-            }
+            )
             registerInternetUpdateMonitor()
             if (AppUpdateManager.hasInternet(app)) {
                 checkForAppUpdate(silent = true)
@@ -312,6 +321,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshShizukuStatus() {
         ShizukuRootManager.refreshState(autoBindIfEnabled = settings.rootModeEnabled)
+    }
+
+    fun retryShizukuConnection() {
+        ShizukuRootManager.retryConnection()
     }
 
     fun setRootModeEnabled(enabled: Boolean) {

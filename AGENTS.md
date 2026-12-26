@@ -6,10 +6,10 @@ Guide for AI coding assistants working on **Glimpse** (`com.glimpse.files`), an 
 
 ## 1. How the User Works & Preferences
 
-- **Bundle Workflow (`zip2git`):**
-  - After **every** code change, rebuild the clean repo zip (with repo contents at the zip root, no stray scratch files) and verify integrity with `unzip -tq <zip>`.
-  - The user uploads that zip to GitHub using **zip2git**, and GitHub Actions (`.github/workflows/build-apk.yml`) compiles and signs the APK.
-  - Note: The user sometimes works on multiple projects (e.g., `Glimpse` vs `Moments`). Keep zip names clear and never mix files from other repos.
+- **GitHub Push Workflow:**
+  - Push changes directly to `main` on `DhruvilGovani/Glimpse` — no `zip2git` bundle needed.
+  - GitHub Actions (`.github/workflows/build-apk.yml`) builds a 3-day `Glimpse-test-build` APK artifact on normal pushes to `main`. Only push `v*` tags when cutting an official GitHub Release.
+  - Note: The user is in weekly maintenance mode (bug hunts & small features). Keep commits clean and focused, and avoid mixing files from other repos.
 - **Communication Style:**
   - Keep responses concise, direct, and scannable. No bloated essays or filler.
   - For changelogs, keep every bullet short (2–3 lines max) so it can be pasted directly into GitHub Releases.
@@ -160,12 +160,12 @@ android/app/src/main/java/com/glimpse/files/
 
 ---
 
-## 7. Verification Checklist Before Bundling
+## 7. Verification Checklist Before Pushing
 
-When Gradle/`kotlinc` is unavailable in the environment, run these checks before rebuilding the zip:
+Before committing and pushing to `main`:
 
 1. **AppStrings parity:** Confirm all 6 maps (`English`, `Hindi`, `Spanish`, `French`, `German`, `Portuguese`) have identical key counts and `missing_total=0`.
 2. **Symbol checks:** Confirm zero unresolved `str.*` refs, zero unresolved `BrokenIcons.*` refs (against `ui/BrokenIcons.kt`), and all `Icons.Rounded.*` are explicitly imported in edited files.
 3. **Syntax balance:** Verify `{}`, `()`, and `[]` balance on every created/modified `.kt` file.
 4. **Duplicate imports:** Confirm no newly introduced duplicate imports.
-5. **Zip bundle:** Run `cd <repo-root> && rm -f <output.zip> && zip -qr <output.zip> . && unzip -tq <output.zip>` and confirm no errors.
+5. **Clean commit & push:** Confirm `git status` has no stray scratch files, commit cleanly, and push to `main` (GitHub Actions builds the test APK automatically).

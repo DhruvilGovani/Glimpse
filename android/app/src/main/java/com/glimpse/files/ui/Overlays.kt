@@ -3435,7 +3435,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                         .clip(RoundedCornerShape(14.dp))
                                                         .background(Color(0x22808080))
                                                         .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
-                                                        .clickable { vm.refreshShizukuStatus() }
+                                                        .clickable { vm.retryShizukuConnection() }
                                                         .padding(vertical = 10.dp)
                                                 ) {
                                                     Text(str.retry, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
@@ -3466,7 +3466,20 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                                 Text(str.downloadShizuku, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.accent)
                                             }
                                         }
-                                        ShizukuConnectionState.Connecting -> Unit
+                                        ShizukuConnectionState.Connecting -> {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0x22808080))
+                                                    .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
+                                                    .clickable { vm.retryShizukuConnection() }
+                                                    .padding(vertical = 10.dp)
+                                            ) {
+                                                Text(str.retry, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                            }
+                                        }
                                     }
                                 }
 
