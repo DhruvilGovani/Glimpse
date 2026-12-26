@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -58,7 +57,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glimpse.files.data.AppManagerSort
 import com.glimpse.files.data.InstalledAppItem
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -86,7 +83,6 @@ fun AppManagerOverlayScreen(vm: GlimpseViewModel) {
     val m = LocalGlimpseMetrics.current
     val str = LocalAppStrings.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = User Installed, 1 = System Packages
     var query by remember { mutableStateOf("") }
@@ -138,12 +134,18 @@ fun AppManagerOverlayScreen(vm: GlimpseViewModel) {
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .background(p.bg1)
     ) {
+        LiquidWallpaper()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
         // Header: Circular back | "App Manager" | Circular refresh
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -480,6 +482,7 @@ fun AppManagerOverlayScreen(vm: GlimpseViewModel) {
                 }
             }
         }
+        }
     }
 
     selectedApp?.let { app ->
@@ -497,12 +500,6 @@ fun AppManagerOverlayScreen(vm: GlimpseViewModel) {
                 selectedApp = null
                 openAndroidAppInfo(ctx, app.packageName) {
                     vm.showToast(str.toastSettingsUnavailable)
-                }
-            },
-            onShareApk = {
-                selectedApp = null
-                scope.launch {
-                    vm.shareInstalledAppApk(app)
                 }
             },
             onUninstall = {
@@ -624,7 +621,6 @@ private fun AppManagerActionSheet(
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onShareApk: () -> Unit,
     onUninstall: () -> Unit
 ) {
     val p = LocalGlimpsePalette.current
@@ -707,18 +703,7 @@ private fun AppManagerActionSheet(
                 onClick = onOpenAppInfo
             )
 
-            // 3. Share APK File
-            if (!app.sourceDir.isNullOrBlank()) {
-                AppSheetActionRow(
-                    icon = Icons.Rounded.Share,
-                    label = str.appManagerShareApk,
-                    badgeBg = Color(0x2B10B981),
-                    iconTint = Color(0xFF34D399),
-                    onClick = onShareApk
-                )
-            }
-
-            // 4. Uninstall Application (hidden on pure system packages)
+            // 3. Uninstall Application (hidden on pure system packages)
             if (showUninstall) {
                 AppSheetActionRow(
                     icon = Icons.Rounded.DeleteOutline,

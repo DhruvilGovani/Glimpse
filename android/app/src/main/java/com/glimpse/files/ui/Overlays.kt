@@ -230,6 +230,29 @@ fun CategoryOverlayScreen(
         vm = vm,
         isSelecting = isSelecting,
         onSelectAll = { vm.selectAll(itemsList) },
+        headerTrailing = {
+            if (itemsList.isNotEmpty() || !isLoading) {
+                GlassCard(
+                    shape = CircleShape,
+                    highDetailDispersion = false,
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(horizontal = 13.dp)
+                            .fillMaxHeight()
+                    ) {
+                        Text(
+                            text = "${itemsList.size}",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink
+                        )
+                    }
+                }
+            }
+        },
         onBack = { vm.popOverlay() }
     ) {
         val isImagesCategory = category == FileCategory.Images
@@ -4948,31 +4971,6 @@ fun ImagePreviewOverlayScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-
-            if (photos.size > 1) {
-                DarkViewerLiquidGlassSurface(
-                    shape = RoundedCornerShape(23.dp),
-                    backdrop = imageBackdrop,
-                    blurDp = 6f,
-                    tintTop = Color(0x460D121E),
-                    tintBottom = Color(0x66080B12),
-                    modifier = Modifier.height(46.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp)
-                            .fillMaxHeight()
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1}/${photos.size}",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
 

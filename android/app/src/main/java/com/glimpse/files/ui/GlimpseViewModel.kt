@@ -2321,27 +2321,6 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadAppIconBitmap(packageName: String): Bitmap? = repo.loadAppIcon(packageName)
 
-    suspend fun shareInstalledAppApk(app: InstalledAppItem) {
-        val uri = repo.prepareSharedApkUri(app)
-        if (uri == null) {
-            showToast(strings.appManagerShareFailed)
-            return
-        }
-        try {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/vnd.android.package-archive"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(intent, app.label).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            getApplication<Application>().startActivity(chooser)
-        } catch (_: Exception) {
-            showToast(strings.appManagerShareFailed)
-        }
-    }
-
     var imageEditRevision by mutableIntStateOf(0)
 
     suspend fun getFullImage(item: FileItem): Bitmap? = repo.loadFullImage(item, useShizuku = isShizukuActive)

@@ -956,26 +956,6 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    suspend fun prepareSharedApkUri(app: InstalledAppItem): Uri? = withContext(Dispatchers.IO) {
-        val srcPath = app.sourceDir ?: return@withContext null
-        val srcFile = File(srcPath)
-        if (!srcFile.isFile || !srcFile.canRead()) return@withContext null
-        try {
-            val shareDir = File(ctx.cacheDir, "shared_apks").apply { mkdirs() }
-            shareDir.listFiles()?.forEach { old ->
-                if (System.currentTimeMillis() - old.lastModified() > 15 * 60 * 1000L) old.delete()
-            }
-            val safeLabel = app.label.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_').ifEmpty { app.packageName }.take(48)
-            val safeVer = app.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_')
-            val fileName = if (safeVer.isNotEmpty()) "${safeLabel}_v${safeVer}.apk" else "${safeLabel}.apk"
-            val dst = File(shareDir, fileName)
-            srcFile.copyTo(dst, overwrite = true)
-            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", dst)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     fun getFastStorageSummary(): StorageInfo? {
         return try {
             val st = StatFs(root.path)
