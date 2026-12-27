@@ -1173,22 +1173,6 @@ fun BrowseTabContent(
                             Text(str.pasteHere, fontWeight = FontWeight.SemiBold, color = p.accent)
                         }
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                vm.zipDialogTarget = vm.currentPath to emptyList()
-                            }
-                    ) {
-                        Icon(
-                            imageVector = BrokenIcons.Archive,
-                            contentDescription = str.compressBtn,
-                            tint = p.accent,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
                 }
             }
         }

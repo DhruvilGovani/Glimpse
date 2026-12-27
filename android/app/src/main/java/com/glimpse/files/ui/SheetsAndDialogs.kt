@@ -107,6 +107,10 @@ fun FileActionBottomSheet(
                 onDismiss()
                 vm.togglePinFolder(targetSegs)
             })
+            add(SheetActionSpec(BrokenIcons.Archive, str.compressBtn) {
+                onDismiss()
+                vm.zipDialogTarget = item.pathSegments to listOf(item.name)
+            })
         } else {
             add(SheetActionSpec(BrokenIcons.OpenInNew, str.openWith) {
                 onDismiss()
