@@ -140,6 +140,7 @@ data class GlimpsePalette(
     val compactRows: Boolean,
     val showFileExtensions: Boolean,
     val showFolderItemCount: Boolean = true,
+    val computeFolderSizes: Boolean = true,
     val showModifiedDates: Boolean = true,
     val hapticsEnabled: Boolean,
     val wallpaper: WallpaperStyle,
@@ -194,6 +195,7 @@ fun buildGlimpsePalette(
     compactRows: Boolean = false,
     showFileExtensions: Boolean = true,
     showFolderItemCount: Boolean = true,
+    computeFolderSizes: Boolean = true,
     showModifiedDates: Boolean = true,
     hapticsEnabled: Boolean = true,
     customWallpaper: ImageBitmap? = null
@@ -238,6 +240,7 @@ fun buildGlimpsePalette(
             compactRows = compactRows,
             showFileExtensions = showFileExtensions,
             showFolderItemCount = showFolderItemCount,
+            computeFolderSizes = computeFolderSizes,
             showModifiedDates = showModifiedDates,
             hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
@@ -273,6 +276,7 @@ fun buildGlimpsePalette(
             compactRows = compactRows,
             showFileExtensions = showFileExtensions,
             showFolderItemCount = showFolderItemCount,
+            computeFolderSizes = computeFolderSizes,
             showModifiedDates = showModifiedDates,
             hapticsEnabled = hapticsEnabled,
             wallpaper = wallpaper,
@@ -413,6 +417,7 @@ fun GlimpseTheme(
         settings.compactRows,
         settings.showFileExtensions,
         settings.showFolderItemCount,
+        settings.computeFolderSizes,
         settings.showModifiedDates,
         settings.hapticsEnabled,
         customImgBmp
@@ -431,6 +436,7 @@ fun GlimpseTheme(
             compactRows = settings.compactRows,
             showFileExtensions = settings.showFileExtensions,
             showFolderItemCount = settings.showFolderItemCount,
+            computeFolderSizes = settings.computeFolderSizes,
             showModifiedDates = settings.showModifiedDates,
             hapticsEnabled = settings.hapticsEnabled,
             customWallpaper = customImgBmp
@@ -1323,9 +1329,18 @@ fun FileListItemRow(
                 val subtitle = if (item.isDir) {
                     val parts = buildList {
                         if (p.showFolderItemCount) add(str.itemsCount(item.itemCount))
-                        item.computedDirSize?.takeIf { it > 0L }?.let { add(formatBytes(it)) }
+                        val dirSz = item.computedDirSize
+                        if (dirSz != null && dirSz > 0L) {
+                            add(formatBytes(dirSz))
+                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isInRootFs) {
+                            add(formatBytes(0L))
+                        }
                     }
-                    parts.joinToString(", ").ifEmpty { str.folderLabel }
+                    when {
+                        parts.isNotEmpty() -> parts.joinToString(", ")
+                        p.computeFolderSizes && !item.isInRootFs && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
+                        else -> str.folderLabel
+                    }
                 } else {
                     if (p.showModifiedDates) {
                         "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"
@@ -1453,9 +1468,18 @@ fun FileGridItemCard(
                 val sub = if (item.isDir) {
                     val parts = buildList {
                         if (p.showFolderItemCount) add(str.itemsCount(item.itemCount))
-                        item.computedDirSize?.takeIf { it > 0L }?.let { add(formatBytes(it)) }
+                        val dirSz = item.computedDirSize
+                        if (dirSz != null && dirSz > 0L) {
+                            add(formatBytes(dirSz))
+                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isInRootFs) {
+                            add(formatBytes(0L))
+                        }
                     }
-                    parts.joinToString(", ").ifEmpty { str.folderLabel }
+                    when {
+                        parts.isNotEmpty() -> parts.joinToString(", ")
+                        p.computeFolderSizes && !item.isInRootFs && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
+                        else -> str.folderLabel
+                    }
                 } else {
                     if (p.showModifiedDates) {
                         "${formatBytes(item.size)}, ${str.relativeTime(item.modifiedMs)}"

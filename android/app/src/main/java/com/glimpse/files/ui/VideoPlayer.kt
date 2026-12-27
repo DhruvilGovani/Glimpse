@@ -466,7 +466,18 @@ fun VideoPlayerOverlayScreen(
                 lp.screenBrightness = initialBrightness
                 window.attributes = lp
             }
-            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            val showMask =
+                (if (vm.settings.hideStatusBar) 0 else WindowInsetsCompat.Type.statusBars()) or
+                    (if (vm.settings.hideSystemNavBar) 0 else WindowInsetsCompat.Type.navigationBars())
+            if (showMask != 0) {
+                insetsController?.show(showMask)
+            }
+            if (vm.settings.hideStatusBar) {
+                insetsController?.hide(WindowInsetsCompat.Type.statusBars())
+            }
+            if (vm.settings.hideSystemNavBar) {
+                insetsController?.hide(WindowInsetsCompat.Type.navigationBars())
+            }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }

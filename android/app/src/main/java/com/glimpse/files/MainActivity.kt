@@ -187,16 +187,72 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applySystemNavBarVisibility(hide: Boolean) {
+    private fun applySystemBarsVisibility(hideNavBar: Boolean, hideStatusBar: Boolean) {
         try {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            if (hide) {
+            if (hideNavBar || hideStatusBar) {
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            if (hideNavBar) {
                 controller.hide(WindowInsetsCompat.Type.navigationBars())
             } else {
                 controller.show(WindowInsetsCompat.Type.navigationBars())
             }
+            if (hideStatusBar) {
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun computeTopStripIsLight(
+        customBitmap: android.graphics.Bitmap?,
+        fallbackTopColor: androidx.compose.ui.graphics.Color,
+        wallpaperDim: Float,
+        isDarkTheme: Boolean
+    ): Boolean {
+        val baseLum = if (customBitmap != null && !customBitmap.isRecycled) {
+            try {
+                val w = customBitmap.width
+                val h = (customBitmap.height * 0.12f).toInt().coerceIn(1, customBitmap.height)
+                var sum = 0.0
+                var count = 0
+                val stepX = (w / 12).coerceAtLeast(1)
+                val stepY = (h / 4).coerceAtLeast(1)
+                for (y in 0 until h step stepY) {
+                    for (x in 0 until w step stepX) {
+                        val c = customBitmap.getPixel(x, y)
+                        val r = android.graphics.Color.red(c) / 255.0
+                        val g = android.graphics.Color.green(c) / 255.0
+                        val b = android.graphics.Color.blue(c) / 255.0
+                        sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                        count++
+                    }
+                }
+                if (count > 0) sum / count else (0.2126 * fallbackTopColor.red + 0.7152 * fallbackTopColor.green + 0.0722 * fallbackTopColor.blue)
+            } catch (_: Throwable) {
+                0.2126 * fallbackTopColor.red + 0.7152 * fallbackTopColor.green + 0.0722 * fallbackTopColor.blue
+            }
+        } else {
+            0.2126 * fallbackTopColor.red + 0.7152 * fallbackTopColor.green + 0.0722 * fallbackTopColor.blue
+        }
+        val dimAlpha = wallpaperDim.coerceIn(0f, 0.75f).toDouble()
+        val effectiveLum = if (isDarkTheme) {
+            baseLum * (1.0 - dimAlpha)
+        } else {
+            val whiteOverlay = dimAlpha * 0.75
+            baseLum * (1.0 - whiteOverlay) + whiteOverlay
+        }
+        return effectiveLum > 0.50
+    }
+
+    private fun applySystemBarIconColors(lightStatusIconsDark: Boolean, lightNavIconsDark: Boolean) {
+        try {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = lightStatusIconsDark
+            controller.isAppearanceLightNavigationBars = lightNavIconsDark
         } catch (_: Exception) {}
     }
 
@@ -209,8 +265,8 @@ class MainActivity : ComponentActivity() {
             val vm: GlimpseViewModel = viewModel()
             vmRef = vm
 
-            LaunchedEffect(vm.settings.hideSystemNavBar) {
-                applySystemNavBarVisibility(vm.settings.hideSystemNavBar)
+            LaunchedEffect(vm.settings.hideSystemNavBar, vm.settings.hideStatusBar) {
+                applySystemBarsVisibility(vm.settings.hideSystemNavBar, vm.settings.hideStatusBar)
             }
 
             val topOverlay = vm.overlays.lastOrNull()
@@ -232,6 +288,33 @@ class MainActivity : ComponentActivity() {
                 settings = vm.settings,
                 customWallpaper = vm.customWallpaperBitmap
             ) {
+                val p = LocalGlimpsePalette.current
+                val forceDarkTop = topOverlay is OverlayScreen.VideoPlayer ||
+                    topOverlay is OverlayScreen.MusicPlayer ||
+                    topOverlay is OverlayScreen.PhotoEditor ||
+                    topOverlay is OverlayScreen.ImagePreview
+                LaunchedEffect(
+                    p.isDark,
+                    p.bg1,
+                    p.wallpaperDim,
+                    vm.customWallpaperBitmap,
+                    forceDarkTop
+                ) {
+                    val useDarkStatusIcons = if (forceDarkTop) {
+                        false
+                    } else {
+                        computeTopStripIsLight(
+                            customBitmap = vm.customWallpaperBitmap,
+                            fallbackTopColor = p.bg1,
+                            wallpaperDim = p.wallpaperDim,
+                            isDarkTheme = p.isDark
+                        )
+                    }
+                    applySystemBarIconColors(
+                        lightStatusIconsDark = useDarkStatusIcons,
+                        lightNavIconsDark = !p.isDark
+                    )
+                }
                 GlimpseAppRoot(
                     vm = vm,
                     onRequestAccess = { requestAllFilesAccess() },
@@ -244,7 +327,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         enableHighRefreshRate()
-        applySystemNavBarVisibility(vmRef?.settings?.hideSystemNavBar == true)
+        applySystemBarsVisibility(
+            hideNavBar = vmRef?.settings?.hideSystemNavBar == true,
+            hideStatusBar = vmRef?.settings?.hideStatusBar == true
+        )
         vmRef?.recheckAccess()
         vmRef?.refreshShizukuStatus()
         vmRef?.resumePendingApkInstallIfReady()

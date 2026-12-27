@@ -200,7 +200,7 @@ fun HomeTabContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (isSplitScreenCompact) Modifier.verticalScroll(compactScrollState) else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = topPad, bottom = bottomNavReserve)
+                .padding(top = topPad, bottom = bottomNavReserve)
         ) {
             // 1. Storage Card (proportional height, compact internal layout matching red box 1)
             val storageInteraction = remember { MutableInteractionSource() }
@@ -208,6 +208,7 @@ fun HomeTabContent(
                 shape = RoundedCornerShape(22.dp),
                 highDetailDispersion = false,
                 modifier = Modifier
+                    .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .height(storageH)
                     .springPress(storageInteraction, 0.96f)

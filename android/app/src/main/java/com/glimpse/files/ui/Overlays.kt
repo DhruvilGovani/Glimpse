@@ -3229,6 +3229,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     checked = s.hideSystemNavBar,
                                     onCheckedChange = { vm.updateSettings(s.copy(hideSystemNavBar = it)) }
                                 )
+
+                                SwitchOptionRow(
+                                    title = str.hideStatusBarTitle,
+                                    subtitle = str.hideStatusBarSub,
+                                    checked = s.hideStatusBar,
+                                    onCheckedChange = { vm.updateSettings(s.copy(hideStatusBar = it)) }
+                                )
                             }
                         }
                     }

@@ -267,6 +267,30 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     private var lastQuietRefreshMs: Long = 0L
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val folderSizeCache = HashMap<String, Long>()
+
+    private fun folderCacheKey(segments: List<String>, name: String): String {
+        return if (segments.isEmpty()) name else "${segments.joinToString("/")}/$name"
+    }
+
+    private fun applyCachedFolderSizes(
+        items: List<FileItem>,
+        path: List<String>,
+        fallbackItems: List<FileItem> = emptyList()
+    ): List<FileItem> {
+        if (!settings.computeFolderSizes || path.firstOrNull() == ROOT_PATH_SENTINEL) return items
+        val fallbackByName = if (fallbackItems.isEmpty()) emptyMap() else {
+            fallbackItems.filter { it.isDir && it.pathSegments == path && it.computedDirSize != null }
+                .associate { it.name to it.computedDirSize }
+        }
+        return items.map { item ->
+            if (!item.isDir || item.computedDirSize != null) item
+            else {
+                val cached = folderSizeCache[folderCacheKey(path, item.name)] ?: fallbackByName[item.name]
+                if (cached != null) item.copy(computedDirSize = cached) else item
+            }
+        }
+    }
 
     val isUpdateAvailable: Boolean
         get() {
@@ -654,7 +678,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             storageInfo = repo.getStorageInfo()
             if (selectedKeys.isEmpty()) {
                 val raw = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
-                browseItems = sortFiles(raw, settings.sortMode)
+                browseItems = sortFiles(applyCachedFolderSizes(raw, currentPath, browseItems), settings.sortMode)
             }
             val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
             for (cat in openCategories) {
@@ -740,15 +764,15 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 isScanningStorageBreakdown = false
                 recentFiles = repo.getByCategory(FileCategory.Recent, 15)
                 val rawBrowse = repo.listDirectory(currentPath, settings.showHidden, isShizukuActive)
-                browseItems = sortFiles(rawBrowse, settings.sortMode)
+                browseItems = sortFiles(applyCachedFolderSizes(rawBrowse, currentPath, browseItems), settings.sortMode)
                 if (settings.computeFolderSizes && currentPath.firstOrNull() != ROOT_PATH_SENTINEL) {
                     val sizes = repo.calculateFolderSizes(currentPath, isShizukuActive)
-                    if (sizes.isNotEmpty()) {
-                        browseItems = browseItems.map { item ->
-                            if (item.isDir && sizes.containsKey(item.name)) {
-                                item.copy(computedDirSize = sizes[item.name])
-                            } else item
-                        }
+                    sizes.forEach { (name, sz) -> folderSizeCache[folderCacheKey(currentPath, name)] = sz }
+                    browseItems = browseItems.map { item ->
+                        if (item.isDir && !item.name.startsWith(".")) {
+                            val sz = sizes[item.name] ?: folderSizeCache[folderCacheKey(currentPath, item.name)] ?: 0L
+                            item.copy(computedDirSize = sz)
+                        } else item
                     }
                 }
                 val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
@@ -796,14 +820,16 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         val useShizuku = isShizukuActive
         viewModelScope.launch {
             val raw = repo.listDirectory(path, settings.showHidden, useShizuku)
-            browseItems = sortFiles(raw, settings.sortMode)
+            browseItems = sortFiles(applyCachedFolderSizes(raw, path, browseItems), settings.sortMode)
             isBrowseLoading = false
             if (settings.computeFolderSizes && path.firstOrNull() != ROOT_PATH_SENTINEL) {
                 val sizes = repo.calculateFolderSizes(path, useShizuku)
-                if (currentPath == path && sizes.isNotEmpty()) {
+                sizes.forEach { (name, sz) -> folderSizeCache[folderCacheKey(path, name)] = sz }
+                if (currentPath == path) {
                     browseItems = browseItems.map { item ->
-                        if (item.isDir && sizes.containsKey(item.name)) {
-                            item.copy(computedDirSize = sizes[item.name])
+                        if (item.isDir && !item.name.startsWith(".")) {
+                            val sz = sizes[item.name] ?: folderSizeCache[folderCacheKey(path, item.name)] ?: 0L
+                            item.copy(computedDirSize = sz)
                         } else item
                     }
                 }

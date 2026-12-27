@@ -293,6 +293,7 @@ data class AppSettings(
     val exitBehavior: ExitBehavior = ExitBehavior.Direct,
     val keepScreenOnMedia: Boolean = true,
     val hideSystemNavBar: Boolean = false,
+    val hideStatusBar: Boolean = false,
     val extractIntoSubfolder: Boolean = true,
     val musicDoubleTapSeek: Boolean = true,
     val audioCrossfade: Boolean = true,

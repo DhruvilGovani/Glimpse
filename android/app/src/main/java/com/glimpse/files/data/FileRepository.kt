@@ -219,6 +219,7 @@ class FileRepository(private val ctx: Context) {
             exitBehavior = ExitBehavior.fromKey(prefs.getString("exit_behavior", ExitBehavior.Direct.key)),
             keepScreenOnMedia = prefs.getBoolean("keep_screen_on_media", true),
             hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
+            hideStatusBar = prefs.getBoolean("hide_status_bar", false),
             extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
             musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
             audioCrossfade = prefs.getBoolean("audio_crossfade", true),
@@ -312,6 +313,7 @@ class FileRepository(private val ctx: Context) {
             .putString("exit_behavior", s.exitBehavior.key)
             .putBoolean("keep_screen_on_media", s.keepScreenOnMedia)
             .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
+            .putBoolean("hide_status_bar", s.hideStatusBar)
             .putBoolean("extract_subfolder", s.extractIntoSubfolder)
             .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
             .putBoolean("audio_crossfade", s.audioCrossfade)
