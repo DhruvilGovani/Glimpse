@@ -1332,13 +1332,13 @@ fun FileListItemRow(
                         val dirSz = item.computedDirSize
                         if (dirSz != null && dirSz > 0L) {
                             add(formatBytes(dirSz))
-                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isInRootFs) {
+                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isRootPath) {
                             add(formatBytes(0L))
                         }
                     }
                     when {
                         parts.isNotEmpty() -> parts.joinToString(", ")
-                        p.computeFolderSizes && !item.isInRootFs && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
+                        p.computeFolderSizes && !item.isRootPath && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
                         else -> str.folderLabel
                     }
                 } else {
@@ -1471,13 +1471,13 @@ fun FileGridItemCard(
                         val dirSz = item.computedDirSize
                         if (dirSz != null && dirSz > 0L) {
                             add(formatBytes(dirSz))
-                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isInRootFs) {
+                        } else if (dirSz == 0L && p.computeFolderSizes && !item.isRootPath) {
                             add(formatBytes(0L))
                         }
                     }
                     when {
                         parts.isNotEmpty() -> parts.joinToString(", ")
-                        p.computeFolderSizes && !item.isInRootFs && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
+                        p.computeFolderSizes && !item.isRootPath && !item.name.startsWith(".") && item.computedDirSize == null -> "…"
                         else -> str.folderLabel
                     }
                 } else {
