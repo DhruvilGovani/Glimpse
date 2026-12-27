@@ -40,29 +40,31 @@
 ## Highlights
 
 ### True Liquid-Glass Engine & Customization
-* **Real-Time AGSL Glassmorphism:** `RenderNode` + `RenderEffect` backdrop pipeline with SDF rounded-rect optical lens refraction, 7-band chromatic dispersion, vibrancy color matrices, and dual-lobe specular rims on Android 13+ (graceful blur & gradient fallbacks down to Android 8.0).
+* **Real-Time AGSL Glassmorphism:** `RenderNode` + `RenderEffect` backdrop pipeline with SDF rounded-rect optical lens refraction, toggleable **Chromatic aberration** and **3D glass effect**, vibrancy color matrices, and dual-lobe specular rims on Android 13+ (graceful blur & gradient fallbacks down to Android 8.0).
 * **Glass Presets & Fine Controls:** One-tap presets (**Clear Glass**, **Soft Glass**, **Frost Blur**) plus live sliders for blur radius, opacity, refraction strength, corner radius, and wallpaper dim.
-* **Wallpapers, Fonts & Languages:** Auto / Light / Dark modes, 6 built-in mesh wallpapers or custom gallery images, **Outfit** (default), **Plus Jakarta Sans**, **Urbanist**, or custom `.ttf` fonts, and 6 languages (**English, Hindi, Spanish, French, German, Portuguese**).
-* **Custom Broken-Outline Icons & Spring Physics:** Cohesive discontinuous vector icon set paired with bouncy spring-driven press and transition animations.
+* **Wallpapers, Fonts & Languages:** Auto / Light / Dark modes, automatic **black/white status bar icon** matching, optional **Hide status / navigation bar** toggles, 6 built-in mesh wallpapers or custom gallery images, **Outfit** (default), **Plus Jakarta Sans**, **Urbanist**, or custom `.ttf` fonts, and 6 languages (**English, Hindi, Spanish, French, German, Portuguese**).
+* **Redesigned Broken-Outline Icons & Spring Physics:** Bolder, cleaner broken-line file-type icons (including dedicated **Spreadsheet** & **Code** icons) paired with spring-driven press and transition animations.
 
-### File Manager, Storage Analytics & Power Tools
-* **Redesigned Home Dashboard:** Live Storage summary card with interactive **Storage Analytics** breakdown (including optional Restricted Settings `StorageStatsManager` access to separate app cache from true system files), customizable **Quick Categories**, **Cover-Flow** (or **Side-by-side**) Recent carousel with a quick `Recents >` card, and Pinned Folders.
-* **Fast Storage Explorer:** Breadcrumb path bar, 3-column Image grid view, 2/3-column Grid & List modes, recursive folder sizes & item counts, instant search, Recycle Bin with auto-cleanup (`7 d / 14 d / 30 d`), and **Shizuku / Root** integration for protected Android paths.
-* **7-Zip Multi-Format Archives:** Inspect, extract, and compress **`.zip`, `.7z`, `.rar`, `.tar`**, and more via **7-Zip-JBinding**, with an optional **Background Miniplayer** disc showing live extraction/compression progress.
+### File Manager, App Manager & Power Tools
+* **Edge-to-Edge Home Dashboard:** Live Storage summary card with interactive **Storage Analytics** breakdown (including optional Restricted Settings `StorageStatsManager` access to separate app cache from true system files), customizable **Quick Categories**, full-bleed **Cover-Flow** (or **Side-by-side**) Recent carousel with a quick `Recents >` card, and Pinned Folders.
+* **Fast Storage Explorer:** Tap **Internal** to switch between **Internal**, **Root (`/`)**, and mounted external storage, unified **eye icon** menu (4 sort modes + **List | Grid** switcher), unlimited Quick Categories with fast `200×200` thumbnails, cached folder sizes, folder **Compress** in the 3-dot menu, Recycle Bin with auto-cleanup (`7 d / 14 d / 30 d`), and **Shizuku / Root** integration with automatic shell fallback.
+* **Built-in App Manager:** Dedicated **User Installed / System Packages** manager with search, sorting, Usage Access sizes, and **Launch / App Info / Uninstall** actions.
+* **7-Zip Multi-Format Archives:** Inspect, extract (with optional **`Extracted` subfolder** toggle), and compress **`.zip`, `.7z`, `.rar`, `.tar`**, and more via **7-Zip-JBinding**, with an optional **Background Miniplayer** disc showing live extraction/compression progress.
 * **HTTPS Web Share, FTP Server & Private Wallet:** Built-in Wi-Fi **HTTPS/HTTP Web Share** with PIN auth and Apache Mina **FTP Server**, plus a PIN-locked **Private Wallet** vault.
 
 ### Hi-Res Music Player & Audio Tag Editor
-* **Rich Dynamic Backdrop:** Multi-quadrant smoky color mesh extracted from cover art, adaptive tilted pebble play/pause button, and live progress ring.
-* **Lyrics & Metadata Editor:** Embedded & `.lrc` **Word-Sync Lyrics**, animated instrumental break dots, offline **Lyrics Romanizer**, double-tap 5s cover-edge skip, and an in-app **Metadata & Cover Art Editor** (tags, artwork, and embedded lyrics).
+* **Rich Dynamic Backdrop & Sheet Slide:** Multi-quadrant smoky color mesh extracted from cover art, adaptive tilted pebble play/pause button, **`from <album>`** label above the handle, and a calm zero-bounce **Apple Music-style pull-down** sheet slide.
+* **Lyrics & Metadata Editor:** Embedded & `.lrc` **Word-Sync Lyrics**, animated instrumental break dots, offline **Lyrics Romanizer**, double-tap 5s cover-edge skip, equal-power crossfade, and an in-app **Metadata & Cover Art Editor** (tags, artwork, and embedded lyrics).
 * **Circular Miniplayer Multitasking:** Minimize to a floating draggable disc (`Tap`: Play/Pause, `Left/Right`: Track switch, `Up`: Reopen, `Down`: Stop).
 
-### Hardware Video Player & Media Suite
-* **Ambient Mode & Live Seek Previews:** YouTube-style **Ambient Mode** (in Fit mode) and scrubbed storyboard/keyframe **Seek Preview Thumbnails** directly over the seekbar.
+### Photo Editor, Video Player & Media Suite
+* **Built-in 5-Mode Photo Editor:** Full offline editor (**Adjust**, **Crop**, **Blur**, **Draw**, **Text**) with 12 live-scrubbing adjustments, rule-of-thirds crop & ±45° straighten, custom `.ttf`/`.otf` fonts, and **Save / Save as copy**.
+* **Ambient Mode & Live Seek Previews:** YouTube-style **Ambient Mode** (in Fit mode) and scrubbed storyboard/keyframe **Seek Preview Thumbnails** directly over the seekbar, plus **pinch-to-fit / zoom** and optional **Always stretch to fit screen**.
 * **Play as Audio & Continuity:** Hand off any video into the audio miniplayer (`Play as audio >`) and resume back cleanly into the video player, with resume-where-left prompts, **Hold for 2× Speed**, configurable skip intervals (`2s / 5s / 10s / 20s`), and optional brightness/volume gestures.
-* **Native Photos & Document Suite:** Swipeable full-screen Photos viewer, plus native **PDF, DOCX/ODT, PPT/PPTX, and Text/Code** viewers that automatically **reopen from where you left off** with Continuous/Single-page modes, Pen/Highlighter/Laser markup, search, print, and PDF compression/export.
+* **Native Photos & Document Suite:** Swipeable full-screen Photos viewer with Edit button, plus native **PDF, DOCX/ODT, PPT/PPTX, and Text/Code** viewers that automatically **reopen from where you left off** with Continuous/Single-page modes, Pen/Highlighter/Laser markup, search, print, and PDF compression/export.
 
 ### In-App GitHub Updater
-* Checks `DhruvilGovani/Glimpse` GitHub Releases on demand or at startup and installs signed release APKs directly in-app.
+* Non-intrusive Home-only **Updater Miniplayer** disc (`Tap / Swipe up` for expandable Markdown release notes, `Swipe down` to dismiss for the session) that checks `DhruvilGovani/Glimpse` GitHub Releases and installs signed APKs directly in-app.
 
 ---
 
