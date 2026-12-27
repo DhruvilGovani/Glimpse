@@ -135,7 +135,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -284,15 +284,15 @@ fun PhotoEditorOverlayScreen(
         }
     }
 
-    // Live developed preview (cropped + adjusted)
+    // Live developed preview (cropped + adjusted) — conflate keeps rendering the latest value continuously while scrubbing
     LaunchedEffect(sourceFile) {
         val src = sourceFile ?: return@LaunchedEffect
         snapshotFlow {
             Triple(values.toMap(), frame, src.absolutePath)
         }
             .distinctUntilChanged()
-            .debounce(55L)
-            .collectLatest { (adjSnap, frameSnap, path) ->
+            .conflate()
+            .collect { (adjSnap, frameSnap, path) ->
                 val bmp = withContext(Dispatchers.Default) {
                     runCatching {
                         pipeline.render(
@@ -304,16 +304,25 @@ fun PhotoEditorOverlayScreen(
                             fullRes = false
                         )
                     }.getOrNull()
-                } ?: return@collectLatest
-                val oldFx = fxBitmaps
-                val newFx = withContext(Dispatchers.Default) {
-                    runCatching { computePhotoFx(bmp) }.getOrNull()
-                }
+                } ?: return@collect
                 previewBmp = bmp
                 previewImg = bmp.asImageBitmap()
-                fxBitmaps = newFx
-                oldFx?.recycle()
             }
+    }
+
+    // Build blur/pixelate FX textures lazily only when Blur mode is active or smudge marks exist
+    val needsPhotoFx = mode == PhotoEditorMode.Blur || marks.any { it is PhotoSmudge }
+    LaunchedEffect(previewBmp, needsPhotoFx) {
+        val bmp = previewBmp ?: return@LaunchedEffect
+        if (!needsPhotoFx) return@LaunchedEffect
+        val oldFx = fxBitmaps
+        val newFx = withContext(Dispatchers.Default) {
+            runCatching { computePhotoFx(bmp) }.getOrNull()
+        }
+        if (newFx != null) {
+            fxBitmaps = newFx
+            oldFx?.recycle()
+        }
     }
 
     // Uncropped frame preview for Crop mode
@@ -327,9 +336,9 @@ fun PhotoEditorOverlayScreen(
             }
         }
             .distinctUntilChanged()
-            .debounce(40L)
-            .collectLatest { req ->
-                if (req == null) return@collectLatest
+            .conflate()
+            .collect { req ->
+                if (req == null) return@collect
                 val (adjSnap, uncroppedFrame, path) = req
                 val bmp = withContext(Dispatchers.Default) {
                     runCatching {

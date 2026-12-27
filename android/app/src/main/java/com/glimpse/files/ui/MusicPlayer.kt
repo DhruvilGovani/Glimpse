@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -427,34 +428,33 @@ fun MusicPlayerOverlayScreen(
     var isPullingDown by remember { mutableStateOf(false) }
     var isMinimizing by remember { mutableStateOf(false) }
     var playerSizePx by remember { mutableStateOf(IntSize.Zero) }
-    val minimizeAnim = remember { Animatable(0f) }
+    val sheetOffsetAnim = remember { Animatable(0f) }
     val playerScope = rememberCoroutineScope()
     val playerDensity = LocalDensity.current
-    val pullTriggerPx = with(playerDensity) { 88.dp.toPx() }
-    val displayPullDownY by animateFloatAsState(
-        targetValue = if (isPullingDown) rawPullDownY else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
-        label = "playerPullDownY"
-    )
+    val pullTriggerPx = with(playerDensity) { 92.dp.toPx() }
+    val calmSheetEase = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
+    val calmReturnEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val screenHFallbackPx = with(playerDensity) { 860.dp.toPx() }
+    val fullH = (if (playerSizePx.height > 0) playerSizePx.height.toFloat() else screenHFallbackPx).coerceAtLeast(1f)
+    val displayPullDownY = if (isMinimizing || !isPullingDown) sheetOffsetAnim.value else rawPullDownY
+    val sheetProgress = (displayPullDownY / fullH).coerceIn(0f, 1f)
     val pullFraction = if (isMinimizing) {
         1f
     } else {
         (displayPullDownY / pullTriggerPx).coerceIn(0f, 1f)
     }
-    val dragMorphT = (displayPullDownY / (pullTriggerPx * 2.2f)).coerceIn(0f, 0.36f)
-    val morphT = if (isMinimizing) minimizeAnim.value else dragMorphT
 
     val minimizeToMiniPlayer: () -> Unit = {
         if (!isMinimizing) {
             isMinimizing = true
-            val startT = (rawPullDownY / (pullTriggerPx * 2.2f)).coerceIn(0f, 0.36f)
+            val startY = rawPullDownY.coerceAtLeast(0f)
             isPullingDown = false
             rawPullDownY = 0f
             playerScope.launch {
-                minimizeAnim.snapTo(startT)
-                minimizeAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing)
+                sheetOffsetAnim.snapTo(startY)
+                sheetOffsetAnim.animateTo(
+                    targetValue = fullH * 1.02f,
+                    animationSpec = tween(durationMillis = 320, easing = calmSheetEase)
                 )
                 vm.toggleBackgroundPlay(true)
                 vm.popOverlay()
@@ -462,9 +462,22 @@ fun MusicPlayerOverlayScreen(
         }
     }
 
+    val snapSheetBack: () -> Unit = {
+        val startY = rawPullDownY.coerceAtLeast(0f)
+        isPullingDown = false
+        rawPullDownY = 0f
+        playerScope.launch {
+            sheetOffsetAnim.snapTo(startY)
+            sheetOffsetAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 260, easing = calmReturnEase)
+            )
+        }
+    }
+
     val pullDownModifier = Modifier.pointerInput(Unit) {
-        val triggerPx = 88.dp.toPx()
-        val flingVelocityThresholdPx = 850.dp.toPx()
+        val triggerPx = 92.dp.toPx()
+        val flingVelocityThresholdPx = 800.dp.toPx()
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -508,18 +521,17 @@ fun MusicPlayerOverlayScreen(
                 }
                 if (lockedDown) {
                     change.consume()
-                    rawPullDownY = totalDy.coerceIn(0f, 420f)
+                    rawPullDownY = totalDy.coerceAtLeast(0f)
                 }
             }
 
             if (lockedDown) {
                 val shouldMinimize = !cancelled && !isMinimizing &&
-                    (totalDy >= triggerPx || (totalDy > triggerPx * 0.42f && lastVelocityY >= flingVelocityThresholdPx))
+                    (totalDy >= triggerPx || (totalDy > triggerPx * 0.40f && lastVelocityY >= flingVelocityThresholdPx))
                 if (shouldMinimize) {
                     minimizeToMiniPlayer()
                 } else {
-                    isPullingDown = false
-                    rawPullDownY = 0f
+                    snapSheetBack()
                 }
             }
         }
@@ -535,38 +547,51 @@ fun MusicPlayerOverlayScreen(
             .fillMaxSize()
             .onSizeChanged { playerSizePx = it }
             .background(
-                if (morphT > 0.001f) Color.Black.copy(alpha = 0.42f * (1f - morphT)) else Color.Transparent
+                if (displayPullDownY > 0.5f) Color.Black.copy(alpha = (0.46f * (1f - sheetProgress)).coerceIn(0f, 0.46f))
+                else Color.Transparent
             )
     ) {
-        // Live Music Player Layer (morphs smoothly into the bottom-right miniplayer disc on pull-down)
-        val discAnchorRightPx = with(playerDensity) { 56.dp.toPx() }
-        val discAnchorBottomPx = with(playerDensity) { 64.dp.toPx() }
+        // Live Music Player Layer (Apple Music-style calm glass sheet slide-down)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val t = morphT.coerceIn(0f, 1f)
-                    if (t > 0.001f) {
-                        val w = (if (playerSizePx.width > 0) playerSizePx.width.toFloat() else size.width)
-                        val h = (if (playerSizePx.height > 0) playerSizePx.height.toFloat() else size.height)
-                        val s = 1f - 0.84f * t
+                    val y = displayPullDownY.coerceAtLeast(0f)
+                    if (y > 0.5f) {
+                        val t = (y / fullH).coerceIn(0f, 1f)
+                        val s = 1f - 0.055f * kotlin.math.min(1f, t * 2.2f)
                         scaleX = s
                         scaleY = s
-                        val targetDx = (w * 0.5f - discAnchorRightPx).coerceAtLeast(0f)
-                        val targetDy = (h * 0.5f - discAnchorBottomPx).coerceAtLeast(0f)
-                        // Subtle curved path into the bottom-right miniplayer disc slot
-                        translationX = targetDx * (t * t)
-                        translationY = if (isMinimizing) {
-                            targetDy * t
-                        } else {
-                            displayPullDownY * 0.58f
-                        }
-                        val cornerDp = (38f * kotlin.math.min(1f, t * 2.4f) + 190f * (t * t)).dp
-                        shape = RoundedCornerShape(cornerDp)
+                        translationY = y
+                        val topCornerDp = (34f * kotlin.math.min(1f, t * 5.0f)).dp
+                        val botCornerDp = (24f * kotlin.math.min(1f, t * 4.0f)).dp
+                        shape = RoundedCornerShape(
+                            topStart = topCornerDp,
+                            topEnd = topCornerDp,
+                            bottomStart = botCornerDp,
+                            bottomEnd = botCornerDp
+                        )
                         clip = true
-                        alpha = (1f - ((t - 0.58f) / 0.42f).coerceIn(0f, 1f))
+                        alpha = (1f - t * 0.28f).coerceIn(0.72f, 1f)
                     }
                 }
+                .then(
+                    if (displayPullDownY > 1f) {
+                        val t = sheetProgress
+                        val topCornerDp = (34f * kotlin.math.min(1f, t * 5.0f)).dp
+                        val botCornerDp = (24f * kotlin.math.min(1f, t * 4.0f)).dp
+                        Modifier.border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = (0.22f * kotlin.math.min(1f, t * 5f)).coerceIn(0f, 0.22f)),
+                            shape = RoundedCornerShape(
+                                topStart = topCornerDp,
+                                topEnd = topCornerDp,
+                                bottomStart = botCornerDp,
+                                bottomEnd = botCornerDp
+                            )
+                        )
+                    } else Modifier
+                )
                 .captureLiquidBackdrop(playerBackdrop, enabled = hasPlayerSheetOpen)
                 .background(baseBg)
         ) {
