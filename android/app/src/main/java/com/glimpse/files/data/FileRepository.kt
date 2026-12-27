@@ -1276,16 +1276,16 @@ class FileRepository(private val ctx: Context) {
         }
     }
 
-    private fun scanDocsDirect(): List<FileItem> {
+    private fun scanDocsDirect(limit: Int = Int.MAX_VALUE): List<FileItem> {
         val docExts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "odt", "ods", "odp", "epub", "json", "xml")
         val out = ArrayList<FileItem>()
         val seen = HashSet<String>()
 
         fun walk(d: File, depth: Int) {
-            if (depth > 8 || out.size >= 400) return
+            if (depth > 8 || out.size >= limit) return
             val kids = d.listFiles() ?: return
             for (f in kids) {
-                if (out.size >= 400) break
+                if (out.size >= limit) break
                 val name = f.name
                 if (name.startsWith(".")) continue
                 if (f.isDirectory) {
@@ -1351,13 +1351,17 @@ class FileRepository(private val ctx: Context) {
         return candidates.sortedByDescending { it.modifiedMs }.take(limit)
     }
 
-    suspend fun getByCategory(cat: FileCategory, limit: Int = 400): List<FileItem> = withContext(Dispatchers.IO) {
+    suspend fun getByCategory(cat: FileCategory, limit: Int = Int.MAX_VALUE): List<FileItem> = withContext(Dispatchers.IO) {
         try {
             if (cat == FileCategory.Documents) {
-                return@withContext scanDocsDirect()
+                return@withContext scanDocsDirect(limit)
             }
             val out = ArrayList<FileItem>()
-            val queryLimit = if (cat == FileCategory.Recent) (limit * 2).coerceAtLeast(30) else limit
+            val queryLimit = if (cat == FileCategory.Recent && limit < Int.MAX_VALUE / 2) {
+                (limit * 2).coerceAtLeast(30)
+            } else {
+                limit
+            }
             val rootPath = root.absolutePath.trimEnd('/') + "/"
             val uri = MediaStore.Files.getContentUri("external")
             val proj = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED)
@@ -1414,11 +1418,12 @@ class FileRepository(private val ctx: Context) {
                 }
             }
             if (cat == FileCategory.Recent) {
-                val merged = LinkedHashMap<String, FileItem>(out.size + limit)
+                val merged = LinkedHashMap<String, FileItem>(minOf(out.size, 2000) + 64)
                 for (item in out) {
                     merged[item.fullRelativePath] = item
                 }
-                for (item in scanRecentDirect(limit * 2)) {
+                val directLimit = if (limit >= Int.MAX_VALUE / 2) Int.MAX_VALUE else limit * 2
+                for (item in scanRecentDirect(directLimit)) {
                     val existing = merged[item.fullRelativePath]
                     if (existing == null || item.modifiedMs > existing.modifiedMs) {
                         merged[item.fullRelativePath] = item
@@ -1497,7 +1502,7 @@ class FileRepository(private val ctx: Context) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         decodeFn(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val size = 280
+        val size = 384
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) {
             sample *= 2
@@ -2853,7 +2858,7 @@ class FileRepository(private val ctx: Context) {
         try {
             val f = resolveItemFile(item)
             if (!f.isFile) return@withContext null
-            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc2" else "${f.canonicalPath}|${f.lastModified()}|280"
+            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc2" else "${f.canonicalPath}|${f.lastModified()}|384"
             thumbCache.get(key)?.let { if (!it.isRecycled) return@withContext it }
 
             val preferAlpha = ext in setOf("png", "webp", "gif", "apk", "pdf", "pptx", "docx")
@@ -2880,7 +2885,7 @@ class FileRepository(private val ctx: Context) {
                             try { mmr.release() } catch (_: Exception) {}
                         }
                         if (frame != null) {
-                            val size = 280
+                            val size = 384
                             val minSide = minOf(frame.width, frame.height).coerceAtLeast(1)
                             val x = (frame.width - minSide) / 2
                             val y = (frame.height - minSide) / 2

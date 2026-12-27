@@ -682,7 +682,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             }
             val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
             for (cat in openCategories) {
-                val limit = if (cat == FileCategory.Recent) 250 else 400
+                val limit = Int.MAX_VALUE
                 val rawCat = repo.getByCategory(cat, limit)
                 categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
             }
@@ -777,7 +777,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val openCategories = overlays.filterIsInstance<OverlayScreen.CategoryList>().map { it.category }.distinct()
                 for (cat in openCategories) {
-                    val limit = if (cat == FileCategory.Recent) 250 else 400
+                    val limit = Int.MAX_VALUE
                     val rawCat = repo.getByCategory(cat, limit)
                     categoryItems[cat] = sortFiles(rawCat, categorySorts[cat] ?: SortMode.Newest)
                 }
@@ -975,7 +975,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
                 categoryItems[cat] = emptyList()
                 categoryLoading[cat] = true
                 viewModelScope.launch {
-                    val limit = if (cat == FileCategory.Recent) 250 else 400
+                    val limit = Int.MAX_VALUE
                     val raw = repo.getByCategory(cat, limit)
                     categoryItems[cat] = sortFiles(raw, categorySorts[cat] ?: targetSort)
                     categoryLoading[cat] = false
@@ -1198,7 +1198,7 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
             loadBrowse(currentPath)
             recentFiles = repo.getByCategory(FileCategory.Recent, 15)
             if (categoryItems.containsKey(FileCategory.Documents)) {
-                val docs = repo.getByCategory(FileCategory.Documents, 400)
+                val docs = repo.getByCategory(FileCategory.Documents, Int.MAX_VALUE)
                 categoryItems[FileCategory.Documents] = sortFiles(docs, categorySorts[FileCategory.Documents] ?: SortMode.Newest)
             }
             showToast(toastMsg)
