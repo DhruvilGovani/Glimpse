@@ -366,7 +366,10 @@ fun HomeTabContent(
             }
 
             // 2. Quick Categories Header + Rounded Glass Circle Shortcuts
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -492,6 +495,7 @@ fun HomeTabContent(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { vm.openOverlay(OverlayScreen.CategoryList(FileCategory.Recent)) }
                             .padding(vertical = 1.dp, horizontal = 2.dp)
@@ -514,7 +518,10 @@ fun HomeTabContent(
                     if (vm.recentFiles.isEmpty()) {
                         GlassCard(
                             shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.fillMaxWidth().height(recentCardH)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .height(recentCardH)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Text(str.noRecentFilesFound, color = p.muted, fontSize = 13.sp)
@@ -526,7 +533,7 @@ fun HomeTabContent(
                         val densityState = LocalDensity.current
                         val scope = rememberCoroutineScope()
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val cardWidth = (maxWidth * 0.50f).coerceIn(156.dp, 200.dp)
+                            val cardWidth = (maxWidth * 0.46f).coerceIn(156.dp, 200.dp)
                             val horizontalPad = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
                             val cardWidthPx = with(densityState) { cardWidth.toPx() }
                             val arcDropPx = with(densityState) { 6.dp.toPx() }
@@ -681,8 +688,9 @@ fun HomeTabContent(
                         val recentThumbSize = recentCardH * 0.36f
                         val recentIconSize = recentThumbSize * 0.52f
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val cardWidth = (maxWidth - 12.dp) / 2f
+                            val cardWidth = (maxWidth - 32.dp - 12.dp) / 2f
                             LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -722,6 +730,7 @@ fun HomeTabContent(
             // 4. Pinned Folders Pill Bar + "+ Pin" button (cleanly above floating nav pill)
             if (showPinned) {
                 LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
