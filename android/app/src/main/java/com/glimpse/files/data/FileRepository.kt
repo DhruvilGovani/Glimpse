@@ -1502,7 +1502,7 @@ class FileRepository(private val ctx: Context) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         decodeFn(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val size = 384
+        val size = 200
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) {
             sample *= 2
@@ -2858,7 +2858,7 @@ class FileRepository(private val ctx: Context) {
         try {
             val f = resolveItemFile(item)
             if (!f.isFile) return@withContext null
-            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc2" else "${f.canonicalPath}|${f.lastModified()}|384"
+            val key = if (isDocPreview) "${f.canonicalPath}|${f.lastModified()}|doc2" else "${f.canonicalPath}|${f.lastModified()}|200"
             thumbCache.get(key)?.let { if (!it.isRecycled) return@withContext it }
 
             val preferAlpha = ext in setOf("png", "webp", "gif", "apk", "pdf", "pptx", "docx")
@@ -2885,7 +2885,7 @@ class FileRepository(private val ctx: Context) {
                             try { mmr.release() } catch (_: Exception) {}
                         }
                         if (frame != null) {
-                            val size = 384
+                            val size = 200
                             val minSide = minOf(frame.width, frame.height).coerceAtLeast(1)
                             val x = (frame.width - minSide) / 2
                             val y = (frame.height - minSide) / 2
