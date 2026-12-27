@@ -221,6 +221,7 @@ class FileRepository(private val ctx: Context) {
             hideSystemNavBar = prefs.getBoolean("hide_sys_nav_bar", false),
             hideStatusBar = prefs.getBoolean("hide_status_bar", false),
             extractIntoSubfolder = prefs.getBoolean("extract_subfolder", true),
+            extractInExtractedFolder = prefs.getBoolean("extract_in_extracted_folder", false),
             musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
             audioCrossfade = prefs.getBoolean("audio_crossfade", true),
             videoBrightnessVolumeGestures = prefs.getBoolean("video_bv_gestures", false),
@@ -229,6 +230,7 @@ class FileRepository(private val ctx: Context) {
             videoSkipSeconds = prefs.getInt("video_skip_sec", 10).let { if (it in listOf(2, 5, 10, 20)) it else 10 },
             videoAmbientMode = prefs.getBoolean("video_ambient_mode", true),
             videoSeekPreview = prefs.getBoolean("video_seek_preview", true),
+            videoAlwaysStretch = prefs.getBoolean("video_always_stretch", false),
             hapticsEnabled = prefs.getBoolean("haptics", true),
             showHidden = prefs.getBoolean("hidden", false),
             sortMode = SortMode.entries.firstOrNull { it.key == sortKey } ?: SortMode.Newest,
@@ -315,6 +317,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("hide_sys_nav_bar", s.hideSystemNavBar)
             .putBoolean("hide_status_bar", s.hideStatusBar)
             .putBoolean("extract_subfolder", s.extractIntoSubfolder)
+            .putBoolean("extract_in_extracted_folder", s.extractInExtractedFolder)
             .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
             .putBoolean("audio_crossfade", s.audioCrossfade)
             .putBoolean("video_bv_gestures", s.videoBrightnessVolumeGestures)
@@ -323,6 +326,7 @@ class FileRepository(private val ctx: Context) {
             .putInt("video_skip_sec", s.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 })
             .putBoolean("video_ambient_mode", s.videoAmbientMode)
             .putBoolean("video_seek_preview", s.videoSeekPreview)
+            .putBoolean("video_always_stretch", s.videoAlwaysStretch)
             .putBoolean("haptics", s.hapticsEnabled)
             .putBoolean("hidden", s.showHidden)
             .putString("sort", s.sortMode.key)

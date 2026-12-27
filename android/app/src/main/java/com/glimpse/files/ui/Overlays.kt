@@ -3604,6 +3604,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     onCheckedChange = { vm.updateSettings(s.copy(extractIntoSubfolder = it)) }
                                 )
 
+                                SwitchOptionRow(
+                                    title = str.extractInExtractedTitle,
+                                    subtitle = str.extractInExtractedSub,
+                                    checked = s.extractInExtractedFolder,
+                                    onCheckedChange = { vm.updateSettings(s.copy(extractInExtractedFolder = it)) }
+                                )
+
                                 OutlinedTextField(
                                     value = s.extractDest,
                                     onValueChange = { vm.updateSettings(s.copy(extractDest = it)) },
@@ -3625,6 +3632,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
                                 Text(str.videoPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SwitchOptionRow(
+                                    title = str.videoAlwaysStretchTitle,
+                                    subtitle = str.videoAlwaysStretchSub,
+                                    checked = s.videoAlwaysStretch,
+                                    onCheckedChange = { vm.updateSettings(s.copy(videoAlwaysStretch = it)) }
+                                )
 
                                 SwitchOptionRow(
                                     title = str.videoAmbientModeTitle,
@@ -4175,25 +4189,23 @@ private fun AppAndDeveloperMenu(vm: GlimpseViewModel) {
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0x22808080))
-                            .border(1.dp, p.cardBorder, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        val dlCount = vm.totalGlimpseDownloads
-                        val buildLabel = str.buildLabel(
-                            versionCode,
-                            dlCount?.let { AppUpdateManager.formatDownloadCount(it) }
-                        )
-                        Text(
-                            text = buildLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = p.ink,
-                            maxLines = 1
-                        )
+                    val dlCount = vm.totalGlimpseDownloads
+                    if (dlCount != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0x22808080))
+                                .border(1.dp, p.cardBorder, CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = str.downloadsOnlyLabel(AppUpdateManager.formatDownloadCount(dlCount)),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.ink,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -4809,7 +4821,15 @@ fun ZipInspectorOverlayScreen(item: FileItem, vm: GlimpseViewModel) {
                             .padding(horizontal = 8.dp, vertical = 13.dp)
                     ) {
                         Text(
-                            text = str.extractTo(vm.settings.extractDest),
+                            text = str.extractTo(
+                                if (vm.settings.extractInExtractedFolder &&
+                                    !vm.settings.extractDest.trimEnd('/').endsWith("Extracted", ignoreCase = true)
+                                ) {
+                                    "${vm.settings.extractDest.trimEnd('/')}/Extracted"
+                                } else {
+                                    vm.settings.extractDest
+                                }
+                            ),
                             fontWeight = FontWeight.Bold,
                             color = p.ink,
                             maxLines = 1,

@@ -2195,7 +2195,12 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         selectedEntryNames: Set<String>? = null,
         password: String? = null
     ) {
-        val dest = if (extractHere) item.pathSegments else settings.extractDest.split('/').filter { it.isNotEmpty() }
+        val baseDest = if (extractHere) item.pathSegments else settings.extractDest.split('/').filter { it.isNotEmpty() }
+        val dest = if (!extractHere && settings.extractInExtractedFolder && baseDest.lastOrNull()?.equals("Extracted", ignoreCase = true) != true) {
+            baseDest + "Extracted"
+        } else {
+            baseDest
+        }
         val activePassword = password ?: archiveInspectPassword
         archiveJob?.cancel()
         archiveCancelled = false

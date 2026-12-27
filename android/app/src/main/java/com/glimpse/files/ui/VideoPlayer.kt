@@ -45,6 +45,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -247,7 +248,12 @@ fun VideoPlayerOverlayScreen(
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
 
-    var aspectMode by remember { mutableStateOf(VideoAspectMode.Fit) }
+    var aspectMode by remember {
+        mutableStateOf(if (vm.settings.videoAlwaysStretch) VideoAspectMode.Stretch else VideoAspectMode.Fit)
+    }
+    LaunchedEffect(vm.settings.videoAlwaysStretch) {
+        aspectMode = if (vm.settings.videoAlwaysStretch) VideoAspectMode.Stretch else VideoAspectMode.Fit
+    }
     var repeatMode by remember { mutableStateOf(RepeatMode.Off) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isHold2xActive by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
@@ -1236,18 +1242,45 @@ fun VideoPlayerOverlayScreen(
                         }
 
                         try {
+                            var pinchAccum = 1f
+                            var didPinch = false
                             while (true) {
                                 val event = awaitPointerEvent()
-                                val primary = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                                if (primary != null && (primary.position - downPos).getDistance() > touchSlopPx) {
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= 2 && !isUiLocked && !showSettingsMenu && !vm.settings.videoAlwaysStretch) {
                                     movedBeyondSlop = true
+                                    didPinch = true
                                     holdJob?.cancel()
                                     if (isHold2xActive) {
                                         isHold2xActive = false
                                         mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
                                     }
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        pinchAccum = (pinchAccum * zoom).coerceIn(0.75f, 1.4f)
+                                        if (pinchAccum > 1.08f && aspectMode != VideoAspectMode.Crop) {
+                                            aspectMode = VideoAspectMode.Crop
+                                            triggerCenterBadge(str.aspectLabel(VideoAspectMode.Crop))
+                                            pinchAccum = 1f
+                                        } else if (pinchAccum < 0.92f && aspectMode != VideoAspectMode.Fit) {
+                                            aspectMode = VideoAspectMode.Fit
+                                            triggerCenterBadge(str.aspectLabel(VideoAspectMode.Fit))
+                                            pinchAccum = 1f
+                                        }
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else if (!didPinch) {
+                                    val primary = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                    if (primary != null && (primary.position - downPos).getDistance() > touchSlopPx) {
+                                        movedBeyondSlop = true
+                                        holdJob?.cancel()
+                                        if (isHold2xActive) {
+                                            isHold2xActive = false
+                                            mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
+                                        }
+                                    }
                                 }
-                                if (!event.changes.any { it.pressed }) {
+                                if (pressedCount == 0) {
                                     break
                                 }
                             }
@@ -1788,7 +1821,7 @@ fun VideoPlayerOverlayScreen(
                             )
                         }
 
-                        // Bottom-Right Controls: Lock UI, Video Mode (Fit/Crop/Stretch), Full Screen Orientation
+                        // Bottom-Right Controls: Lock UI, Full Screen Orientation
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1805,22 +1838,7 @@ fun VideoPlayerOverlayScreen(
                                 }
                             )
 
-                            // 2. Video Mode toggle (Fit / Crop / Stretch)
-                            BottomHudIconButton(
-                                icon = BrokenIcons.FitScreen,
-                                contentDescription = str.aspectRatioDesc,
-                                onClick = {
-                                    aspectMode = when (aspectMode) {
-                                        VideoAspectMode.Fit -> VideoAspectMode.Crop
-                                        VideoAspectMode.Crop -> VideoAspectMode.Stretch
-                                        VideoAspectMode.Stretch -> VideoAspectMode.Fit
-                                    }
-                                    triggerCenterBadge(str.aspectLabel(aspectMode))
-                                    hudInteractionCounter++
-                                }
-                            )
-
-                            // 3. Full Screen Orientation toggle
+                            // 2. Full Screen Orientation toggle
                             BottomHudIconButton(
                                 icon = BrokenIcons.ScreenRotation,
                                 contentDescription = str.rotateScreenDesc,
