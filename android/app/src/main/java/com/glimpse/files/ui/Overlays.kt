@@ -231,40 +231,45 @@ fun CategoryOverlayScreen(
         isSelecting = isSelecting,
         onSelectAll = { vm.selectAll(itemsList) },
         headerTrailing = {
-            if (itemsList.isNotEmpty() || !isLoading) {
-                GlassCard(
-                    shape = CircleShape,
-                    highDetailDispersion = false,
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .padding(horizontal = 13.dp)
-                            .fillMaxHeight()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (itemsList.isNotEmpty() || !isLoading) {
+                    GlassCard(
+                        shape = CircleShape,
+                        highDetailDispersion = false,
+                        modifier = Modifier.height(36.dp)
                     ) {
-                        Text(
-                            text = "${itemsList.size}",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = p.ink
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(horizontal = 13.dp)
+                                .fillMaxHeight()
+                        ) {
+                            Text(
+                                text = "${itemsList.size}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.ink
+                            )
+                        }
                     }
                 }
+                UnifiedViewSortButton(
+                    currentSort = currentSort,
+                    isGridView = if (category == FileCategory.Images) true else vm.settings.isGridView,
+                    onSelectSort = { vm.changeCategorySort(category, it) },
+                    onToggleView = { vm.toggleViewMode() },
+                    showViewToggle = category != FileCategory.Images,
+                    wrapInGlass = true
+                )
             }
         },
         onBack = { vm.popOverlay() }
     ) {
         val isImagesCategory = category == FileCategory.Images
         Column(modifier = Modifier.fillMaxSize()) {
-            FilterAndViewBar(
-                currentSort = currentSort,
-                isGridView = if (isImagesCategory) true else vm.settings.isGridView,
-                onSelectSort = { vm.changeCategorySort(category, it) },
-                onToggleView = { vm.toggleViewMode() },
-                showViewToggle = !isImagesCategory
-            )
-            Spacer(Modifier.height(10.dp))
 
             if (isLoading && itemsList.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -3481,6 +3486,12 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                             }
                                         }
                                     }
+
+                                    Text(
+                                        text = str.shizukuRootBarHint,
+                                        fontSize = 11.sp,
+                                        color = p.muted
+                                    )
                                 }
 
                                 Box(

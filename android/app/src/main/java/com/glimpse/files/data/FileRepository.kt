@@ -681,6 +681,43 @@ class FileRepository(private val ctx: Context) {
         return false
     }
 
+    fun listRemovableStorages(): List<Pair<String, List<String>>> {
+        val out = ArrayList<Pair<String, List<String>>>()
+        val seen = HashSet<String>()
+        try {
+            val sm = ctx.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+            if (sm != null && Build.VERSION.SDK_INT >= 30) {
+                for (vol in sm.storageVolumes) {
+                    if (vol.isPrimary || !vol.isRemovable) continue
+                    val dir = vol.directory ?: continue
+                    val abs = dir.absolutePath
+                    if (!dir.exists() || !seen.add(abs)) continue
+                    val label = vol.getDescription(ctx).orEmpty().trim().ifEmpty { "External storage" }
+                    val segs = listOf(ROOT_PATH_SENTINEL) + abs.split('/').filter { it.isNotEmpty() }
+                    out.add(label to segs)
+                }
+            }
+            // Fallback for API 26-29 or devices where StorageVolume.directory is unavailable
+            val primaryAbs = root.absolutePath
+            val extDirs = ctx.getExternalFilesDirs(null)
+            for (d in extDirs) {
+                if (d == null) continue
+                val abs = d.absolutePath
+                val marker = "/Android/data/"
+                val idx = abs.indexOf(marker)
+                if (idx <= 0) continue
+                val volRoot = abs.substring(0, idx)
+                if (volRoot == primaryAbs || volRoot == "/storage/emulated/0" || !seen.add(volRoot)) continue
+                val volFile = File(volRoot)
+                if (!volFile.exists()) continue
+                val label = volFile.name.ifEmpty { "External storage" }
+                val segs = listOf(ROOT_PATH_SENTINEL) + volRoot.split('/').filter { it.isNotEmpty() }
+                out.add(label to segs)
+            }
+        } catch (_: Throwable) {}
+        return out
+    }
+
     private fun isVirtualKernelPath(absPath: String): Boolean =
         absPath == "/proc" || absPath.startsWith("/proc/") ||
             absPath == "/sys" || absPath.startsWith("/sys/") ||

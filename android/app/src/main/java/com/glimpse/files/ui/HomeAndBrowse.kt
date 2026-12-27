@@ -1048,6 +1048,13 @@ fun BrowseTabContent(
     val p = LocalGlimpsePalette.current
     val str = LocalAppStrings.current
     val isSelecting = vm.selectedKeys.isNotEmpty() && vm.overlays.isEmpty()
+    var showStoragePicker by remember { mutableStateOf(false) }
+    val externalStorages = remember(showStoragePicker, vm.currentPath) {
+        vm.repo.listRemovableStorages()
+    }
+    val activeExternal = externalStorages.firstOrNull { (_, segs) ->
+        vm.currentPath.size >= segs.size && vm.currentPath.take(segs.size) == segs
+    }
 
     Column(
         modifier = modifier
@@ -1093,56 +1100,42 @@ fun BrowseTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
-                    val inRootFs = vm.isBrowsingRoot
-                    val displaySegments = if (inRootFs) vm.currentPath.drop(1) else vm.currentPath
+                    val inRootFs = vm.isBrowsingRoot && activeExternal == null
+                    val baseLabel = when {
+                        activeExternal != null -> activeExternal.first
+                        inRootFs -> str.rootFsLabel
+                        else -> str.internalShort
+                    }
+                    val baseSegments = when {
+                        activeExternal != null -> activeExternal.second
+                        inRootFs -> listOf(ROOT_PATH_SENTINEL)
+                        else -> emptyList()
+                    }
+                    val displaySegments = vm.currentPath.drop(baseSegments.size)
                     LazyRow(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
                         item {
-                            val isBase = !inRootFs && vm.currentPath.isEmpty()
+                            val isBase = displaySegments.isEmpty()
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (isBase) p.accent.copy(alpha = 0.24f) else Color.Transparent)
-                                    .clickable { vm.loadBrowse(emptyList()) }
+                                    .clickable { showStoragePicker = true }
                                     .padding(horizontal = 11.dp, vertical = 8.dp)
                             ) {
-                                Text(str.internalShort, fontWeight = FontWeight.SemiBold, color = p.ink)
-                            }
-                        }
-                        if (vm.settings.rootModeEnabled) {
-                            item {
-                                val isRootBase = inRootFs && displaySegments.isEmpty()
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            when {
-                                                isRootBase -> p.accent.copy(alpha = 0.26f)
-                                                inRootFs -> p.accent.copy(alpha = 0.14f)
-                                                else -> Color.Transparent
-                                            }
-                                        )
-                                        .clickable { vm.loadBrowse(listOf(ROOT_PATH_SENTINEL)) }
-                                        .padding(horizontal = 11.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = str.rootFsLabel,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (inRootFs) p.accent else p.muted
-                                    )
-                                }
+                                Text(
+                                    text = baseLabel,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (inRootFs) p.accent else p.ink
+                                )
                             }
                         }
                         items(displaySegments.size) { index ->
                             val seg = displaySegments[index]
                             val isLast = index == displaySegments.lastIndex
-                            val targetPath = if (inRootFs) {
-                                listOf(ROOT_PATH_SENTINEL) + displaySegments.take(index + 1)
-                            } else {
-                                displaySegments.take(index + 1)
-                            }
+                            val targetPath = baseSegments + displaySegments.take(index + 1)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = BrokenIcons.ChevronRight,
@@ -1173,19 +1166,18 @@ fun BrowseTabContent(
                             Text(str.pasteHere, fontWeight = FontWeight.SemiBold, color = p.accent)
                         }
                     }
+
+                    UnifiedViewSortButton(
+                        currentSort = vm.settings.sortMode,
+                        isGridView = vm.settings.isGridView,
+                        onSelectSort = { vm.setBrowseSort(it) },
+                        onToggleView = { vm.toggleViewMode() },
+                        showViewToggle = true,
+                        wrapInGlass = false
+                    )
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Filter Pill + Grid/List Switcher
-        FilterAndViewBar(
-            currentSort = vm.settings.sortMode,
-            isGridView = vm.settings.isGridView,
-            onSelectSort = { vm.setBrowseSort(it) },
-            onToggleView = { vm.toggleViewMode() }
-        )
 
         Spacer(Modifier.height(10.dp))
 
@@ -1244,6 +1236,83 @@ fun BrowseTabContent(
                         onMoreClick = { vm.actionTarget = item }
                     )
                 }
+            }
+        }
+    }
+
+    if (showStoragePicker) {
+        val inRootFs = vm.isBrowsingRoot && activeExternal == null
+        FrostedGlassBottomSheet(onDismissRequest = { showStoragePicker = false }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = str.chooseStorageTitle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = p.ink,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+
+                val storageOptions = buildList<Triple<String, List<String>, Boolean>> {
+                    add(Triple(str.internalStorage, emptyList(), !inRootFs && activeExternal == null))
+                    if (vm.settings.rootModeEnabled) {
+                        add(Triple(str.rootFsLabel, listOf(ROOT_PATH_SENTINEL), inRootFs))
+                    }
+                    externalStorages.forEach { (label, segs) ->
+                        add(Triple(label, segs, activeExternal?.second == segs))
+                    }
+                }
+
+                storageOptions.forEach { (label, targetSegs, selected) ->
+                    val optInteraction = remember(label, targetSegs) { MutableInteractionSource() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .springPress(optInteraction, 0.96f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) p.accent.copy(alpha = 0.20f) else Color(0x18808080))
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) p.accent.copy(alpha = 0.55f) else p.cardBorder.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable(interactionSource = optInteraction, indication = null) {
+                                showStoragePicker = false
+                                vm.loadBrowse(targetSegs)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.Storage,
+                            contentDescription = null,
+                            tint = if (selected) p.accent else p.ink,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Text(
+                            text = label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) p.accent else p.ink,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = BrokenIcons.Check,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
             }
         }
     }

@@ -36,6 +36,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -1080,6 +1084,181 @@ fun FilterAndViewBar(
                         tint = p.accent,
                         modifier = Modifier.size(20.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UnifiedViewSortButton(
+    currentSort: SortMode,
+    isGridView: Boolean,
+    onSelectSort: (SortMode) -> Unit,
+    onToggleView: () -> Unit,
+    modifier: Modifier = Modifier,
+    showViewToggle: Boolean = true,
+    wrapInGlass: Boolean = false
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    var expanded by remember { mutableStateOf(false) }
+    val btnInteraction = remember { MutableInteractionSource() }
+
+    Box(modifier = modifier) {
+        if (wrapInGlass) {
+            GlassCard(
+                shape = CircleShape,
+                highDetailDispersion = false,
+                modifier = Modifier
+                    .size(36.dp)
+                    .springPress(btnInteraction, 0.88f)
+                    .clickable(interactionSource = btnInteraction, indication = null) {
+                        expanded = true
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.Visibility,
+                        contentDescription = str.viewAs,
+                        tint = p.accent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .springPress(btnInteraction, 0.88f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(interactionSource = btnInteraction, indication = null) {
+                        expanded = true
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Visibility,
+                    contentDescription = str.viewAs,
+                    tint = p.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        val menuColorScheme = MaterialTheme.colorScheme.copy(
+            surface = if (p.isDark) Color(0xEE181C26) else Color(0xF5F4F7FC),
+            onSurface = p.ink
+        )
+        MaterialTheme(
+            colorScheme = menuColorScheme,
+            shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(20.dp))
+        ) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                offset = DpOffset(x = 0.dp, y = 8.dp),
+                modifier = Modifier
+                    .width(228.dp)
+                    .background(if (p.isDark) Color(0xEE181C26) else Color(0xF5F4F7FC))
+                    .border(1.dp, p.cardBorder, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SortMode.entries.forEach { mode ->
+                        val active = mode == currentSort
+                        val rowInteraction = remember(mode) { MutableInteractionSource() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .springPress(rowInteraction, 0.94f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (active) p.accent.copy(alpha = 0.22f) else Color.Transparent)
+                                .clickable(interactionSource = rowInteraction, indication = null) {
+                                    onSelectSort(mode)
+                                    expanded = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = str.sortLabel(mode),
+                                fontSize = 13.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) p.accent else p.ink,
+                                maxLines = 1
+                            )
+                            if (active) {
+                                Icon(
+                                    imageVector = BrokenIcons.Check,
+                                    contentDescription = null,
+                                    tint = p.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (showViewToggle) {
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .height(1.dp)
+                                .background(p.cardBorder.copy(alpha = 0.65f))
+                        )
+                        Spacer(Modifier.height(6.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = str.viewAs,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.ink,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0x28808080))
+                                    .padding(3.dp)
+                            ) {
+                                val options = listOf(str.viewListLabel to false, str.viewGridLabel to true)
+                                options.forEach { (label, targetGrid) ->
+                                    val active = isGridView == targetGrid
+                                    val segInteraction = remember(label) { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .springPress(segInteraction, 0.89f)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(if (active) p.cardFill else Color.Transparent)
+                                            .clickable(interactionSource = segInteraction, indication = null) {
+                                                if (isGridView != targetGrid) {
+                                                    onToggleView()
+                                                }
+                                                expanded = false
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) p.accent else p.ink,
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
