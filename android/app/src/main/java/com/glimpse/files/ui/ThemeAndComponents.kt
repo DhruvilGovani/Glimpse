@@ -920,10 +920,12 @@ fun fileVisualSpec(item: FileItem, accent: Color): FileVisualSpec {
             FileVisualSpec(Color(0xFFF97316), BrokenIcons.PptSlide, supportsPreview = false, supportsDocPreview = item.ext == "pptx")
         "doc", "docx" ->
             FileVisualSpec(Color(0xFF2B7BF6), BrokenIcons.WordDoc, supportsPreview = false, supportsDocPreview = item.ext == "docx")
-        "xls", "xlsx", "csv" ->
-            FileVisualSpec(Color(0xFF10B981), BrokenIcons.Description, false)
+        "xls", "xlsx", "csv", "ods" ->
+            FileVisualSpec(Color(0xFF10B981), BrokenIcons.Spreadsheet, false)
         "txt", "md", "rtf", "epub" ->
             FileVisualSpec(Color(0xFF9B5DE5), BrokenIcons.Description, false)
+        "kt", "kts", "java", "py", "js", "ts", "jsx", "tsx", "json", "xml", "html", "htm", "css", "c", "cpp", "h", "hpp", "rs", "go", "sh", "yaml", "yml", "toml", "sql", "gradle" ->
+            FileVisualSpec(Color(0xFF0EA5E9), BrokenIcons.CodeFile, false)
         "mp3", "flac", "m4a", "wav", "ogg", "aac", "opus" ->
             FileVisualSpec(Color(0xFF12A8C4), BrokenIcons.AudioFile, true)
         else ->

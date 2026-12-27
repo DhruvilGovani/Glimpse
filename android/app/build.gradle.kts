@@ -15,6 +15,11 @@ android {
         targetSdk = 34
         versionCode = buildNum
         versionName = "2.0.$buildNum"
+
+        ndk {
+            // Keep all real Android phone architectures; drop emulator-only x86/x86_64 native libs
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -33,8 +38,8 @@ android {
             signingConfig = signingConfigs.getByName("glimpse")
         }
         getByName("release") {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("glimpse")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
