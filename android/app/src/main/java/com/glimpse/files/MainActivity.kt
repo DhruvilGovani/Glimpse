@@ -343,9 +343,11 @@ class MainActivity : ComponentActivity() {
                 } else {
                     @Suppress("DEPRECATION")
                     incoming.getParcelableExtra(Intent.EXTRA_STREAM)
-                } ?: return
-                incoming.action = Intent.ACTION_MAIN
-                vm.openExternalUri(uri, incoming.type)
+                }
+                if (uri != null) {
+                    incoming.action = Intent.ACTION_MAIN
+                    vm.openExternalUri(uri, incoming.type)
+                }
             }
         }
     }
