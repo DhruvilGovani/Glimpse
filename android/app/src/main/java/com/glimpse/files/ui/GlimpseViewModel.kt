@@ -1243,6 +1243,88 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openExternalUri(uri: Uri, mimeType: String? = null) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val cr = app.contentResolver
+                val resolvedMime = mimeType?.takeIf { it.isNotBlank() && it != "*/*" } ?: cr.getType(uri)
+
+                var displayName: String? = null
+                if (uri.scheme == "content") {
+                    try {
+                        cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) displayName = c.getString(idx)
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+                val rawName = displayName?.takeIf { it.isNotBlank() }
+                    ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: "file"
+                val hasExt = rawName.contains('.') && rawName.substringAfterLast('.').length in 1..6
+                val guessedExt = resolvedMime?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+                val finalName = if (!hasExt && !guessedExt.isNullOrBlank()) "$rawName.$guessedExt" else rawName
+
+                val targetFile: File? = if (uri.scheme == "file" && uri.path != null) {
+                    val f = File(uri.path!!)
+                    if (f.isFile && f.canRead()) f else null
+                } else {
+                    val stageDir = File(app.cacheDir, "incoming_open").apply { mkdirs() }
+                    stageDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(10)?.forEach {
+                        try { it.delete() } catch (_: Throwable) {}
+                    }
+                    val safeName = finalName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "file" }
+                    val out = File(stageDir, "${System.currentTimeMillis()}_$safeName")
+                    val copied = cr.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                        true
+                    } ?: false
+                    if (copied && out.isFile) out else null
+                }
+
+                if (targetFile == null) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        showToast(strings.toastNoAppCanOpen)
+                    }
+                    return@launch
+                }
+
+                val item = FileItem(
+                    name = finalName,
+                    pathSegments = emptyList(),
+                    isDir = false,
+                    size = targetFile.length(),
+                    modifiedMs = targetFile.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    directFilePath = targetFile.absolutePath
+                )
+
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    when {
+                        isImageFile(item) -> openOverlay(OverlayScreen.ImagePreview(item, listOf(item)))
+                        isAudioFile(item) -> openAudioPlayer(item, listOf(item))
+                        isVideoFile(item) -> openVideoPlayer(item, listOf(item))
+                        isPdfFile(item) -> openOverlay(OverlayScreen.PdfViewer(item))
+                        isPptFile(item) -> openOverlay(OverlayScreen.PptViewer(item))
+                        isDocFile(item) -> openOverlay(OverlayScreen.DocxViewer(item))
+                        isArchiveFile(item) -> openOverlay(OverlayScreen.ZipInspector(item))
+                        isKnownTextFile(item) || resolvedMime?.startsWith("text/") == true ->
+                            openOverlay(OverlayScreen.TextViewer(item))
+                        repo.isLikelyTextFile(item, isShizukuActive) ->
+                            openOverlay(OverlayScreen.TextViewer(item))
+                        else -> showToast(strings.toastNoAppCanOpen)
+                    }
+                }
+            } catch (_: Throwable) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    showToast(strings.toastNoAppCanOpen)
+                }
+            }
+        }
+    }
+
     fun openVideoPlayer(item: FileItem, siblingItems: List<FileItem>? = null) {
         if (isAudioPlaying) {
             toggleAudioPlayPause()

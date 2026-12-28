@@ -315,6 +315,9 @@ class MainActivity : ComponentActivity() {
                         lightNavIconsDark = !p.isDark
                     )
                 }
+                LaunchedEffect(Unit) {
+                    handleIncomingIntent(intent)
+                }
                 GlimpseAppRoot(
                     vm = vm,
                     onRequestAccess = { requestAllFilesAccess() },
@@ -322,6 +325,35 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val action = incoming.action ?: return
+        val vm = vmRef ?: return
+        when (action) {
+            Intent.ACTION_VIEW -> {
+                val uri = incoming.data ?: return
+                incoming.action = Intent.ACTION_MAIN
+                vm.openExternalUri(uri, incoming.type)
+            }
+            Intent.ACTION_SEND -> {
+                val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM)
+                } ?: return
+                incoming.action = Intent.ACTION_MAIN
+                vm.openExternalUri(uri, incoming.type)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onResume() {
