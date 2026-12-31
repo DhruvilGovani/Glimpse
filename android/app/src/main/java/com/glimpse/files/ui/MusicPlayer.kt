@@ -1452,11 +1452,11 @@ private suspend fun LazyListState.prismSettleLine(
         return
     }
     scroll {
-        var left = initialBy
+        var left: Float = initialBy
         var before = 0f
         animate(0f, 1f, animationSpec = tween(PRISM_LYRIC_SETTLE_MS, easing = PrismLyricEasing)) { now, _ ->
-            left = away() ?: left
-            left -= scrollBy(prismSettleStep(left, before, now))
+            val currentLeft = away() ?: left
+            left = currentLeft - scrollBy(prismSettleStep(currentLeft, before, now))
             before = now
         }
     }
@@ -1503,7 +1503,7 @@ private class PrismControlsOnScroll(
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || switched) return Offset.Zero
+        if (source != NestedScrollSource.Drag || switched) return Offset.Zero
         acc += available.y
         when {
             acc < -threshold -> {
