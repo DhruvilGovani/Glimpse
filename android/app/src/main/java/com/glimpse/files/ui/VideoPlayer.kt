@@ -46,6 +46,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -262,13 +263,23 @@ fun VideoPlayerOverlayScreen(
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isHold2xActive by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
     var resumePromptMs by remember(activeItem.fullRelativePath) { mutableStateOf<Long?>(null) }
+    var zoomScale by remember(activeItem.fullRelativePath) { mutableFloatStateOf(1.0f) }
+    var zoomPanX by remember(activeItem.fullRelativePath) { mutableFloatStateOf(0f) }
+    var zoomPanY by remember(activeItem.fullRelativePath) { mutableFloatStateOf(0f) }
+    var isPinchingZoom by remember(activeItem.fullRelativePath) { mutableStateOf(false) }
+    var showZoomHint by remember(activeItem.fullRelativePath) { mutableStateOf(true) }
 
     val skipSeconds = vm.settings.videoSkipSeconds.let { if (it in listOf(2, 5, 10, 20)) it else 10 }
 
-    // YouTube-style Ambient Mode state (active only in Fit mode)
+    LaunchedEffect(activeItem.fullRelativePath) {
+        delay(3000L)
+        showZoomHint = false
+    }
+
+    // YouTube-style Ambient Mode state (active only in Fit mode at 1x zoom)
     var ambientPalette by remember(activeItem.fullRelativePath) { mutableStateOf(AmbientGlowPalette()) }
     var ambientRefreshTick by remember { mutableIntStateOf(0) }
-    val isAmbientActive = vm.settings.videoAmbientMode && aspectMode == VideoAspectMode.Fit
+    val isAmbientActive = vm.settings.videoAmbientMode && aspectMode == VideoAspectMode.Fit && zoomScale <= 1.02f
     val ambientAlpha by animateFloatAsState(
         targetValue = if (isAmbientActive) 1f else 0f,
         animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
@@ -550,13 +561,13 @@ fun VideoPlayerOverlayScreen(
         }
     }
 
-    // Auto-hide HUD after 3.8s when playing & settings popup is closed (paused while scrubbing)
+    // Auto-hide HUD after 3s when playing & settings popup is closed (paused while scrubbing)
     LaunchedEffect(hudVisible, isPlaying, showSettingsMenu, hudInteractionCounter, isUiLocked, isScrubbing) {
         if (isUiLocked && showUnlockChip) {
             delay(2500L)
             showUnlockChip = false
         } else if (hudVisible && isPlaying && !showSettingsMenu && !isUiLocked && !isScrubbing) {
-            delay(3800L)
+            delay(3000L)
             hudVisible = false
         }
     }
@@ -1129,6 +1140,12 @@ fun VideoPlayerOverlayScreen(
                         })
                     }
                 },
+                update = { sv ->
+                    sv.scaleX = zoomScale
+                    sv.scaleY = zoomScale
+                    sv.translationX = zoomPanX
+                    sv.translationY = zoomPanY
+                },
                 modifier = Modifier.requiredSize(surfaceWidthDp, surfaceHeightDp)
             )
         }
@@ -1212,6 +1229,21 @@ fun VideoPlayerOverlayScreen(
             }
         }
 
+        val currentDensity = LocalDensity.current
+        LaunchedEffect(containerW, containerH, surfaceWidthDp, surfaceHeightDp, zoomScale) {
+            if (zoomScale <= 1.01f) {
+                zoomPanX = 0f
+                zoomPanY = 0f
+            } else {
+                val baseW = with(currentDensity) { surfaceWidthDp.toPx() }.coerceAtLeast(1f)
+                val baseH = with(currentDensity) { surfaceHeightDp.toPx() }.coerceAtLeast(1f)
+                val maxPanX = ((baseW * zoomScale - containerW) / 2f).coerceAtLeast(0f)
+                val maxPanY = ((baseH * zoomScale - containerH) / 2f).coerceAtLeast(0f)
+                zoomPanX = zoomPanX.coerceIn(-maxPanX, maxPanX)
+                zoomPanY = zoomPanY.coerceIn(-maxPanY, maxPanY)
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1220,7 +1252,11 @@ fun VideoPlayerOverlayScreen(
                     showSettingsMenu,
                     vm.settings.videoHold2xSpeed,
                     skipSeconds,
-                    isPlaying
+                    isPlaying,
+                    containerW,
+                    containerH,
+                    surfaceWidthDp,
+                    surfaceHeightDp
                 ) {
                     var lastTapTime = 0L
                     var lastTapPos = Offset.Zero
@@ -1250,30 +1286,36 @@ fun VideoPlayerOverlayScreen(
                         }
 
                         try {
-                            var pinchAccum = 1f
                             var didPinch = false
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
-                                if (pressedCount >= 2 && !isUiLocked && !showSettingsMenu && !vm.settings.videoAlwaysStretch) {
+                                if (pressedCount >= 2 && !isUiLocked && !showSettingsMenu) {
                                     movedBeyondSlop = true
                                     didPinch = true
+                                    isPinchingZoom = true
+                                    showZoomHint = false
                                     holdJob?.cancel()
                                     if (isHold2xActive) {
                                         isHold2xActive = false
                                         mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
                                     }
-                                    val zoom = event.calculateZoom()
-                                    if (zoom != 1f) {
-                                        pinchAccum = (pinchAccum * zoom).coerceIn(0.75f, 1.4f)
-                                        if (pinchAccum > 1.08f && aspectMode != VideoAspectMode.Crop) {
-                                            aspectMode = VideoAspectMode.Crop
-                                            triggerCenterBadge(str.aspectLabel(VideoAspectMode.Crop))
-                                            pinchAccum = 1f
-                                        } else if (pinchAccum < 0.92f && aspectMode != VideoAspectMode.Fit) {
-                                            aspectMode = VideoAspectMode.Fit
-                                            triggerCenterBadge(str.aspectLabel(VideoAspectMode.Fit))
-                                            pinchAccum = 1f
+                                    val zoomDelta = event.calculateZoom()
+                                    val panDelta = event.calculatePan()
+                                    if (zoomDelta != 1f || panDelta != Offset.Zero) {
+                                        val nextZoom = (zoomScale * zoomDelta).coerceIn(1.0f, 4.0f)
+                                        zoomScale = nextZoom
+                                        if (nextZoom <= 1.01f) {
+                                            zoomScale = 1.0f
+                                            zoomPanX = 0f
+                                            zoomPanY = 0f
+                                        } else {
+                                            val baseW = surfaceWidthDp.toPx().coerceAtLeast(1f)
+                                            val baseH = surfaceHeightDp.toPx().coerceAtLeast(1f)
+                                            val maxPanX = ((baseW * nextZoom - containerW) / 2f).coerceAtLeast(0f)
+                                            val maxPanY = ((baseH * nextZoom - containerH) / 2f).coerceAtLeast(0f)
+                                            zoomPanX = (zoomPanX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                            zoomPanY = (zoomPanY + panDelta.y).coerceIn(-maxPanY, maxPanY)
                                         }
                                     }
                                     event.changes.forEach { it.consume() }
@@ -1294,6 +1336,7 @@ fun VideoPlayerOverlayScreen(
                             }
                         } finally {
                             holdJob?.cancel()
+                            isPinchingZoom = false
                             if (isHold2xActive) {
                                 isHold2xActive = false
                                 mediaPlayerRef?.let { applySpeedToPlayer(it, playbackSpeed) }
@@ -1458,31 +1501,136 @@ fun VideoPlayerOverlayScreen(
             }
         }
 
-        // 4. Hold-to-2x Speed Floating Pill
+        // 4. Hold-to-2x Frosted Glass Pill (short: just "2×", no icon)
         AnimatedVisibility(
             visible = isHold2xActive,
-            enter = fadeIn() + scaleIn(initialScale = 0.90f),
-            exit = fadeOut() + scaleOut(targetScale = 0.90f),
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.90f),
+            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(top = 18.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xD914171F))
-                    .border(1.dp, p.accent.copy(alpha = 0.72f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .background(Color(0x5E121419))
             ) {
-                Icon(BrokenIcons.Speed, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
                 Text(
                     text = str.videoHold2xBadge,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+                LiquidGlassRimOverlay(
+                    shape = CircleShape,
+                    isDark = true,
+                    strokeWidthDp = 1.15f,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+        }
+
+        // 4a-1. Live Pinch-to-Zoom Badge (e.g. "1.8×")
+        AnimatedVisibility(
+            visible = isPinchingZoom && !isHold2xActive,
+            enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.90f),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.90f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 18.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x5E121419))
+            ) {
+                Text(
+                    text = String.format("%.1f×", zoomScale),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+                LiquidGlassRimOverlay(
+                    shape = CircleShape,
+                    isDark = true,
+                    strokeWidthDp = 1.15f,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+        }
+
+        // 4a-2. One-Tap Reset 1× Pill (shown while zoomed past 1x)
+        AnimatedVisibility(
+            visible = zoomScale > 1.02f && !isPinchingZoom && !isUiLocked && !isHold2xActive,
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.90f),
+            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = if (hudVisible) 66.dp else 18.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x66121419))
+                    .clickable {
+                        zoomScale = 1.0f
+                        zoomPanX = 0f
+                        zoomPanY = 0f
+                        hudInteractionCounter++
+                    }
+            ) {
+                Text(
+                    text = str.videoResetZoom,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                )
+                LiquidGlassRimOverlay(
+                    shape = CircleShape,
+                    isDark = true,
+                    strokeWidthDp = 1.1f,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+        }
+
+        // 4a-3. 3-Second "Pinch to zoom to fit" Hint Pill (each video start)
+        AnimatedVisibility(
+            visible = showZoomHint && !isPinchingZoom && !isUiLocked && !isHold2xActive && zoomScale <= 1.02f && centerBadgeText == null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(260)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = if (hudVisible) 66.dp else 18.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x52121419))
+            ) {
+                Text(
+                    text = str.videoZoomToFitHint,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xE6FFFFFF),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                )
+                LiquidGlassRimOverlay(
+                    shape = CircleShape,
+                    isDark = true,
+                    strokeWidthDp = 1.0f,
+                    modifier = Modifier.matchParentSize()
                 )
             }
         }
