@@ -4303,6 +4303,13 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     checked = s.showAudioCodec,
                                     onCheckedChange = { vm.updateSettings(s.copy(showAudioCodec = it)) }
                                 )
+
+                                SwitchOptionRow(
+                                    title = str.showLyricPreviewTitle,
+                                    subtitle = str.showLyricPreviewSub,
+                                    checked = s.showLyricPreview,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showLyricPreview = it)) }
+                                )
                             }
                         }
 

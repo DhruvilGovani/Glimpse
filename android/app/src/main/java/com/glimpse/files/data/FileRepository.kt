@@ -228,6 +228,7 @@ class FileRepository(private val ctx: Context) {
             musicDoubleTapSeek = prefs.getBoolean("music_double_tap_seek", true),
             audioCrossfade = prefs.getBoolean("audio_crossfade", true),
             showAudioCodec = prefs.getBoolean("show_audio_codec", true),
+            showLyricPreview = prefs.getBoolean("show_lyric_preview", true),
             videoBrightnessVolumeGestures = prefs.getBoolean("video_bv_gestures", false),
             videoHold2xSpeed = prefs.getBoolean("video_hold_2x_speed", true),
             showVideoCodec = prefs.getBoolean("show_video_codec", false),
@@ -333,6 +334,7 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("music_double_tap_seek", s.musicDoubleTapSeek)
             .putBoolean("audio_crossfade", s.audioCrossfade)
             .putBoolean("show_audio_codec", s.showAudioCodec)
+            .putBoolean("show_lyric_preview", s.showLyricPreview)
             .putBoolean("video_bv_gestures", s.videoBrightnessVolumeGestures)
             .putBoolean("video_hold_2x_speed", s.videoHold2xSpeed)
             .putBoolean("show_video_codec", s.showVideoCodec)

@@ -302,6 +302,7 @@ data class AppSettings(
     val musicDoubleTapSeek: Boolean = true,
     val audioCrossfade: Boolean = true,
     val showAudioCodec: Boolean = true,
+    val showLyricPreview: Boolean = true,
     val videoBrightnessVolumeGestures: Boolean = false,
     val videoHold2xSpeed: Boolean = true,
     val showVideoCodec: Boolean = false,

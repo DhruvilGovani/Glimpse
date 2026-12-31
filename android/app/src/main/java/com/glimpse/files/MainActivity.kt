@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -596,12 +597,18 @@ fun GlimpseAppRoot(
             }
 
             // Overlay Stack (Category, Search, Storage Analytics, More, Recycle Bin, FTP, Settings, Zip Inspector)
+            var lastNonNullOverlay by remember { mutableStateOf<OverlayScreen?>(null) }
+            if (topOverlay != null) {
+                lastNonNullOverlay = topOverlay
+            }
+            val exitingFromMusicPlayer = topOverlay == null && lastNonNullOverlay is OverlayScreen.MusicPlayer
             AnimatedVisibility(
                 visible = topOverlay != null,
                 enter = fadeIn(tween(150)) +
                     slideInVertically(spring(dampingRatio = 0.66f, stiffness = 520f)) { it / 8 } +
                     scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f)),
-                exit = fadeOut(tween(130)) +
+                exit = if (exitingFromMusicPlayer) ExitTransition.None
+                else fadeOut(tween(130)) +
                     slideOutVertically(tween(140)) { it / 10 } +
                     scaleOut(targetScale = 0.94f, animationSpec = tween(130))
             ) {
