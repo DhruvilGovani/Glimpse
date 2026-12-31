@@ -2678,6 +2678,7 @@ private fun SubtitleColorRow(
         android.graphics.Color.colorToHSV(selectedArgb, hsv)
         mutableFloatStateOf(if (isCustomActive) hsv[0] else 200f)
     }
+    val customPreview = Color.hsv(customHue, customSaturation, customValue)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -2737,7 +2738,6 @@ private fun SubtitleColorRow(
             }
 
             // 7th swatch: Custom hue circle (rainbow ring)
-            val customPreview = Color.hsv(customHue, customSaturation, customValue)
             val customSelected = isCustomActive
             val customCheckTint = if (customPreview.luminance() > 0.5f) Color(0xFF111318) else Color.White
             Box(
@@ -3281,7 +3281,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.Appearance -> {
+                section == SettingsSection.Appearance -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -3604,7 +3604,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.Layout -> {
+                section == SettingsSection.Layout -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -3690,7 +3690,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.Storage -> {
+                section == SettingsSection.Storage -> {
                     val behaviorCtx = LocalContext.current
                     val shizukuStatus = vm.shizukuState
                     LaunchedEffect(Unit) {
@@ -4008,7 +4008,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.Behavior -> {
+                section == SettingsSection.Behavior -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -4065,7 +4065,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.AudioVideoPlayer -> {
+                section == SettingsSection.AudioVideoPlayer -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
@@ -4234,7 +4234,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.PowerTools -> {
+                section == SettingsSection.PowerTools -> {
                     var showPasskeySetup by remember { mutableStateOf(false) }
                     var isChangingPasskey by remember { mutableStateOf(false) }
                     var showPasskeyVerify by remember { mutableStateOf(false) }
@@ -4511,7 +4511,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     }
                 }
 
-                SettingsSection.AppAndDeveloper -> {
+                section == SettingsSection.AppAndDeveloper -> {
                     AppAndDeveloperMenu(vm = vm)
                 }
             }
