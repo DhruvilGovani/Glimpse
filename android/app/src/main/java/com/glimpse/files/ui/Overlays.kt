@@ -122,6 +122,14 @@ import com.glimpse.files.data.ShizukuConnectionState
 import com.glimpse.files.data.StorageSlice
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import com.glimpse.files.data.AppSettings
 import com.glimpse.files.data.formatLargeFileThreshold
 import kotlin.math.roundToInt
 import kotlin.math.atan2
@@ -2619,6 +2627,439 @@ private fun SliderOptionColumn(
     }
 }
 
+private val SubtitleTextColorPresets = listOf(
+    0xFFFFFFFF.toInt(), // White (default)
+    0xFFFFE57F.toInt(), // Soft Yellow
+    0xFF80F0FF.toInt(), // Cyan
+    0xFF86FF96.toInt(), // Mint Green
+    0xFFF9A8C9.toInt(), // Soft Pink
+    0xFFFFB74D.toInt()  // Soft Orange
+)
+
+private val SubtitleBgColorPresets = listOf(
+    0xFF000000.toInt(), // Black (default)
+    0xFF3F434A.toInt(), // Dark Gray
+    0xFF1F2B47.toInt(), // Navy Blue
+    0xFF422866.toInt(), // Deep Purple
+    0xFF5E232D.toInt(), // Dark Maroon
+    0xFFFFFFFF.toInt()  // White
+)
+
+private val SubtitleRainbowColors = listOf(
+    Color(0xFFFF3B30),
+    Color(0xFFFF9500),
+    Color(0xFFFFCC00),
+    Color(0xFF34C759),
+    Color(0xFF00C7BE),
+    Color(0xFF007AFF),
+    Color(0xFFAF52DE),
+    Color(0xFFFF2D55),
+    Color(0xFFFF3B30)
+)
+
+@Composable
+private fun SubtitleColorRow(
+    title: String,
+    subtitle: String,
+    presets: List<Int>,
+    selectedArgb: Int,
+    customSaturation: Float,
+    customValue: Float,
+    titleColor: Color,
+    subtitleColor: Color,
+    accentColor: Color,
+    onSelectColor: (Int) -> Unit
+) {
+    val str = LocalAppStrings.current
+    val isCustomActive = selectedArgb !in presets
+    var showHuePicker by remember { mutableStateOf(isCustomActive) }
+    var customHue by remember {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(selectedArgb, hsv)
+        mutableFloatStateOf(if (isCustomActive) hsv[0] else 200f)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = subtitleColor
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            presets.forEach { argb ->
+                val color = Color(argb)
+                val selected = selectedArgb == argb
+                val checkTint = if (color.luminance() > 0.5f) Color(0xFF111318) else Color.White
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .border(
+                            width = if (selected) 2.dp else 0.dp,
+                            color = if (selected) accentColor else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .padding(if (selected) 3.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            width = if (!selected) 1.dp else 0.dp,
+                            color = if (!selected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            showHuePicker = false
+                            onSelectColor(argb)
+                        }
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = BrokenIcons.Check,
+                            contentDescription = null,
+                            tint = checkTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            // 7th swatch: Custom hue circle (rainbow ring)
+            val customPreview = Color.hsv(customHue, customSaturation, customValue)
+            val customSelected = isCustomActive
+            val customCheckTint = if (customPreview.luminance() > 0.5f) Color(0xFF111318) else Color.White
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .border(
+                        width = 2.dp,
+                        brush = if (customSelected) Brush.linearGradient(listOf(accentColor, accentColor))
+                        else Brush.sweepGradient(SubtitleRainbowColors),
+                        shape = CircleShape
+                    )
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(if (customSelected) customPreview else Color.Transparent)
+                    .border(
+                        width = if (!customSelected) 1.dp else 0.dp,
+                        color = if (!customSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                        shape = CircleShape
+                    )
+                    .clickable {
+                        showHuePicker = !showHuePicker || !customSelected
+                        if (!customSelected) {
+                            onSelectColor(Color.hsv(customHue, customSaturation, customValue).toArgb())
+                        }
+                    }
+            ) {
+                if (customSelected) {
+                    Icon(
+                        imageVector = BrokenIcons.Check,
+                        contentDescription = str.subtitleCustomHue,
+                        tint = customCheckTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Brush.sweepGradient(SubtitleRainbowColors))
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showHuePicker,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = str.subtitleCustomHue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = subtitleColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(customPreview)
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(SubtitleRainbowColors))
+                    )
+                    Slider(
+                        value = customHue,
+                        onValueChange = { hue ->
+                            customHue = hue
+                            onSelectColor(Color.hsv(hue, customSaturation, customValue).toArgb())
+                        },
+                        valueRange = 0f..360f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleStyleSliderRow(
+    title: String,
+    subtitle: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    titleColor: Color,
+    subtitleColor: Color,
+    accentColor: Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = subtitleColor
+                )
+            }
+            Text(
+                text = valueLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = accentColor.copy(alpha = 0.22f)
+            )
+        )
+    }
+}
+
+@Composable
+fun SubtitleStyleSettingsContent(
+    settings: AppSettings,
+    onUpdate: (AppSettings) -> Unit,
+    showLivePreview: Boolean = true,
+    isDarkSurface: Boolean = false
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    val titleColor = if (isDarkSurface) Color.White else p.ink
+    val subtitleColor = if (isDarkSurface) Color(0xB8FFFFFF) else p.muted
+    val dividerColor = if (isDarkSurface) Color(0x1FFFFFFF) else p.muted.copy(alpha = 0.16f)
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (showLivePreview) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = str.subtitleLivePreview,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = titleColor
+                    )
+                    Text(
+                        text = str.subtitleLivePreviewSub,
+                        fontSize = 12.sp,
+                        color = subtitleColor
+                    )
+                }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(154.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF3E588C),
+                                    Color(0xFF232E4B),
+                                    Color(0xFF141B2E)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                ) {
+                    val rawBottom = maxHeight * settings.subtitleVerticalPosition.coerceIn(0f, 0.40f)
+                    val safeBottom = rawBottom.coerceIn(0.dp, (maxHeight - 52.dp).coerceAtLeast(0.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 12.dp, end = 12.dp, bottom = safeBottom + 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                Color(settings.subtitleBgColorArgb)
+                                    .copy(alpha = settings.subtitleBgOpacity.coerceIn(0f, 1f))
+                            )
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = str.subtitleSampleText,
+                            fontSize = settings.subtitleTextSizeSp.coerceIn(12f, 32f).sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(settings.subtitleTextColorArgb),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = (settings.subtitleTextSizeSp.coerceIn(12f, 32f) * 1.25f).sp
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(dividerColor)
+            )
+        }
+
+        SubtitleColorRow(
+            title = str.subtitleTextColorTitle,
+            subtitle = str.subtitleTextColorSub,
+            presets = SubtitleTextColorPresets,
+            selectedArgb = settings.subtitleTextColorArgb,
+            customSaturation = 0.55f,
+            customValue = 1.0f,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            accentColor = p.accent,
+            onSelectColor = { onUpdate(settings.copy(subtitleTextColorArgb = it)) }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(dividerColor)
+        )
+
+        SubtitleColorRow(
+            title = str.subtitleBgColorTitle,
+            subtitle = str.subtitleBgColorSub,
+            presets = SubtitleBgColorPresets,
+            selectedArgb = settings.subtitleBgColorArgb,
+            customSaturation = 0.60f,
+            customValue = 0.36f,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            accentColor = p.accent,
+            onSelectColor = { onUpdate(settings.copy(subtitleBgColorArgb = it)) }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(dividerColor)
+        )
+
+        SubtitleStyleSliderRow(
+            title = str.subtitleBgOpacityTitle,
+            subtitle = str.subtitleBgOpacitySub,
+            valueLabel = "${(settings.subtitleBgOpacity.coerceIn(0f, 1f) * 100f).roundToInt()} %",
+            value = settings.subtitleBgOpacity.coerceIn(0f, 1f),
+            range = 0f..1f,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            accentColor = p.accent,
+            onValueChange = { onUpdate(settings.copy(subtitleBgOpacity = it)) }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(dividerColor)
+        )
+
+        SubtitleStyleSliderRow(
+            title = str.subtitleTextSizeTitle,
+            subtitle = str.subtitleTextSizeSub,
+            valueLabel = "${settings.subtitleTextSizeSp.coerceIn(12f, 32f).roundToInt()} sp",
+            value = settings.subtitleTextSizeSp.coerceIn(12f, 32f),
+            range = 12f..32f,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            accentColor = p.accent,
+            onValueChange = { onUpdate(settings.copy(subtitleTextSizeSp = it)) }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(dividerColor)
+        )
+
+        SubtitleStyleSliderRow(
+            title = str.subtitleVerticalPosTitle,
+            subtitle = str.subtitleVerticalPosSub,
+            valueLabel = "${(settings.subtitleVerticalPosition.coerceIn(0f, 0.40f) * 100f).roundToInt()} %",
+            value = settings.subtitleVerticalPosition.coerceIn(0f, 0.40f),
+            range = 0f..0.40f,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            accentColor = p.accent,
+            onValueChange = { onUpdate(settings.copy(subtitleVerticalPosition = it)) }
+        )
+    }
+}
+
 private enum class SettingsSection(
     val icon: ImageVector,
     val accentColor: Color
@@ -2639,6 +3080,10 @@ private enum class SettingsSection(
         icon = BrokenIcons.Tune,
         accentColor = Color(0xFFF472B6)
     ),
+    AudioVideoPlayer(
+        icon = BrokenIcons.PlayCircleOutline,
+        accentColor = Color(0xFF60A5FA)
+    ),
     PowerTools(
         icon = BrokenIcons.Build,
         accentColor = Color(0xFFFFB84D)
@@ -2653,6 +3098,7 @@ private enum class SettingsSection(
         Layout -> str.secLayoutTitle
         Storage -> str.secBehaviorTitle
         Behavior -> str.secSeparateBehaviorTitle
+        AudioVideoPlayer -> str.secAudioVideoTitle
         PowerTools -> str.secPowerToolsTitle
         AppAndDeveloper -> str.secAppDevTitle
     }
@@ -2662,6 +3108,7 @@ private enum class SettingsSection(
         Layout -> str.secLayoutSub
         Storage -> str.secBehaviorSub
         Behavior -> str.secSeparateBehaviorSub
+        AudioVideoPlayer -> str.secAudioVideoSub
         PowerTools -> str.secPowerToolsSub
         AppAndDeveloper -> str.secAppDevSub
     }
@@ -2673,13 +3120,18 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val str = LocalAppStrings.current
     val s = vm.settings
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var showSubtitlesPage by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showRomanizeSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = activeSection != null) {
-        activeSection = null
+    BackHandler(enabled = activeSection != null || showSubtitlesPage) {
+        if (showSubtitlesPage) {
+            showSubtitlesPage = false
+        } else {
+            activeSection = null
+        }
     }
 
     val hues = listOf(200f, 265f, 330f, 25f, 150f)
@@ -2699,20 +3151,30 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     }
 
     OverlayShell(
-        title = activeSection?.localizedTitle(str) ?: str.tabSettings,
+        title = if (showSubtitlesPage) str.subtitlesSettingsTitle else (activeSection?.localizedTitle(str) ?: str.tabSettings),
         vm = vm,
         onBack = {
-            if (activeSection != null) {
+            if (showSubtitlesPage) {
+                showSubtitlesPage = false
+            } else if (activeSection != null) {
                 activeSection = null
             } else {
                 vm.popOverlay()
             }
         }
     ) {
+        val pageKey = if (showSubtitlesPage) "subtitles" else (activeSection?.name ?: "root")
         AnimatedContent(
-            targetState = activeSection,
+            targetState = pageKey,
             transitionSpec = {
-                if (targetState != null) {
+                val depth: (String) -> Int = { key ->
+                    when (key) {
+                        "root" -> 0
+                        "subtitles" -> 2
+                        else -> 1
+                    }
+                }
+                if (depth(targetState) >= depth(initialState)) {
                     (slideInHorizontally(spring(dampingRatio = 0.68f, stiffness = 520f)) { it / 5 } +
                         fadeIn(tween(150)) +
                         scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f))) togetherWith
@@ -2726,9 +3188,30 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
             },
             label = "settingsSectionNav",
             modifier = Modifier.fillMaxSize()
-        ) { section ->
-            when (section) {
-                null -> {
+        ) { currentKey ->
+            val section = if (currentKey == "root" || currentKey == "subtitles") null else SettingsSection.valueOf(currentKey)
+            when {
+                currentKey == "subtitles" -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.padding(16.dp)) {
+                                SubtitleStyleSettingsContent(
+                                    settings = s,
+                                    onUpdate = { vm.updateSettings(it) },
+                                    showLivePreview = true,
+                                    isDarkSurface = false
+                                )
+                            }
+                        }
+                    }
+                }
+                section == null -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
@@ -3189,40 +3672,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     onCheckedChange = { vm.updateSettings(s.copy(showPinnedBar = it)) }
                                 )
 
-                                SliderOptionColumn(
-                                    title = str.lyricsFontSize,
-                                    valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
-                                    value = s.lyricsFontScale,
-                                    range = 0.75f..1.50f,
-                                    onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
-                                )
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0x1E808080))
-                                        .clickable { showRomanizeSheet = true }
-                                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(str.romanizeLyrics, fontWeight = FontWeight.SemiBold, color = p.ink)
-                                        Text(
-                                            text = str.romanizeLabel(s.romanizeMode),
-                                            fontSize = 12.sp,
-                                            color = p.accent
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = BrokenIcons.ChevronRight,
-                                        contentDescription = str.chooseRomanizeDesc,
-                                        tint = p.muted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
                                 SwitchOptionRow(
                                     title = str.hideSystemNavBarTitle,
                                     subtitle = str.hideSystemNavBarSub,
@@ -3584,20 +4033,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SwitchOptionRow(
-                                    title = str.audioCrossfadeTitle,
-                                    subtitle = str.audioCrossfadeSub,
-                                    checked = s.audioCrossfade,
-                                    onCheckedChange = { vm.updateSettings(s.copy(audioCrossfade = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.musicDoubleTapSeekTitle,
-                                    subtitle = str.musicDoubleTapSeekSub,
-                                    checked = s.musicDoubleTapSeek,
-                                    onCheckedChange = { vm.updateSettings(s.copy(musicDoubleTapSeek = it)) }
-                                )
-
-                                SwitchOptionRow(
                                     title = str.extractIntoSubfolderTitle,
                                     subtitle = str.extractIntoSubfolderSub,
                                     checked = s.extractIntoSubfolder,
@@ -3624,6 +4059,78 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     subtitle = str.hapticFeedbackSub,
                                     checked = s.hapticsEnabled,
                                     onCheckedChange = { vm.updateSettings(s.copy(hapticsEnabled = it)) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.AudioVideoPlayer -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        // Audio Player Settings Card
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                                Text(str.audioPlayerSettingsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+
+                                SliderOptionColumn(
+                                    title = str.lyricsFontSize,
+                                    valueLabel = "${(s.lyricsFontScale * 100).roundToInt()}%",
+                                    value = s.lyricsFontScale,
+                                    range = 0.75f..1.50f,
+                                    onValueChange = { vm.updateSettings(s.copy(lyricsFontScale = it)) }
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showRomanizeSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.romanizeLyrics, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.romanizeLabel(s.romanizeMode),
+                                            fontSize = 12.sp,
+                                            color = p.accent
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.chooseRomanizeDesc,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                SwitchOptionRow(
+                                    title = str.audioCrossfadeTitle,
+                                    subtitle = str.audioCrossfadeSub,
+                                    checked = s.audioCrossfade,
+                                    onCheckedChange = { vm.updateSettings(s.copy(audioCrossfade = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.musicDoubleTapSeekTitle,
+                                    subtitle = str.musicDoubleTapSeekSub,
+                                    checked = s.musicDoubleTapSeek,
+                                    onCheckedChange = { vm.updateSettings(s.copy(musicDoubleTapSeek = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.showAudioCodecTitle,
+                                    subtitle = str.showAudioCodecSub,
+                                    checked = s.showAudioCodec,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showAudioCodec = it)) }
                                 )
                             }
                         }
@@ -3682,6 +4189,46 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     selectedIndex = skipOptions.indexOf(s.videoSkipSeconds).let { if (it >= 0) it else 2 },
                                     onSelect = { idx -> vm.updateSettings(s.copy(videoSkipSeconds = skipOptions[idx])) }
                                 )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showSubtitlesPage = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(p.accent.copy(alpha = 0.16f))
+                                    ) {
+                                        Icon(
+                                            imageVector = BrokenIcons.Subtitles,
+                                            contentDescription = null,
+                                            tint = p.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.subtitlesSettingsTitle, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.subtitlesSettingsSub,
+                                            fontSize = 12.sp,
+                                            color = p.muted
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.subtitlesSettingsTitle,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

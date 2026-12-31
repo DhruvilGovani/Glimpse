@@ -131,7 +131,7 @@ android/app/src/main/java/com/glimpse/files/
 - **Audio Codec Detection (`FileRepository.kt`):**
   - Inspects container headers first (FLAC `STREAMINFO` skipping ID3v2, RIFF/WAV `fmt `, MP4/M4A `alac` atom, AIFF `COMM`) before trusting `MediaExtractor.KEY_PCM_ENCODING`; never aliases `WAV` as `FLAC`; cache key prefixed with `"v2|..."`.
 - **Settings Categories (`Overlays.kt`):**
-  - Split into clean categories: `Appearance`, `Layout & Navigation`, `Storage`, `Behavior`, `Power Tools`, and `App & Developer` (with advanced/maintenance items merged cleanly; `Lyrics font size`, `Romanize lyrics`, and `Hide system nav bar` live under `Layout & Navigation`; crossfade & exit/gesture toggles live under `Behavior`).
+  - Split into clean categories: `Appearance`, `Layout & Navigation`, `Storage`, `Behavior`, `Audio and Video Player`, `Power Tools`, and `App & Developer`. **All audio and video settings MUST be placed under `Audio and Video Player`** (including lyrics font size, romanize lyrics, crossfade, double-tap cover skip, show audio codec, all video player toggles/skip interval, and the dedicated `Subtitles` style sub-page). `Keep screen on` stays in `Behavior` since it also covers Photo Editor and document viewers; `Hide system nav bar` and `Hide status bar` stay under `Layout & Navigation`.
 - **Privacy & Cache:**
   - Automatic geolocation is permanently removed.
   - Disk/memory thumbnail cache budget capped around ~30 MB.

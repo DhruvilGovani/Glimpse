@@ -31,6 +31,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -404,6 +405,7 @@ fun VideoPlayerOverlayScreen(
     var hudInteractionCounter by remember { mutableIntStateOf(0) }
 
     var showSettingsMenu by remember { mutableStateOf(false) }
+    var showSubtitleStyleSheet by remember { mutableStateOf(false) }
     var settingsMenuPage by remember { mutableStateOf(SettingsPopupPage.Main) }
 
     // Audio & Subtitle track states
@@ -502,6 +504,9 @@ fun VideoPlayerOverlayScreen(
             isUiLocked -> {
                 showUnlockChip = true
                 hudInteractionCounter++
+            }
+            showSubtitleStyleSheet -> {
+                showSubtitleStyleSheet = false
             }
             showSettingsMenu -> {
                 if (settingsMenuPage != SettingsPopupPage.Main) {
@@ -1394,8 +1399,34 @@ fun VideoPlayerOverlayScreen(
                 )
         )
 
-        // 3. Live Subtitle Overlay (rendered cleanly above bottom scrubber)
-        if (currentSubtitleText.isNotEmpty() && !(isScrubbing && vm.settings.videoSeekPreview)) {
+        // 3. Live Subtitle Overlay (rendered cleanly above bottom scrubber with user style settings)
+        val subtitleDisplayText = if (currentSubtitleText.isNotEmpty()) {
+            currentSubtitleText
+        } else if (showSubtitleStyleSheet) {
+            str.subtitleSampleText
+        } else {
+            ""
+        }
+        if (subtitleDisplayText.isNotEmpty() && !(isScrubbing && vm.settings.videoSeekPreview)) {
+            val isLandscape = containerWidthDp > containerHeightDp
+            val userBottomDp = containerHeightDp * vm.settings.subtitleVerticalPosition.coerceIn(0f, 0.40f)
+            val targetBottomDp = when {
+                showSubtitleStyleSheet && !isLandscape -> {
+                    val panelClearance = (containerHeightDp * 0.50f) + 12.dp
+                    panelClearance + (containerHeightDp * 0.14f * (vm.settings.subtitleVerticalPosition.coerceIn(0f, 0.40f) / 0.40f))
+                }
+                hudVisible && !isUiLocked && !showSubtitleStyleSheet -> maxOf(userBottomDp, 108.dp)
+                else -> maxOf(userBottomDp, 10.dp)
+            }
+            val animatedBottomDp by animateDpAsState(
+                targetValue = targetBottomDp,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "subtitleVerticalOffset"
+            )
+            val subTextSizeSp = vm.settings.subtitleTextSizeSp.coerceIn(12f, 32f)
+            val subBgColor = Color(vm.settings.subtitleBgColorArgb)
+                .copy(alpha = vm.settings.subtitleBgOpacity.coerceIn(0f, 1f))
+
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1403,20 +1434,20 @@ fun VideoPlayerOverlayScreen(
                     .navigationBarsPadding()
                     .padding(
                         start = 24.dp,
-                        end = 24.dp,
-                        bottom = if (hudVisible && !isUiLocked) 108.dp else 32.dp
+                        end = if (showSubtitleStyleSheet && isLandscape) 334.dp else 24.dp,
+                        bottom = animatedBottomDp
                     )
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xA6000000))
+                    .background(subBgColor)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = currentSubtitleText,
-                    fontSize = 15.sp,
+                    text = subtitleDisplayText,
+                    fontSize = subTextSizeSp.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White,
+                    color = Color(vm.settings.subtitleTextColorArgb),
                     textAlign = TextAlign.Center,
-                    lineHeight = 20.sp
+                    lineHeight = (subTextSizeSp * 1.28f).sp
                 )
             }
         }
@@ -2206,8 +2237,106 @@ fun VideoPlayerOverlayScreen(
                         },
                         onPickExternalSubtitle = {
                             subtitlePicker.launch(arrayOf("*/*"))
+                        },
+                        onOpenSubtitleStyle = {
+                            showSettingsMenu = false
+                            settingsMenuPage = SettingsPopupPage.Main
+                            showSubtitleStyleSheet = true
                         }
                     )
+                }
+            }
+
+            // 9. Live In-Player Subtitle Style Panel (docked bottom in portrait, right side in landscape)
+            AnimatedVisibility(
+                visible = showSubtitleStyleSheet,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(130))
+            ) {
+                val isLandscape = containerWidthDp > containerHeightDp
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { showSubtitleStyleSheet = false }
+                ) {
+                    val panelModifier = if (isLandscape) {
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(end = 12.dp, top = 12.dp, bottom = 12.dp)
+                            .width(304.dp)
+                            .fillMaxHeight()
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .fillMaxWidth()
+                            .heightIn(max = (containerHeightDp * 0.48f).coerceAtLeast(240.dp))
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = panelModifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xF21A1F2C), Color(0xEC10131B))))
+                            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(22.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.Subtitles,
+                                contentDescription = null,
+                                tint = p.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = str.subtitleStyleShortcut,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x26FFFFFF))
+                                    .clickable { showSubtitleStyleSheet = false }
+                            ) {
+                                Icon(
+                                    imageVector = BrokenIcons.Close,
+                                    contentDescription = str.close,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            SubtitleStyleSettingsContent(
+                                settings = vm.settings,
+                                onUpdate = { vm.updateSettings(it) },
+                                showLivePreview = false,
+                                isDarkSurface = true
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2346,7 +2475,8 @@ private fun RightSideSettingsPopup(
     onPlayAsAudio: () -> Unit,
     onSelectAudioTrack: (Int) -> Unit,
     onSelectSubtitle: (SubtitleOption) -> Unit,
-    onPickExternalSubtitle: () -> Unit
+    onPickExternalSubtitle: () -> Unit,
+    onOpenSubtitleStyle: () -> Unit
 ) {
     val str = LocalAppStrings.current
     Column(
@@ -2495,6 +2625,37 @@ private fun RightSideSettingsPopup(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0x24FFFFFF))
+                            .clickable(onClick = onOpenSubtitleStyle)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BrokenIcons.Tune,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = str.subtitleStyleShortcut,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = BrokenIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = Color(0xB8FFFFFF),
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }

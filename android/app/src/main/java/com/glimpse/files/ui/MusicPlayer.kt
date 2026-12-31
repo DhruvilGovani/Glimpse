@@ -853,6 +853,7 @@ fun MusicPlayerOverlayScreen(
                 positionMs = vm.audioPositionMs,
                 durationMs = vm.audioDurationMs,
                 codecSummary = details?.codecSummary?.ifEmpty { activeItem.ext.uppercase() } ?: activeItem.ext.uppercase(),
+                showCodec = vm.settings.showAudioCodec,
                 isPlaying = vm.isAudioPlaying,
                 playButtonFill = playFill,
                 playButtonIcon = rawPalette.playButtonIcon,
@@ -1694,6 +1695,7 @@ private fun BottomTransportDeck(
     positionMs: Long,
     durationMs: Long,
     codecSummary: String,
+    showCodec: Boolean,
     isPlaying: Boolean,
     playButtonFill: Color,
     playButtonIcon: Color,
@@ -1787,15 +1789,17 @@ private fun BottomTransportDeck(
                 fontWeight = FontWeight.Medium,
                 color = Color(0xCCFFFFFF)
             )
-            Text(
-                text = codecSummary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xB8FFFFFF),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
+            if (showCodec) {
+                Text(
+                    text = codecSummary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xB8FFFFFF),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
             Text(
                 text = "-${formatTrackTime(remainingMs)}",
                 fontSize = 12.sp,
