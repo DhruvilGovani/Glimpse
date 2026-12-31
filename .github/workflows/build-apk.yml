@@ -123,9 +123,60 @@ jobs:
                   except Exception as e:
                       print(f"Mojangles mirror failed ({u}):", e)
           assert os.path.exists(moj_dest) and os.path.getsize(moj_dest) > 5000, "Failed to download Mojangles.ttf"
+
+          # 4. Turret Road (400, 500, 700, 800 static TTFs from google/fonts)
+          turret_files = {
+              "turret_road_regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/turretroad/TurretRoad-Regular.ttf",
+              "turret_road_medium.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/turretroad/TurretRoad-Medium.ttf",
+              "turret_road_bold.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/turretroad/TurretRoad-Bold.ttf",
+              "turret_road_extrabold.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/turretroad/TurretRoad-ExtraBold.ttf",
+          }
+          for fname, url in turret_files.items():
+              dest = os.path.join(out_dir, fname)
+              if not os.path.exists(dest) or os.path.getsize(dest) < 10000:
+                  req = urllib.request.Request(url, headers={"User-Agent": "curl/7.88.1"})
+                  raw = urllib.request.urlopen(req, timeout=30).read()
+                  assert is_valid_ttf(raw), f"Invalid TTF for {fname}"
+                  with open(dest, "wb") as f:
+                      f.write(raw)
+                  print(f"Verified {dest} ({len(raw)} bytes)")
+
+          # 5. Comfortaa (400, 500, 600, 700 static TTFs via Google Fonts CSS2 single-weight queries)
+          comfortaa_weights = {
+              "400": "comfortaa_regular.ttf",
+              "500": "comfortaa_medium.ttf",
+              "600": "comfortaa_semibold.ttf",
+              "700": "comfortaa_bold.ttf",
+          }
+          for w, fname in comfortaa_weights.items():
+              dest = os.path.join(out_dir, fname)
+              if not os.path.exists(dest) or os.path.getsize(dest) < 10000:
+                  css_url = f"https://fonts.googleapis.com/css2?family=Comfortaa:wght@{w}"
+                  req = urllib.request.Request(css_url, headers={"User-Agent": "curl/7.88.1"})
+                  css = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+                  m = re.search(r"url\((https://[^)]+\.ttf)\)", css)
+                  assert m, f"No TTF URL found for Comfortaa weight {w}"
+                  raw = urllib.request.urlopen(m.group(1), timeout=30).read()
+                  assert is_valid_ttf(raw), f"Invalid TTF for {fname}"
+                  with open(dest, "wb") as f:
+                      f.write(raw)
+                  print(f"Verified {dest} ({len(raw)} bytes)")
+
+          # 6. Righteous (single-weight 400 static TTF from google/fonts)
+          righteous_dest = os.path.join(out_dir, "righteous_regular.ttf")
+          if not os.path.exists(righteous_dest) or os.path.getsize(righteous_dest) < 10000:
+              req = urllib.request.Request(
+                  "https://raw.githubusercontent.com/google/fonts/main/ofl/righteous/Righteous-Regular.ttf",
+                  headers={"User-Agent": "curl/7.88.1"},
+              )
+              raw = urllib.request.urlopen(req, timeout=30).read()
+              assert is_valid_ttf(raw), "Invalid TTF for righteous_regular.ttf"
+              with open(righteous_dest, "wb") as f:
+                  f.write(raw)
+              print(f"Verified {righteous_dest} ({len(raw)} bytes)")
           PYEOF
 
-          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf android/app/src/main/res/font/outfit_*.ttf android/app/src/main/res/font/mojangles_regular.ttf; do
+          for f in android/app/src/main/res/font/poppins_*.ttf android/app/src/main/res/font/plus_jakarta_sans_*.ttf android/app/src/main/res/font/outfit_*.ttf android/app/src/main/res/font/mojangles_regular.ttf android/app/src/main/res/font/turret_road_*.ttf android/app/src/main/res/font/comfortaa_*.ttf android/app/src/main/res/font/righteous_regular.ttf; do
             test -s "$f"
           done
 

@@ -674,6 +674,9 @@ internal object PhotoLabelFonts {
         Builtin("Plus Jakarta", R.font.plus_jakarta_sans_bold, null),
         Builtin("Poppins", R.font.poppins_bold, null),
         Builtin("Mojangles", R.font.mojangles_regular, null),
+        Builtin("Turret Road", R.font.turret_road_bold, null),
+        Builtin("Comfortaa", R.font.comfortaa_bold, null),
+        Builtin("Righteous", R.font.righteous_regular, null),
         Builtin("Serif", null, Typeface.SERIF),
         Builtin("Mono", null, Typeface.MONOSPACE)
     )

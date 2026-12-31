@@ -47,6 +47,9 @@ enum class AppFont(val key: String, val label: String) {
     PlusJakartaSans("plus_jakarta_sans", "Plus Jakarta Sans"),
     Outfit("outfit", "Outfit"),
     Mojangles("mojangles", "Mojangles"),
+    TurretRoad("turret_road", "Turret Road"),
+    Comfortaa("comfortaa", "Comfortaa"),
+    Righteous("righteous", "Righteous"),
     Custom("custom", "Custom (.ttf)");
 
     companion object {

@@ -314,6 +314,30 @@ val MojanglesFontFamily = FontFamily(
     Font(R.font.mojangles_regular, FontWeight.ExtraBold)
 )
 
+val TurretRoadFontFamily = FontFamily(
+    Font(R.font.turret_road_regular, FontWeight.Normal),
+    Font(R.font.turret_road_medium, FontWeight.Medium),
+    Font(R.font.turret_road_bold, FontWeight.SemiBold),
+    Font(R.font.turret_road_bold, FontWeight.Bold),
+    Font(R.font.turret_road_extrabold, FontWeight.ExtraBold)
+)
+
+val ComfortaaFontFamily = FontFamily(
+    Font(R.font.comfortaa_regular, FontWeight.Normal),
+    Font(R.font.comfortaa_medium, FontWeight.Medium),
+    Font(R.font.comfortaa_semibold, FontWeight.SemiBold),
+    Font(R.font.comfortaa_bold, FontWeight.Bold),
+    Font(R.font.comfortaa_bold, FontWeight.ExtraBold)
+)
+
+val RighteousFontFamily = FontFamily(
+    Font(R.font.righteous_regular, FontWeight.Normal),
+    Font(R.font.righteous_regular, FontWeight.Medium),
+    Font(R.font.righteous_regular, FontWeight.SemiBold),
+    Font(R.font.righteous_regular, FontWeight.Bold),
+    Font(R.font.righteous_regular, FontWeight.ExtraBold)
+)
+
 val AppFontFamily = OutfitFontFamily
 
 val GlimpseFontFamily = FontFamily(
@@ -328,6 +352,9 @@ fun builtInFontFamily(font: AppFont): FontFamily = when (font) {
     AppFont.PlusJakartaSans -> PlusJakartaSansFontFamily
     AppFont.Outfit -> OutfitFontFamily
     AppFont.Mojangles -> MojanglesFontFamily
+    AppFont.TurretRoad -> TurretRoadFontFamily
+    AppFont.Comfortaa -> ComfortaaFontFamily
+    AppFont.Righteous -> RighteousFontFamily
     AppFont.Custom -> OutfitFontFamily
 }
 
@@ -378,7 +405,28 @@ fun resolveAppFontFamily(
             ),
             baseWeight
         )
+        AppFont.TurretRoad -> shiftedFontFamily(
+            listOf(
+                R.font.turret_road_regular,
+                R.font.turret_road_medium,
+                R.font.turret_road_bold,
+                R.font.turret_road_bold,
+                R.font.turret_road_extrabold
+            ),
+            baseWeight
+        )
+        AppFont.Comfortaa -> shiftedFontFamily(
+            listOf(
+                R.font.comfortaa_regular,
+                R.font.comfortaa_medium,
+                R.font.comfortaa_semibold,
+                R.font.comfortaa_bold,
+                R.font.comfortaa_bold
+            ),
+            baseWeight
+        )
         AppFont.Mojangles -> MojanglesFontFamily
+        AppFont.Righteous -> RighteousFontFamily
     }
 }
 

@@ -3728,7 +3728,10 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                         else -> str.fontWeightNormal
                                     }
                                 }
-                                val isMultiWeightFont = s.appFont == AppFont.Outfit || s.appFont == AppFont.PlusJakartaSans
+                                val isMultiWeightFont = s.appFont == AppFont.Outfit ||
+                                    s.appFont == AppFont.PlusJakartaSans ||
+                                    s.appFont == AppFont.TurretRoad ||
+                                    s.appFont == AppFont.Comfortaa
                                 val hasCustomTuning = kotlin.math.abs(s.appFontSizeScale - 1.0f) > 0.005f ||
                                     kotlin.math.abs(s.appFontLineHeightScale - 1.0f) > 0.005f ||
                                     s.appFontWeight != 400
