@@ -1329,6 +1329,8 @@ private fun FullLyricsSection(
         }
     }
 
+    val baseDensity = LocalBaseDensity.current ?: LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides baseDensity) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1550,6 +1552,7 @@ private fun FullLyricsSection(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1558,6 +1561,22 @@ private fun QueueSection(
     accentColor: Color
 ) {
     val str = LocalAppStrings.current
+    val queueListState = rememberLazyListState()
+    var hasSyncedInitial by remember { mutableStateOf(false) }
+
+    LaunchedEffect(vm.audioQueueIndex, vm.audioQueue.size) {
+        if (vm.audioQueue.isEmpty() || vm.audioQueueIndex !in vm.audioQueue.indices) return@LaunchedEffect
+        val targetIdx = (vm.audioQueueIndex - 1).coerceIn(0, vm.audioQueue.lastIndex)
+        try {
+            if (!hasSyncedInitial) {
+                queueListState.scrollToItem(targetIdx)
+                hasSyncedInitial = true
+            } else {
+                queueListState.animateScrollToItem(targetIdx)
+            }
+        } catch (_: Exception) {}
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1617,6 +1636,7 @@ private fun QueueSection(
         Spacer(Modifier.height(10.dp))
 
         LazyColumn(
+            state = queueListState,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 16.dp),
             modifier = Modifier.weight(1f).fillMaxWidth()

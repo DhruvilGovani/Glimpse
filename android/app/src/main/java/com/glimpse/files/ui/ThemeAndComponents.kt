@@ -97,10 +97,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.glimpse.files.data.AppFont
@@ -167,6 +170,7 @@ val LocalInsideGlassSheet = staticCompositionLocalOf { false }
 val LocalAppStrings = staticCompositionLocalOf { EnglishStrings }
 
 val LocalGlimpseMetrics = staticCompositionLocalOf { GlimpseMetrics() }
+val LocalBaseDensity = staticCompositionLocalOf<Density?> { null }
 
 val LocalGlimpsePalette = staticCompositionLocalOf {
     buildGlimpsePalette(isDark = true, hue = 200f)
@@ -327,7 +331,23 @@ fun builtInFontFamily(font: AppFont): FontFamily = when (font) {
     AppFont.Custom -> OutfitFontFamily
 }
 
-fun resolveAppFontFamily(font: AppFont, customFontPath: String?): FontFamily {
+private fun shiftedFontFamily(resIds: List<Int>, baseWeight: Int): FontFamily {
+    val shift = ((baseWeight - 400) / 100).coerceIn(0, 3)
+    val last = resIds.lastIndex
+    return FontFamily(
+        Font(resIds[(0 + shift).coerceAtMost(last)], FontWeight.Normal),
+        Font(resIds[(1 + shift).coerceAtMost(last)], FontWeight.Medium),
+        Font(resIds[(2 + shift).coerceAtMost(last)], FontWeight.SemiBold),
+        Font(resIds[(3 + shift).coerceAtMost(last)], FontWeight.Bold),
+        Font(resIds[(4 + shift).coerceAtMost(last)], FontWeight.ExtraBold)
+    )
+}
+
+fun resolveAppFontFamily(
+    font: AppFont,
+    customFontPath: String?,
+    baseWeight: Int = 400
+): FontFamily {
     if (font == AppFont.Custom && !customFontPath.isNullOrEmpty()) {
         try {
             val file = File(customFontPath)
@@ -336,18 +356,58 @@ fun resolveAppFontFamily(font: AppFont, customFontPath: String?): FontFamily {
             }
         } catch (_: Throwable) {}
     }
-    return builtInFontFamily(font)
+    if (baseWeight == 400) return builtInFontFamily(font)
+    return when (font) {
+        AppFont.PlusJakartaSans -> shiftedFontFamily(
+            listOf(
+                R.font.plus_jakarta_sans_regular,
+                R.font.plus_jakarta_sans_medium,
+                R.font.plus_jakarta_sans_semibold,
+                R.font.plus_jakarta_sans_bold,
+                R.font.plus_jakarta_sans_extrabold
+            ),
+            baseWeight
+        )
+        AppFont.Outfit, AppFont.Custom -> shiftedFontFamily(
+            listOf(
+                R.font.outfit_regular,
+                R.font.outfit_medium,
+                R.font.outfit_semibold,
+                R.font.outfit_bold,
+                R.font.outfit_extrabold
+            ),
+            baseWeight
+        )
+        AppFont.Mojangles -> MojanglesFontFamily
+    }
 }
 
 private val BaseMaterialTypography = Typography()
 
 private fun buildTypographyWithFont(
     family: FontFamily,
-    letterSpacingDeltaSp: Float? = null
+    letterSpacingDeltaSp: Float? = null,
+    lineHeightScale: Float = 1.0f
 ): Typography {
-    fun TextStyle.tuned(): TextStyle =
-        if (letterSpacingDeltaSp != null) copy(fontFamily = family, letterSpacing = letterSpacingDeltaSp.sp)
-        else copy(fontFamily = family)
+    fun TextStyle.tuned(): TextStyle {
+        val scaledLineHeight = if (lineHeightScale != 1.0f && lineHeight != TextUnit.Unspecified) {
+            lineHeight * lineHeightScale
+        } else {
+            lineHeight
+        }
+        return if (letterSpacingDeltaSp != null) {
+            copy(
+                fontFamily = family,
+                letterSpacing = letterSpacingDeltaSp.sp,
+                lineHeight = scaledLineHeight
+            )
+        } else {
+            copy(
+                fontFamily = family,
+                lineHeight = scaledLineHeight
+            )
+        }
+    }
 
     return Typography(
         displayLarge = BaseMaterialTypography.displayLarge.tuned(),
@@ -459,22 +519,43 @@ fun GlimpseTheme(
             onSurface = palette.ink
         )
     }
-    val activeFontFamily = remember(settings.appFont, settings.customFontPath) {
-        resolveAppFontFamily(settings.appFont, settings.customFontPath)
+    val activeFontFamily = remember(settings.appFont, settings.customFontPath, settings.appFontWeight) {
+        resolveAppFontFamily(settings.appFont, settings.customFontPath, settings.appFontWeight)
     }
-    val activeTypography = remember(activeFontFamily) {
-        buildTypographyWithFont(activeFontFamily)
+    val lineHeightScale = settings.appFontLineHeightScale.coerceIn(0.85f, 1.40f)
+    val activeTypography = remember(activeFontFamily, lineHeightScale) {
+        buildTypographyWithFont(activeFontFamily, lineHeightScale = lineHeightScale)
     }
     val activeStrings = remember(settings.language) {
         appStringsFor(settings.language)
     }
+    val baseDensity = LocalDensity.current
+    val fontSizeScale = settings.appFontSizeScale.coerceIn(0.85f, 1.25f)
+    val scaledDensity = remember(baseDensity, fontSizeScale) {
+        Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * fontSizeScale
+        )
+    }
+    val baseTextStyle = remember(activeFontFamily, lineHeightScale) {
+        if (lineHeightScale != 1.0f) {
+            TextStyle(
+                fontFamily = activeFontFamily,
+                lineHeight = (1.30f * lineHeightScale).em
+            )
+        } else {
+            TextStyle(fontFamily = activeFontFamily)
+        }
+    }
     CompositionLocalProvider(
+        LocalBaseDensity provides baseDensity,
+        LocalDensity provides scaledDensity,
         LocalGlimpsePalette provides palette,
         LocalGlimpseMetrics provides metrics,
         LocalAppStrings provides activeStrings
     ) {
         MaterialTheme(colorScheme = colorScheme, typography = activeTypography) {
-            ProvideTextStyle(value = TextStyle(fontFamily = activeFontFamily)) {
+            ProvideTextStyle(value = baseTextStyle) {
                 content()
             }
         }

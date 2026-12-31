@@ -476,6 +476,10 @@ class GlimpseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPrivateWalletEnabled(enabled: Boolean) {
+        if (!enabled) {
+            repo.clearWalletPasskey()
+            hasWalletPasskey = false
+        }
         updateSettings(settings.copy(privateWalletEnabled = enabled))
         showToast(if (enabled) strings.toastWalletEnabled else strings.toastWalletDisabled)
     }

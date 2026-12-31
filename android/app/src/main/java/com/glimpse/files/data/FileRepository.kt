@@ -200,6 +200,9 @@ class FileRepository(private val ctx: Context) {
             glass3dEffect = prefs.getBoolean("glass_3d_effect", true),
             cornerStyle = CornerStyle.entries.firstOrNull { it.key == cornerKey } ?: CornerStyle.Balanced,
             appFont = AppFont.fromKey(fontKey),
+            appFontSizeScale = prefs.getFloat("app_font_size_scale", 1.0f).coerceIn(0.85f, 1.25f),
+            appFontLineHeightScale = prefs.getFloat("app_font_line_height_scale", 1.0f).coerceIn(0.85f, 1.40f),
+            appFontWeight = prefs.getInt("app_font_weight", 400).let { if (it in listOf(400, 500, 600, 700)) it else 400 },
             appIcon = AppIconVariant.fromKey(prefs.getString("app_icon", AppIconVariant.Default.key)),
             customFontPath = prefs.getString("custom_font_path", null),
             customFontName = prefs.getString("custom_font_name", null),
@@ -302,6 +305,9 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("liquid_glass_migrated_v1", true)
             .putString("corner_style", s.cornerStyle.key)
             .putString("app_font", s.appFont.key)
+            .putFloat("app_font_size_scale", s.appFontSizeScale.coerceIn(0.85f, 1.25f))
+            .putFloat("app_font_line_height_scale", s.appFontLineHeightScale.coerceIn(0.85f, 1.40f))
+            .putInt("app_font_weight", s.appFontWeight.let { if (it in listOf(400, 500, 600, 700)) it else 400 })
             .putString("app_icon", s.appIcon.key)
             .putString("custom_font_path", s.customFontPath)
             .putString("custom_font_name", s.customFontName)
@@ -3735,6 +3741,13 @@ class FileRepository(private val ctx: Context) {
         val salt = prefs.getString("wallet_passkey_salt", null) ?: return false
         val expected = prefs.getString("wallet_passkey_hash", null) ?: return false
         return hashPasskey(passkey, salt) == expected
+    }
+
+    fun clearWalletPasskey() {
+        prefs.edit()
+            .remove("wallet_passkey_salt")
+            .remove("wallet_passkey_hash")
+            .apply()
     }
 
     fun getWalletFile(id: String): File = File(walletDir, id)

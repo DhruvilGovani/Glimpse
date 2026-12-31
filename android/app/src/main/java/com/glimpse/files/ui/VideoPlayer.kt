@@ -78,6 +78,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1441,14 +1442,17 @@ fun VideoPlayerOverlayScreen(
                     .background(subBgColor)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = subtitleDisplayText,
-                    fontSize = subTextSizeSp.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(vm.settings.subtitleTextColorArgb),
-                    textAlign = TextAlign.Center,
-                    lineHeight = (subTextSizeSp * 1.28f).sp
-                )
+                val baseDensity = LocalBaseDensity.current ?: LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides baseDensity) {
+                    Text(
+                        text = subtitleDisplayText,
+                        fontSize = subTextSizeSp.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(vm.settings.subtitleTextColorArgb),
+                        textAlign = TextAlign.Center,
+                        lineHeight = (subTextSizeSp * 1.28f).sp
+                    )
+                }
             }
         }
 

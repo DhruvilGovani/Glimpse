@@ -123,12 +123,17 @@ import com.glimpse.files.data.StorageSlice
 import com.glimpse.files.data.ThemeMode
 import com.glimpse.files.data.WallpaperStyle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import com.glimpse.files.data.AppSettings
 import com.glimpse.files.data.formatLargeFileThreshold
 import kotlin.math.roundToInt
@@ -2947,16 +2952,19 @@ fun SubtitleStyleSettingsContent(
                             )
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
-                        Text(
-                            text = str.subtitleSampleText,
-                            fontSize = settings.subtitleTextSizeSp.coerceIn(12f, 32f).sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(settings.subtitleTextColorArgb),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = (settings.subtitleTextSizeSp.coerceIn(12f, 32f) * 1.25f).sp
-                        )
+                        val baseDensity = LocalBaseDensity.current ?: LocalDensity.current
+                        CompositionLocalProvider(LocalDensity provides baseDensity) {
+                            Text(
+                                text = str.subtitleSampleText,
+                                fontSize = settings.subtitleTextSizeSp.coerceIn(12f, 32f).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(settings.subtitleTextColorArgb),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = (settings.subtitleTextSizeSp.coerceIn(12f, 32f) * 1.25f).sp
+                            )
+                        }
                     }
                 }
             }
@@ -3331,32 +3339,195 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 } else {
                                     s.appFont.label
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                var showFontTuning by remember { mutableStateOf(false) }
+                                val chevronRotation by animateFloatAsState(
+                                    targetValue = if (showFontTuning) 180f else 0f,
+                                    animationSpec = tween(180),
+                                    label = "fontTuningChevron"
+                                )
+                                val weightOptions = listOf(400, 500, 600, 700)
+                                val weightLabel: (Int) -> String = { w ->
+                                    when (w) {
+                                        500 -> str.fontWeightMedium
+                                        600 -> str.fontWeightSemiBold
+                                        700 -> str.fontWeightBold
+                                        else -> str.fontWeightNormal
+                                    }
+                                }
+                                val isMultiWeightFont = s.appFont == AppFont.Outfit || s.appFont == AppFont.PlusJakartaSans
+                                val hasCustomTuning = kotlin.math.abs(s.appFontSizeScale - 1.0f) > 0.005f ||
+                                    kotlin.math.abs(s.appFontLineHeightScale - 1.0f) > 0.005f ||
+                                    s.appFontWeight != 400
+
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(Color(0x1E808080))
-                                        .clickable { showFontSheet = true }
-                                        .padding(horizontal = 12.dp, vertical = 12.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(str.appFont, fontWeight = FontWeight.SemiBold, color = p.ink)
-                                        Text(
-                                            text = activeFontLabel,
-                                            fontSize = 12.sp,
-                                            color = p.accent,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { showFontSheet = true }
+                                                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 6.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(str.appFont, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                                Text(
+                                                    text = activeFontLabel,
+                                                    fontSize = 12.sp,
+                                                    color = p.accent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = BrokenIcons.ChevronRight,
+                                                contentDescription = str.chooseAppFontDesc,
+                                                tint = p.muted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(26.dp)
+                                                .background(p.muted.copy(alpha = 0.22f))
                                         )
+
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(width = 46.dp, height = 52.dp)
+                                                .clickable { showFontTuning = !showFontTuning }
+                                        ) {
+                                            Icon(
+                                                imageVector = BrokenIcons.KeyboardArrowDown,
+                                                contentDescription = str.fontTuningDesc,
+                                                tint = if (showFontTuning || hasCustomTuning) p.accent else p.muted,
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .rotate(chevronRotation)
+                                            )
+                                        }
                                     }
-                                    Icon(
-                                        imageVector = BrokenIcons.ChevronRight,
-                                        contentDescription = str.chooseAppFontDesc,
-                                        tint = p.muted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+
+                                    AnimatedVisibility(
+                                        visible = showFontTuning,
+                                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(p.muted.copy(alpha = 0.16f))
+                                            )
+
+                                            SliderOptionColumn(
+                                                title = str.fontSizeLabel,
+                                                valueLabel = "${(s.appFontSizeScale.coerceIn(0.85f, 1.25f) * 100f).roundToInt()}%",
+                                                value = s.appFontSizeScale.coerceIn(0.85f, 1.25f),
+                                                range = 0.85f..1.25f,
+                                                onValueChange = { raw ->
+                                                    val snapped = ((raw * 100f).roundToInt() / 100f).coerceIn(0.85f, 1.25f)
+                                                    vm.updateSettings(s.copy(appFontSizeScale = snapped))
+                                                }
+                                            )
+
+                                            SliderOptionColumn(
+                                                title = str.fontLineHeightLabel,
+                                                valueLabel = "${(s.appFontLineHeightScale.coerceIn(0.85f, 1.40f) * 100f).roundToInt()}%",
+                                                value = s.appFontLineHeightScale.coerceIn(0.85f, 1.40f),
+                                                range = 0.85f..1.40f,
+                                                onValueChange = { raw ->
+                                                    val snapped = ((raw * 100f).roundToInt() / 100f).coerceIn(0.85f, 1.40f)
+                                                    vm.updateSettings(s.copy(appFontLineHeightScale = snapped))
+                                                }
+                                            )
+
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                val currentWeightIdx = weightOptions.indexOf(s.appFontWeight).coerceAtLeast(0)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(str.fontWeightLabel, color = p.ink, modifier = Modifier.weight(1f))
+                                                    Text(
+                                                        text = weightLabel(weightOptions[currentWeightIdx]),
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isMultiWeightFont) p.accent else p.muted
+                                                    )
+                                                }
+                                                Slider(
+                                                    value = currentWeightIdx.toFloat(),
+                                                    onValueChange = { raw ->
+                                                        val idx = raw.roundToInt().coerceIn(0, weightOptions.lastIndex)
+                                                        val nextWeight = weightOptions[idx]
+                                                        if (nextWeight != s.appFontWeight) {
+                                                            vm.updateSettings(s.copy(appFontWeight = nextWeight))
+                                                        }
+                                                    },
+                                                    valueRange = 0f..weightOptions.lastIndex.toFloat(),
+                                                    steps = weightOptions.size - 2
+                                                )
+                                                if (!isMultiWeightFont) {
+                                                    Text(
+                                                        text = str.fontWeightSingleNote,
+                                                        fontSize = 11.sp,
+                                                        color = p.muted
+                                                    )
+                                                }
+                                            }
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.End,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(if (hasCustomTuning) p.accentSoft else Color(0x16808080))
+                                                        .clickable(enabled = hasCustomTuning) {
+                                                            vm.updateSettings(
+                                                                s.copy(
+                                                                    appFontSizeScale = 1.0f,
+                                                                    appFontLineHeightScale = 1.0f,
+                                                                    appFontWeight = 400
+                                                                )
+                                                            )
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = BrokenIcons.Restore,
+                                                        contentDescription = null,
+                                                        tint = if (hasCustomTuning) p.accent else p.muted,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = str.resetFontSettings,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (hasCustomTuning) p.accent else p.muted
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Row(
@@ -3650,6 +3821,20 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 )
 
                                 SwitchOptionRow(
+                                    title = str.showFileExtensions,
+                                    subtitle = str.showExtensionsSub,
+                                    checked = s.showFileExtensions,
+                                    onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
+                                )
+
+                                SwitchOptionRow(
+                                    title = str.calcFolderSizes,
+                                    subtitle = str.calcFolderSizesSub,
+                                    checked = s.computeFolderSizes,
+                                    onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
+                                )
+
+                                SwitchOptionRow(
                                     title = str.homeRecentCarousel,
                                     checked = s.showRecentCarousel,
                                     onCheckedChange = { vm.updateSettings(s.copy(showRecentCarousel = it)) }
@@ -3710,20 +3895,6 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     subtitle = str.showHiddenSub,
                                     checked = s.showHidden,
                                     onCheckedChange = { vm.updateSettings(s.copy(showHidden = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.showFileExtensions,
-                                    subtitle = str.showExtensionsSub,
-                                    checked = s.showFileExtensions,
-                                    onCheckedChange = { vm.updateSettings(s.copy(showFileExtensions = it)) }
-                                )
-
-                                SwitchOptionRow(
-                                    title = str.calcFolderSizes,
-                                    subtitle = str.calcFolderSizesSub,
-                                    checked = s.computeFolderSizes,
-                                    onCheckedChange = { vm.updateSettings(s.copy(computeFolderSizes = it)) }
                                 )
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4238,6 +4409,7 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                     var showPasskeySetup by remember { mutableStateOf(false) }
                     var isChangingPasskey by remember { mutableStateOf(false) }
                     var showPasskeyVerify by remember { mutableStateOf(false) }
+                    var showDisableWalletConfirm by remember { mutableStateOf(false) }
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -4256,11 +4428,15 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     subtitle = str.enableWalletSub,
                                     checked = s.privateWalletEnabled,
                                     onCheckedChange = { enable ->
-                                        if (enable && !vm.hasWalletPasskey) {
-                                            isChangingPasskey = false
-                                            showPasskeySetup = true
-                                        } else {
-                                            vm.setPrivateWalletEnabled(enable)
+                                        when {
+                                            enable && !vm.hasWalletPasskey -> {
+                                                isChangingPasskey = false
+                                                showPasskeySetup = true
+                                            }
+                                            !enable && vm.hasWalletPasskey -> {
+                                                showDisableWalletConfirm = true
+                                            }
+                                            else -> vm.setPrivateWalletEnabled(enable)
                                         }
                                     }
                                 )
@@ -4364,6 +4540,51 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                 onVerified = {
                                     showPasskeyVerify = false
                                     vm.openOverlay(OverlayScreen.PrivateWallet)
+                                }
+                            )
+                        }
+
+                        if (showDisableWalletConfirm) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { showDisableWalletConfirm = false },
+                                containerColor = p.overlayBg,
+                                modifier = Modifier.border(1.dp, p.cardBorder, RoundedCornerShape(28.dp)),
+                                titleContentColor = p.ink,
+                                textContentColor = p.ink,
+                                title = {
+                                    Text(
+                                        text = str.walletDisableTitle,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = p.ink
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = str.walletDisableBody,
+                                        fontSize = 13.sp,
+                                        color = p.muted,
+                                        lineHeight = 18.sp
+                                    )
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showDisableWalletConfirm = false }) {
+                                        Text(str.cancel, color = p.muted)
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            showDisableWalletConfirm = false
+                                            vm.setPrivateWalletEnabled(false)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = str.walletDisableConfirm,
+                                            color = Color(0xFFEF4444),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             )
                         }
