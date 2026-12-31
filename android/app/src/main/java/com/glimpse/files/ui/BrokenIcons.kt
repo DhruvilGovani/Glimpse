@@ -846,4 +846,36 @@ object BrokenIcons {
             "M 18.2 15.2 L 19.0 17.2 L 21.0 18.0 L 19.0 18.8 L 18.2 20.8 L 17.4 18.8 L 15.4 18.0 L 17.4 17.2 Z"
         )
     }
+
+    val Fullscreen: ImageVector by lazy {
+        brokenIcon(
+            "BrokenFullscreen",
+            "M 4.5 9.0 L 4.5 4.5 L 9.0 4.5",
+            "M 15.0 4.5 L 19.5 4.5 L 19.5 9.0",
+            "M 19.5 15.0 L 19.5 19.5 L 15.0 19.5",
+            "M 9.0 19.5 L 4.5 19.5 L 4.5 15.0",
+            strokeWidth = 2.15f
+        )
+    }
+
+    val FullscreenExit: ImageVector by lazy {
+        brokenIcon(
+            "BrokenFullscreenExit",
+            "M 9.0 4.5 L 9.0 9.0 L 4.5 9.0",
+            "M 15.0 4.5 L 15.0 9.0 L 19.5 9.0",
+            "M 19.5 15.0 L 15.0 15.0 L 15.0 19.5",
+            "M 9.0 19.5 L 9.0 15.0 L 4.5 15.0",
+            strokeWidth = 2.15f
+        )
+    }
+
+    val DragHandle: ImageVector by lazy {
+        brokenIcon(
+            "BrokenDragHandle",
+            "M 5.5 8.5 L 18.5 8.5",
+            "M 5.5 12.0 L 18.5 12.0",
+            "M 5.5 15.5 L 18.5 15.5",
+            strokeWidth = 2.0f
+        )
+    }
 }

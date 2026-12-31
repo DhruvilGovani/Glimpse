@@ -129,12 +129,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import com.glimpse.files.data.AppSettings
+import com.glimpse.files.data.VideoOverlayButton
 import com.glimpse.files.data.formatLargeFileThreshold
 import kotlin.math.roundToInt
 import kotlin.math.atan2
@@ -3122,6 +3129,343 @@ private enum class SettingsSection(
     }
 }
 
+private fun videoOverlayButtonIcon(btn: VideoOverlayButton): ImageVector = when (btn) {
+    VideoOverlayButton.Fullscreen -> BrokenIcons.Fullscreen
+    VideoOverlayButton.Lock -> BrokenIcons.LockOpen
+    VideoOverlayButton.Audio -> BrokenIcons.Audiotrack
+    VideoOverlayButton.Subtitles -> BrokenIcons.Subtitles
+    VideoOverlayButton.Speed -> BrokenIcons.Speed
+    VideoOverlayButton.Repeat -> BrokenIcons.Repeat
+    VideoOverlayButton.Ambient -> BrokenIcons.AmbientGlow
+    VideoOverlayButton.PlayAsAudio -> BrokenIcons.Headphones
+}
+
+private fun videoOverlayButtonLabel(btn: VideoOverlayButton, str: AppStrings): String = when (btn) {
+    VideoOverlayButton.Fullscreen -> str.videoBtnFullscreen
+    VideoOverlayButton.Lock -> str.videoBtnLock
+    VideoOverlayButton.Audio -> str.audioMenuLabel
+    VideoOverlayButton.Subtitles -> str.subtitlesMenu
+    VideoOverlayButton.Speed -> str.speedMenu
+    VideoOverlayButton.Repeat -> str.repeatMenu
+    VideoOverlayButton.Ambient -> str.videoAmbientMenu
+    VideoOverlayButton.PlayAsAudio -> str.playAsAudio
+}
+
+@Composable
+private fun VideoOverlayButtonsSettingsContent(
+    settings: AppSettings,
+    onUpdate: (AppSettings) -> Unit
+) {
+    val p = LocalGlimpsePalette.current
+    val str = LocalAppStrings.current
+    val density = LocalDensity.current
+
+    val orderedButtons = remember(settings.videoOverlayButtonsOrder) {
+        (settings.videoOverlayButtonsOrder + VideoOverlayButton.DEFAULT_ORDER)
+            .mapNotNull { VideoOverlayButton.fromKey(it) }
+            .distinct()
+    }
+    val enabledSet = remember(settings.videoOverlayButtonsEnabled) {
+        settings.videoOverlayButtonsEnabled.toSet()
+    }
+    val activeButtons = remember(orderedButtons, enabledSet) {
+        orderedButtons.filter { it.key in enabledSet }
+    }
+
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowStepPx = with(density) { 62.dp.toPx() }
+    val isDefault = settings.videoOverlayButtonsOrder == VideoOverlayButton.DEFAULT_ORDER &&
+        settings.videoOverlayButtonsEnabled.toSet() == VideoOverlayButton.DEFAULT_ENABLED.toSet()
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Live preview card (matching YouTube-inspired bottom bar)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = str.videoOverlayPreviewTitle,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = p.ink
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFF283450), Color(0xFF141824), Color(0xFF0A0C12))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x73121419))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .padding(horizontal = 11.dp)
+                        ) {
+                            Text(
+                                text = "0:42 / 3:15",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
+                            )
+                        }
+
+                        if (activeButtons.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x73121419))
+                                    .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 6.dp)
+                            ) {
+                                activeButtons.forEach { btn ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = videoOverlayButtonIcon(btn),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = str.videoBtnNoneSelected,
+                                fontSize = 11.sp,
+                                color = Color(0x88FFFFFF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Bottommost mini scrubber preview
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier.fillMaxWidth().height(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x4DFFFFFF))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.32f)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(p.accent)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.32f)
+                                .wrapContentWidth(Alignment.End)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = str.videoOverlayDragHint,
+                    fontSize = 12.sp,
+                    color = p.muted,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (!isDefault) p.accentSoft else Color(0x16808080))
+                        .clickable(enabled = !isDefault) {
+                            onUpdate(
+                                settings.copy(
+                                    videoOverlayButtonsOrder = VideoOverlayButton.DEFAULT_ORDER,
+                                    videoOverlayButtonsEnabled = VideoOverlayButton.DEFAULT_ENABLED
+                                )
+                            )
+                        }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Icon(
+                        imageVector = BrokenIcons.Restore,
+                        contentDescription = null,
+                        tint = if (!isDefault) p.accent else p.muted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = str.videoOverlayReset,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (!isDefault) p.accent else p.muted
+                    )
+                }
+            }
+
+            val latestOrdered by rememberUpdatedState(orderedButtons)
+            val latestSettings by rememberUpdatedState(settings)
+            val latestOnUpdate by rememberUpdatedState(onUpdate)
+
+            orderedButtons.forEach { btn ->
+                key(btn.key) {
+                    val isDragging = draggingKey == btn.key
+                    val isEnabled = btn.key in enabledSet
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffsetY else 0f
+                                val sc = if (isDragging) 1.02f else 1f
+                                scaleX = sc
+                                scaleY = sc
+                            }
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDragging) p.accentSoft else Color(0x1E808080))
+                            .border(
+                                width = if (isDragging) 1.2.dp else 0.dp,
+                                color = if (isDragging) p.accent.copy(alpha = 0.65f) else Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .padding(start = 4.dp, end = 10.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .pointerInput(btn.key) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            draggingKey = btn.key
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragEnd = {
+                                            draggingKey = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingKey = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            if (draggingKey != btn.key) return@detectVerticalDragGestures
+                                            dragOffsetY += dragAmount
+                                            val list = latestOrdered.map { it.key }.toMutableList()
+                                            val curIdx = list.indexOf(btn.key)
+                                            if (curIdx >= 0) {
+                                                if (dragOffsetY > rowStepPx && curIdx < list.lastIndex) {
+                                                    val moved = list.removeAt(curIdx)
+                                                    list.add(curIdx + 1, moved)
+                                                    dragOffsetY -= rowStepPx
+                                                    latestOnUpdate(latestSettings.copy(videoOverlayButtonsOrder = list))
+                                                } else if (dragOffsetY < -rowStepPx && curIdx > 0) {
+                                                    val moved = list.removeAt(curIdx)
+                                                    list.add(curIdx - 1, moved)
+                                                    dragOffsetY += rowStepPx
+                                                    latestOnUpdate(latestSettings.copy(videoOverlayButtonsOrder = list))
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                        ) {
+                            Icon(
+                                imageVector = BrokenIcons.DragHandle,
+                                contentDescription = null,
+                                tint = if (isDragging) p.accent else p.muted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (isEnabled) p.accent.copy(alpha = 0.18f) else Color(0x1A808080))
+                        ) {
+                            Icon(
+                                imageVector = videoOverlayButtonIcon(btn),
+                                contentDescription = null,
+                                tint = if (isEnabled) p.accent else p.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Text(
+                            text = videoOverlayButtonLabel(btn, str),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Switch(
+                            checked = isEnabled,
+                            onCheckedChange = { checked ->
+                                val next = enabledSet.toMutableSet()
+                                if (checked) next.add(btn.key) else next.remove(btn.key)
+                                onUpdate(
+                                    settings.copy(
+                                        videoOverlayButtonsEnabled = orderedButtons
+                                            .map { it.key }
+                                            .filter { it in next }
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val p = LocalGlimpsePalette.current
@@ -3129,16 +3473,17 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     val s = vm.settings
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showSubtitlesPage by remember { mutableStateOf(false) }
+    var showOverlayButtonsPage by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showRomanizeSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = activeSection != null || showSubtitlesPage) {
-        if (showSubtitlesPage) {
-            showSubtitlesPage = false
-        } else {
-            activeSection = null
+    BackHandler(enabled = activeSection != null || showSubtitlesPage || showOverlayButtonsPage) {
+        when {
+            showSubtitlesPage -> showSubtitlesPage = false
+            showOverlayButtonsPage -> showOverlayButtonsPage = false
+            else -> activeSection = null
         }
     }
 
@@ -3159,26 +3504,33 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
     }
 
     OverlayShell(
-        title = if (showSubtitlesPage) str.subtitlesSettingsTitle else (activeSection?.localizedTitle(str) ?: str.tabSettings),
+        title = when {
+            showSubtitlesPage -> str.subtitlesSettingsTitle
+            showOverlayButtonsPage -> str.videoOverlayButtonsTitle
+            else -> activeSection?.localizedTitle(str) ?: str.tabSettings
+        },
         vm = vm,
         onBack = {
-            if (showSubtitlesPage) {
-                showSubtitlesPage = false
-            } else if (activeSection != null) {
-                activeSection = null
-            } else {
-                vm.popOverlay()
+            when {
+                showSubtitlesPage -> showSubtitlesPage = false
+                showOverlayButtonsPage -> showOverlayButtonsPage = false
+                activeSection != null -> activeSection = null
+                else -> vm.popOverlay()
             }
         }
     ) {
-        val pageKey = if (showSubtitlesPage) "subtitles" else (activeSection?.name ?: "root")
+        val pageKey = when {
+            showSubtitlesPage -> "subtitles"
+            showOverlayButtonsPage -> "overlay_buttons"
+            else -> activeSection?.name ?: "root"
+        }
         AnimatedContent(
             targetState = pageKey,
             transitionSpec = {
                 val depth: (String) -> Int = { key ->
                     when (key) {
                         "root" -> 0
-                        "subtitles" -> 2
+                        "subtitles", "overlay_buttons" -> 2
                         else -> 1
                     }
                 }
@@ -3197,7 +3549,11 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
             label = "settingsSectionNav",
             modifier = Modifier.fillMaxSize()
         ) { currentKey ->
-            val section = if (currentKey == "root" || currentKey == "subtitles") null else SettingsSection.valueOf(currentKey)
+            val section = if (currentKey == "root" || currentKey == "subtitles" || currentKey == "overlay_buttons") {
+                null
+            } else {
+                SettingsSection.valueOf(currentKey)
+            }
             when {
                 currentKey == "subtitles" -> {
                     Column(
@@ -3214,6 +3570,24 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     onUpdate = { vm.updateSettings(it) },
                                     showLivePreview = true,
                                     isDarkSurface = false
+                                )
+                            }
+                        }
+                    }
+                }
+                currentKey == "overlay_buttons" -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 28.dp)
+                    ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.padding(16.dp)) {
+                                VideoOverlayButtonsSettingsContent(
+                                    settings = s,
+                                    onUpdate = { vm.updateSettings(it) }
                                 )
                             }
                         }
@@ -4403,6 +4777,46 @@ fun SettingsOverlayScreen(vm: GlimpseViewModel) {
                                     Icon(
                                         imageVector = BrokenIcons.ChevronRight,
                                         contentDescription = str.subtitlesSettingsTitle,
+                                        tint = p.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x1E808080))
+                                        .clickable { showOverlayButtonsPage = true }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(p.accent.copy(alpha = 0.16f))
+                                    ) {
+                                        Icon(
+                                            imageVector = BrokenIcons.Fullscreen,
+                                            contentDescription = null,
+                                            tint = p.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(str.videoOverlayButtonsTitle, fontWeight = FontWeight.SemiBold, color = p.ink)
+                                        Text(
+                                            text = str.videoOverlayButtonsSub,
+                                            fontSize = 12.sp,
+                                            color = p.muted
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = BrokenIcons.ChevronRight,
+                                        contentDescription = str.videoOverlayButtonsTitle,
                                         tint = p.muted,
                                         modifier = Modifier.size(18.dp)
                                     )

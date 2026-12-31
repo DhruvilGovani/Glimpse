@@ -50,6 +50,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -123,6 +124,7 @@ import com.glimpse.files.data.RepeatMode
 import com.glimpse.files.data.SubtitleOption
 import com.glimpse.files.data.VideoAspectMode
 import com.glimpse.files.data.VideoDetails
+import com.glimpse.files.data.VideoOverlayButton
 import com.glimpse.files.data.VideoTrackOption
 import java.io.File
 import java.util.Locale
@@ -1600,7 +1602,91 @@ fun VideoPlayerOverlayScreen(
             }
         }
 
-        // 7. Full Player HUD (matching 19457.png + User's Requested Changes)
+        val isCurrentlyLandscape = containerW > containerH
+        val toggleFullscreenAction: () -> Unit = {
+            val act = activity
+            if (act != null) {
+                act.requestedOrientation = if (isCurrentlyLandscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            }
+            hudInteractionCounter++
+        }
+        val lockUiAction: () -> Unit = {
+            showSettingsMenu = false
+            isUiLocked = true
+            showUnlockChip = true
+            hudInteractionCounter++
+        }
+        val cycleRepeatAction: () -> Unit = {
+            val nextMode = when (repeatMode) {
+                RepeatMode.Off -> RepeatMode.One
+                RepeatMode.One -> RepeatMode.All
+                RepeatMode.All -> RepeatMode.Off
+            }
+            repeatMode = nextMode
+            triggerCenterBadge(str.repeatLabel(nextMode))
+            hudInteractionCounter++
+        }
+        val cycleSpeedAction: () -> Unit = {
+            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+            val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }
+            val nextSpeed = speeds[(curIdx + 1) % speeds.size]
+            playbackSpeed = nextSpeed
+            mediaPlayerRef?.let { applySpeedToPlayer(it, nextSpeed) }
+            triggerCenterBadge(String.format("%.2gx", nextSpeed))
+            hudInteractionCounter++
+        }
+        val toggleAmbientAction: () -> Unit = {
+            val next = !vm.settings.videoAmbientMode
+            vm.updateSettings(vm.settings.copy(videoAmbientMode = next))
+            ambientRefreshTick++
+            triggerCenterBadge(
+                when {
+                    !next -> str.videoAmbientOffBadge
+                    aspectMode == VideoAspectMode.Fit -> str.videoAmbientOnBadge
+                    else -> str.videoAmbientFitOnly
+                }
+            )
+            hudInteractionCounter++
+        }
+        val playAsAudioAction: () -> Unit = {
+            val curPos = try {
+                mediaPlayerRef?.currentPosition?.toLong()?.coerceAtLeast(0L) ?: positionMs
+            } catch (_: Exception) {
+                positionMs
+            }
+            vm.saveVideoResumePosition(activeItem, curPos, durationMs)
+            val trackIdx = selectedAudioTrackIndex
+            showSettingsMenu = false
+            val mpToStop = mediaPlayerRef
+            mediaPlayerRef = null
+            isPlaying = false
+            if (mpToStop != null) {
+                try { mpToStop.stop() } catch (_: Exception) {}
+                try { mpToStop.release() } catch (_: Exception) {}
+            }
+            vm.playVideoAsAudio(
+                item = activeItem,
+                startPositionMs = curPos,
+                selectedAudioTrackIndex = trackIdx
+            )
+            vm.popOverlay()
+        }
+        val activeOverlayButtons = remember(
+            vm.settings.videoOverlayButtonsOrder,
+            vm.settings.videoOverlayButtonsEnabled
+        ) {
+            val enabledSet = vm.settings.videoOverlayButtonsEnabled.toSet()
+            (vm.settings.videoOverlayButtonsOrder + VideoOverlayButton.DEFAULT_ORDER)
+                .mapNotNull { VideoOverlayButton.fromKey(it) }
+                .distinct()
+                .filter { it.key in enabledSet }
+        }
+
+        // 7. Full Player HUD (YouTube-inspired bottommost progress bar + unified glass pill)
         AnimatedVisibility(
             visible = hudVisible && !isUiLocked,
             enter = EnterTransition.None,
@@ -1804,9 +1890,131 @@ fun VideoPlayerOverlayScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    // Sleek Horizontal Scrubber with Circular Thumb (matching 19457.png)
+                    // Row above bottommost scrubber: YT compact timestamp pill + unified glass overlay pill
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Bottom-Left Timestamp Pill (YouTube compact style: 0:42 / 3:15)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x6E121419))
+                        ) {
+                            Text(
+                                text = "${formatVideoClock(positionMs)} / ${formatVideoClock(durationMs)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                            LiquidGlassRimOverlay(
+                                shape = CircleShape,
+                                isDark = true,
+                                strokeWidthDp = 1.0f,
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
+
+                        // Bottom-Right Unified Glass Overlay Pill (only shown when at least 1 button is enabled)
+                        if (activeOverlayButtons.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 10.dp)
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x6E121419))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 5.dp)
+                                ) {
+                                    activeOverlayButtons.forEach { btn ->
+                                        val btnIcon = when (btn) {
+                                            VideoOverlayButton.Fullscreen -> if (isCurrentlyLandscape) BrokenIcons.FullscreenExit else BrokenIcons.Fullscreen
+                                            VideoOverlayButton.Lock -> BrokenIcons.LockOpen
+                                            VideoOverlayButton.Audio -> BrokenIcons.Audiotrack
+                                            VideoOverlayButton.Subtitles -> BrokenIcons.Subtitles
+                                            VideoOverlayButton.Speed -> BrokenIcons.Speed
+                                            VideoOverlayButton.Repeat -> if (repeatMode == RepeatMode.One) BrokenIcons.RepeatOne else BrokenIcons.Repeat
+                                            VideoOverlayButton.Ambient -> BrokenIcons.AmbientGlow
+                                            VideoOverlayButton.PlayAsAudio -> BrokenIcons.Headphones
+                                        }
+                                        val btnDesc = when (btn) {
+                                            VideoOverlayButton.Fullscreen -> str.videoBtnFullscreen
+                                            VideoOverlayButton.Lock -> str.lockUiDesc
+                                            VideoOverlayButton.Audio -> str.audioMenuLabel
+                                            VideoOverlayButton.Subtitles -> str.subtitlesMenu
+                                            VideoOverlayButton.Speed -> str.speedMenu
+                                            VideoOverlayButton.Repeat -> str.repeatMenu
+                                            VideoOverlayButton.Ambient -> str.videoAmbientMenu
+                                            VideoOverlayButton.PlayAsAudio -> str.playAsAudio
+                                        }
+                                        val isHighlighted = when (btn) {
+                                            VideoOverlayButton.Subtitles -> selectedSubtitleId != "off"
+                                            VideoOverlayButton.Speed -> kotlin.math.abs(playbackSpeed - 1.0f) > 0.02f
+                                            VideoOverlayButton.Repeat -> repeatMode != RepeatMode.Off
+                                            VideoOverlayButton.Ambient -> vm.settings.videoAmbientMode && aspectMode == VideoAspectMode.Fit
+                                            else -> false
+                                        }
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    when (btn) {
+                                                        VideoOverlayButton.Fullscreen -> toggleFullscreenAction()
+                                                        VideoOverlayButton.Lock -> lockUiAction()
+                                                        VideoOverlayButton.Audio -> {
+                                                            settingsMenuPage = SettingsPopupPage.Audio
+                                                            showSettingsMenu = true
+                                                            hudInteractionCounter++
+                                                        }
+                                                        VideoOverlayButton.Subtitles -> {
+                                                            settingsMenuPage = SettingsPopupPage.Subtitles
+                                                            showSettingsMenu = true
+                                                            hudInteractionCounter++
+                                                        }
+                                                        VideoOverlayButton.Speed -> cycleSpeedAction()
+                                                        VideoOverlayButton.Repeat -> cycleRepeatAction()
+                                                        VideoOverlayButton.Ambient -> toggleAmbientAction()
+                                                        VideoOverlayButton.PlayAsAudio -> playAsAudioAction()
+                                                    }
+                                                }
+                                        ) {
+                                            Icon(
+                                                imageVector = btnIcon,
+                                                contentDescription = btnDesc,
+                                                tint = if (isHighlighted) p.accent else Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                LiquidGlassRimOverlay(
+                                    shape = CircleShape,
+                                    isDark = true,
+                                    strokeWidthDp = 1.0f,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Bottommost Horizontal Scrubber with Circular Thumb (YouTube-style placement)
                     VideoProgressScrubber(
                         positionMs = positionMs,
                         durationMs = durationMs,
@@ -1827,71 +2035,6 @@ fun VideoPlayerOverlayScreen(
                             hudInteractionCounter++
                         }
                     )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        // Bottom-Left Timestamp Pill: 00:02 / 00:24
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x5E121419))
-                        ) {
-                            Text(
-                                text = "${formatVideoClock(positionMs)} / ${formatVideoClock(durationMs)}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-                            )
-                            LiquidGlassRimOverlay(
-                                shape = RoundedCornerShape(12.dp),
-                                isDark = true,
-                                strokeWidthDp = 1.2f,
-                                modifier = Modifier.matchParentSize()
-                            )
-                        }
-
-                        // Bottom-Right Controls: Lock UI, Full Screen Orientation
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // 1. Lock UI button
-                            BottomHudIconButton(
-                                icon = BrokenIcons.LockOpen,
-                                contentDescription = str.lockUiDesc,
-                                onClick = {
-                                    showSettingsMenu = false
-                                    isUiLocked = true
-                                    showUnlockChip = true
-                                    hudInteractionCounter++
-                                }
-                            )
-
-                            // 2. Full Screen Orientation toggle
-                            BottomHudIconButton(
-                                icon = BrokenIcons.ScreenRotation,
-                                contentDescription = str.rotateScreenDesc,
-                                onClick = {
-                                    val act = activity
-                                    if (act != null) {
-                                        val isCurrentlyLandscape = containerW > containerH
-                                        act.requestedOrientation = if (isCurrentlyLandscape) {
-                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                        } else {
-                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                        }
-                                    }
-                                    hudInteractionCounter++
-                                }
-                            )
-                        }
-                    }
                 }
 
                 // 7b. Seekbar Drag Preview Thumbnail Card (YouTube-style floating glass frame)
@@ -1900,8 +2043,8 @@ fun VideoPlayerOverlayScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 104.dp)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 96.dp)
                 ) {
                     val density = LocalDensity.current
                     val previewRatio = if (videoWidth > 0 && videoHeight > 0) {
@@ -2171,50 +2314,11 @@ fun VideoPlayerOverlayScreen(
                         onOpenAudioSubmenu = { settingsMenuPage = SettingsPopupPage.Audio },
                         onOpenSubtitlesSubmenu = { settingsMenuPage = SettingsPopupPage.Subtitles },
                         onBackToMain = { settingsMenuPage = SettingsPopupPage.Main },
-                        onCycleRepeat = {
-                            repeatMode = when (repeatMode) {
-                                RepeatMode.Off -> RepeatMode.One
-                                RepeatMode.One -> RepeatMode.All
-                                RepeatMode.All -> RepeatMode.Off
-                            }
-                            hudInteractionCounter++
-                        },
-                        onCycleSpeed = {
-                            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                            val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }
-                            val nextSpeed = speeds[(curIdx + 1) % speeds.size]
-                            playbackSpeed = nextSpeed
-                            mediaPlayerRef?.let { applySpeedToPlayer(it, nextSpeed) }
-                            hudInteractionCounter++
-                        },
-                        onToggleAmbientMode = {
-                            vm.updateSettings(vm.settings.copy(videoAmbientMode = !vm.settings.videoAmbientMode))
-                            ambientRefreshTick++
-                            hudInteractionCounter++
-                        },
-                        onPlayAsAudio = {
-                            val curPos = try {
-                                mediaPlayerRef?.currentPosition?.toLong()?.coerceAtLeast(0L) ?: positionMs
-                            } catch (_: Exception) {
-                                positionMs
-                            }
-                            vm.saveVideoResumePosition(activeItem, curPos, durationMs)
-                            val trackIdx = selectedAudioTrackIndex
-                            showSettingsMenu = false
-                            val mpToStop = mediaPlayerRef
-                            mediaPlayerRef = null
-                            isPlaying = false
-                            if (mpToStop != null) {
-                                try { mpToStop.stop() } catch (_: Exception) {}
-                                try { mpToStop.release() } catch (_: Exception) {}
-                            }
-                            vm.playVideoAsAudio(
-                                item = activeItem,
-                                startPositionMs = curPos,
-                                selectedAudioTrackIndex = trackIdx
-                            )
-                            vm.popOverlay()
-                        },
+                        onCycleRepeat = cycleRepeatAction,
+                        onCycleSpeed = cycleSpeedAction,
+                        onToggleAmbientMode = toggleAmbientAction,
+                        onPlayAsAudio = playAsAudioAction,
+                        onLockUi = lockUiAction,
                         onSelectAudioTrack = { trackIdx ->
                             selectedAudioTrackIndex = trackIdx
                             try {
@@ -2480,14 +2584,15 @@ private fun RightSideSettingsPopup(
     onSelectAudioTrack: (Int) -> Unit,
     onSelectSubtitle: (SubtitleOption) -> Unit,
     onPickExternalSubtitle: () -> Unit,
-    onOpenSubtitleStyle: () -> Unit
+    onOpenSubtitleStyle: () -> Unit,
+    onLockUi: () -> Unit
 ) {
     val str = LocalAppStrings.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .width(232.dp)
-            .heightIn(max = 360.dp)
+            .heightIn(max = 392.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF01C2230), Color(0xEB12151D))))
             .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(18.dp))
@@ -2499,7 +2604,7 @@ private fun RightSideSettingsPopup(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
-                    // 6 Chips: Audio, Subtitles, Speed, Repeat, Ambient, Play as audio
+                    // 7 Chips: Audio, Subtitles, Speed, Repeat, Ambient, Play as audio, Lock
                     SettingsPopupChip(
                         icon = BrokenIcons.Audiotrack,
                         title = str.audioMenuLabel,
@@ -2552,6 +2657,12 @@ private fun RightSideSettingsPopup(
                         value = "",
                         showChevron = true,
                         onClick = onPlayAsAudio
+                    )
+                    SettingsPopupChip(
+                        icon = BrokenIcons.LockOpen,
+                        title = str.videoBtnLock,
+                        value = "",
+                        onClick = onLockUi
                     )
                 }
             }
@@ -2868,8 +2979,8 @@ private fun formatVideoClock(ms: Long): String {
     val mins = (totalSec % 3600L) / 60L
     val secs = totalSec % 60L
     return if (hrs > 0L) {
-        String.format("%02d:%02d:%02d", hrs, mins, secs)
+        String.format("%d:%02d:%02d", hrs, mins, secs)
     } else {
-        String.format("%02d:%02d", mins, secs)
+        String.format("%d:%02d", mins, secs)
     }
 }

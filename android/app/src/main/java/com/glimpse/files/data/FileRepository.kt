@@ -167,6 +167,35 @@ class FileRepository(private val ctx: Context) {
         } else {
             HomeShortcutKey.DEFAULT_KEYS
         }
+        val overlayOrderJson = prefs.getString("video_overlay_order", null)
+        val videoOverlayOrder = if (overlayOrderJson != null) {
+            try {
+                val arr = JSONArray(overlayOrderJson)
+                val parsed = (0 until arr.length()).mapNotNull { i ->
+                    val k = arr.getString(i)
+                    if (VideoOverlayButton.fromKey(k) != null) k else null
+                }.distinct()
+                (parsed + VideoOverlayButton.DEFAULT_ORDER).distinct()
+            } catch (_: Exception) {
+                VideoOverlayButton.DEFAULT_ORDER
+            }
+        } else {
+            VideoOverlayButton.DEFAULT_ORDER
+        }
+        val overlayEnabledJson = prefs.getString("video_overlay_enabled", null)
+        val videoOverlayEnabled = if (overlayEnabledJson != null) {
+            try {
+                val arr = JSONArray(overlayEnabledJson)
+                (0 until arr.length()).mapNotNull { i ->
+                    val k = arr.getString(i)
+                    if (VideoOverlayButton.fromKey(k) != null) k else null
+                }.distinct()
+            } catch (_: Exception) {
+                VideoOverlayButton.DEFAULT_ENABLED
+            }
+        } else {
+            VideoOverlayButton.DEFAULT_ENABLED
+        }
         val migratedGlass = prefs.getBoolean("liquid_glass_migrated_v1", false)
         var loadedBlur = prefs.getFloat("blur", 6f)
         var loadedOpacity = prefs.getFloat("glass_opacity", 0.36f)
@@ -236,6 +265,8 @@ class FileRepository(private val ctx: Context) {
             videoAmbientMode = prefs.getBoolean("video_ambient_mode", true),
             videoSeekPreview = prefs.getBoolean("video_seek_preview", true),
             videoAlwaysStretch = prefs.getBoolean("video_always_stretch", false),
+            videoOverlayButtonsOrder = videoOverlayOrder,
+            videoOverlayButtonsEnabled = videoOverlayEnabled,
             subtitleTextColorArgb = prefs.getInt("subtitle_text_color", 0xFFFFFFFF.toInt()),
             subtitleBgColorArgb = prefs.getInt("subtitle_bg_color", 0xFF000000.toInt()),
             subtitleBgOpacity = prefs.getFloat("subtitle_bg_opacity", 0.50f).coerceIn(0f, 1f),
@@ -291,6 +322,16 @@ class FileRepository(private val ctx: Context) {
         }
         val shortcutsArr = JSONArray()
         s.homeShortcuts.distinct().take(8).forEach { shortcutsArr.put(it) }
+        val overlayOrderArr = JSONArray()
+        (s.videoOverlayButtonsOrder + VideoOverlayButton.DEFAULT_ORDER)
+            .filter { VideoOverlayButton.fromKey(it) != null }
+            .distinct()
+            .forEach { overlayOrderArr.put(it) }
+        val overlayEnabledArr = JSONArray()
+        s.videoOverlayButtonsEnabled
+            .filter { VideoOverlayButton.fromKey(it) != null }
+            .distinct()
+            .forEach { overlayEnabledArr.put(it) }
         prefs.edit()
             .putString("theme", s.theme.key)
             .putString("app_language", s.language.key)
@@ -342,6 +383,8 @@ class FileRepository(private val ctx: Context) {
             .putBoolean("video_ambient_mode", s.videoAmbientMode)
             .putBoolean("video_seek_preview", s.videoSeekPreview)
             .putBoolean("video_always_stretch", s.videoAlwaysStretch)
+            .putString("video_overlay_order", overlayOrderArr.toString())
+            .putString("video_overlay_enabled", overlayEnabledArr.toString())
             .putInt("subtitle_text_color", s.subtitleTextColorArgb)
             .putInt("subtitle_bg_color", s.subtitleBgColorArgb)
             .putFloat("subtitle_bg_opacity", s.subtitleBgOpacity.coerceIn(0f, 1f))

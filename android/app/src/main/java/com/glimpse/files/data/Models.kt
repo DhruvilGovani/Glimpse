@@ -260,6 +260,24 @@ fun formatLargeFileThreshold(mb: Int): String = when {
     else -> "$mb MB"
 }
 
+enum class VideoOverlayButton(val key: String) {
+    Fullscreen("fullscreen"),
+    Lock("lock"),
+    Audio("audio"),
+    Subtitles("subtitles"),
+    Speed("speed"),
+    Repeat("repeat"),
+    Ambient("ambient"),
+    PlayAsAudio("play_as_audio");
+
+    companion object {
+        val DEFAULT_ORDER: List<String> = entries.map { it.key }
+        val DEFAULT_ENABLED: List<String> = listOf(Fullscreen.key)
+
+        fun fromKey(k: String): VideoOverlayButton? = entries.firstOrNull { it.key == k }
+    }
+}
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.Dark,
     val language: AppLanguage = AppLanguage.English,
@@ -310,6 +328,8 @@ data class AppSettings(
     val videoAmbientMode: Boolean = true,
     val videoSeekPreview: Boolean = true,
     val videoAlwaysStretch: Boolean = false,
+    val videoOverlayButtonsOrder: List<String> = VideoOverlayButton.DEFAULT_ORDER,
+    val videoOverlayButtonsEnabled: List<String> = VideoOverlayButton.DEFAULT_ENABLED,
     val subtitleTextColorArgb: Int = 0xFFFFFFFF.toInt(),
     val subtitleBgColorArgb: Int = 0xFF000000.toInt(),
     val subtitleBgOpacity: Float = 0.50f,
